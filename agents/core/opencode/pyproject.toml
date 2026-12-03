@@ -1,0 +1,20 @@
+[project]
+name = "aij-opencode"
+version = "0.1.0"
+description = "Opencode config rendering (opencode.json + .opencode/ symlinks) for aij"
+requires-python = ">=3.14"
+dependencies = [
+    "aij-catalog",
+    "aij-core",
+]
+
+[tool.uv.sources]
+aij-catalog = { workspace = true }
+aij-core = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.12.6,<0.13"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "aij.opencode"

@@ -1,0 +1,16 @@
+apiVersion: aij/v1
+kind: Repository
+metadata:
+  name: openjdk
+spec:
+  default_branch: master
+  dependencies: []
+  build_subdir: build
+  build:
+    flavors:
+      fastdebug:
+        build_dir: build-fastdebug
+        debug_level: fastdebug
+      release:
+        build_dir: build-release
+        debug_level: release

@@ -1,0 +1,25 @@
+apiVersion: aij/v1
+kind: Repository
+metadata:
+  name: jcomp
+spec:
+  default_branch: master
+  dependencies: [repo_llvm]
+  build_agent: false
+  build:
+    flavors:
+      debug:
+        build_dir: build-debug
+        install_dir: build-debug/install
+        build_type: RelWithDebInfo
+        llvm_path: ${PROJ_HOME}/llvm/build-debug/install
+      fastdebug:
+        build_dir: build-fastdebug
+        install_dir: build-fastdebug/install
+        build_type: RelWithDebInfo
+        llvm_path: ${PROJ_HOME}/llvm/build-fastdebug/install
+      release:
+        build_dir: build-release
+        install_dir: build-release/install
+        build_type: Release
+        llvm_path: ${PROJ_HOME}/llvm/build-release/install

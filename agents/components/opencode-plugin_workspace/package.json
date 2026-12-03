@@ -1,0 +1,6 @@
+{
+  "name": "workspace-plugin",
+  "exports": {
+    "./server": "./server.ts"
+  }
+}

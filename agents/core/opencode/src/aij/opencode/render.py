@@ -1,0 +1,165 @@
+"""Render ``opencode.json`` and the ``.opencode/`` symlink tree.
+
+Given a resolved :class:`~aij.catalog.selection.Selection`, produce the opencode
+side of ``.local/rendered/``:
+
+- ``opencode.json`` — the selected ``opencode-config_$name`` base config with
+  each selected ``mcp_$name`` server fragment merged into its ``mcp`` section
+  (keyed by the component ``$name``). Always a real file so the merge is
+  explicit (ADR-004).
+- ``.opencode/`` — relative symlinks to the source files/dirs of selected
+  agents, skills, commands, plugins, and tools. Symlink targets are computed
+  via :func:`os.path.relpath` so they are correct by construction regardless of
+  tree depth (ADR-004). The tree is rebuilt on every render (safe remove +
+  recreate) so stale symlinks from a previous selection cannot linger.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, cast
+
+from aij.core.logging import get_logger
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from aij.catalog.component import Component
+    from aij.catalog.selection import Selection
+
+logger = get_logger("aij.opencode")
+
+_FILE_CANDIDATES: dict[str, tuple[tuple[str, str], ...]] = {
+    "agent": (("agent.md", ".md"), ("agent.json", ".json")),
+    "command": (("command.md", ".md"), ("command.json", ".json")),
+    "tool": (("tool.md", ".md"), ("tool.ts", ".ts")),
+}
+_CATEGORY_DIR = {
+    "agent": "agents",
+    "command": "commands",
+    "tool": "tools",
+    "skill": "skills",
+    "opencode-plugin": "plugins",
+}
+
+
+@dataclass(frozen=True)
+class RenderResult:
+    """Paths written by :func:`render_opencode` (``None`` when skipped)."""
+
+    opencode_json: Path | None
+    opencode_dir: Path | None
+
+
+def render_opencode(selection: Selection, out_dir: Path) -> RenderResult:
+    """Render ``opencode.json`` and ``.opencode/`` into ``out_dir``.
+
+    ``out_dir`` is ``$PROJ_HOME/.local/rendered``. The ``.opencode/`` tree is
+    rebuilt idempotently (safe remove + recreate). ``opencode.json`` is written
+    when there is a base config or any MCP servers; otherwise it is skipped.
+    """
+    out_dir.mkdir(parents=True, exist_ok=True)
+    opencode_json = _render_config(selection, out_dir)
+    opencode_dir = _render_tree(selection, out_dir)
+    return RenderResult(opencode_json=opencode_json, opencode_dir=opencode_dir)
+
+
+def _render_config(selection: Selection, out_dir: Path) -> Path | None:
+    base: dict[str, object] = {}
+    if selection.opencode_config is not None:
+        base_path = selection.opencode_config.path / "opencode.json"
+        base = _load_json(base_path, selection.opencode_config.identity)
+    mcp_raw = base.get("mcp")
+    mcp_section: dict[str, object] = (
+        cast("dict[str, object]", mcp_raw) if isinstance(mcp_raw, dict) else {}
+    )
+    mcp_section = dict(mcp_section)
+    for mcp in selection.mcp_servers:
+        fragment_path = mcp.path / "mcp.json"
+        fragment = _load_json(fragment_path, mcp.identity)
+        mcp_section[mcp.name] = fragment
+        logger.info("merged mcp server %s", mcp.identity)
+    if selection.opencode_config is None and not mcp_section:
+        return None
+    if mcp_section:
+        base["mcp"] = mcp_section
+    out_path = out_dir / "opencode.json"
+    out_path.write_text(json.dumps(base, indent=2) + "\n")
+    logger.info("rendered %s", out_path)
+    return out_path
+
+
+def _render_tree(selection: Selection, out_dir: Path) -> Path | None:
+    links = 0
+    opencode_dir = out_dir / ".opencode"
+    if opencode_dir.exists() or opencode_dir.is_symlink():
+        _remove_tree(opencode_dir)
+    opencode_dir.mkdir(parents=True, exist_ok=True)
+    for kind, candidates in _FILE_CANDIDATES.items():
+        category_dir = opencode_dir / _CATEGORY_DIR[kind]
+        components = _components_by_kind(selection, kind)
+        for comp in components:
+            for file_name, ext in candidates:
+                source = comp.path / file_name
+                if source.exists():
+                    _symlink(category_dir / f"{comp.name}{ext}", source)
+                    links += 1
+                    break
+    for comp in selection.skills:
+        _symlink(opencode_dir / "skills" / comp.name, comp.path)
+        links += 1
+    for comp in selection.plugins:
+        _symlink(opencode_dir / "plugins" / comp.name, comp.path)
+        links += 1
+    if links == 0:
+        opencode_dir.rmdir()
+        return None
+    logger.info("rendered %s (%d links)", opencode_dir, links)
+    return opencode_dir
+
+
+def _components_by_kind(selection: Selection, kind: str) -> tuple[Component, ...]:
+    if kind == "agent":
+        return selection.agents
+    if kind == "command":
+        return selection.commands
+    if kind == "tool":
+        return selection.tools
+    return ()
+
+
+def _symlink(link: Path, target: Path) -> None:
+    link.parent.mkdir(parents=True, exist_ok=True)
+    rel = os.path.relpath(target, link.parent)
+    link.symlink_to(rel)
+
+
+def _load_json(path: Path, identity: str) -> dict[str, object]:
+    try:
+        text = path.read_text()
+    except OSError as exc:
+        msg = f"{identity}: cannot read {path.name}: {exc}"
+        raise FileNotFoundError(msg) from exc
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as exc:
+        msg = f"{identity}: invalid JSON in {path.name}: {exc}"
+        raise ValueError(msg) from exc
+    if not isinstance(data, dict):
+        msg = f"{identity}: {path.name} must be a JSON object"
+        raise TypeError(msg)
+    return cast("dict[str, object]", data)
+
+
+def _remove_tree(path: Path) -> None:
+    """Remove a tree without following symlinks (safe for dir-symlinks)."""
+    if not path.exists() and not path.is_symlink():
+        return
+    if path.is_symlink() or path.is_file():
+        path.unlink()
+        return
+    for child in path.iterdir():
+        _remove_tree(child)
+    path.rmdir()
