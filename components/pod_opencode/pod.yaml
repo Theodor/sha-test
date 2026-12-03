@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: opencode
+spec:
+  containers:
+    - name: opencode
+      image: localhost/opencode
+      env:
+        - name: OPENCODE_CONFIG
+          value: /proj/.local/rendered/opencode.json
+        - name: PROJ_HOME
+          value: /proj
+      volumeMounts:
+        - name: home
+          mountPath: /proj
+  volumes:
+    - name: home
+      hostPath:
+        path: ${PROJ_HOME}

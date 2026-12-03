@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# tools/build-podman: Download and repackage a statically-linked Podman tarball
+# from mgoltzsche/podman-static for use by the aij bootstrap.
+#
+# The upstream tarball contains fully static (Alpine/musl) binaries that work
+# on any Linux kernel regardless of the host's glibc version. aij repackages
+# them into a prefix layout extracted under $PROJ_HOME/.local/podman/ by the
+# Python CLI. See docs/adr/ADR-005.md.
+#
+# No build step — just download, restructure, and repack. No Docker, no
+# compiler, no toolchain required.
+#
+# Usage:
+#   tools/build-podman              # output to .sandbox/
+#   tools/build-podman --output DIR # output to DIR/
+#
+# Requires curl and tar on the host.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+SANDBOX=".sandbox"
+OUTPUT_DIR="$SANDBOX"
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --output) shift; OUTPUT_DIR="${1:?--output requires a dir}" ;;
+    *) echo "tools/build-podman: unknown argument: $1" >&2; exit 2 ;;
+  esac
+  shift || true
+done
+
+# ---------------------------------------------------------------------------
+# Version pin (single source of truth for the build).
+# ---------------------------------------------------------------------------
+PODMAN_VERSION="5.8.4"
+UPSTREAM_VERSION="v${PODMAN_VERSION}"
+ARCH="amd64"
+
+TARBALL="podman-${PODMAN_VERSION}-${ARCH}.tar.gz"
+UPSTREAM_TARBALL="podman-linux-${ARCH}.tar.gz"
+UPSTREAM_URL="https://github.com/mgoltzsche/podman-static/releases/download/${UPSTREAM_VERSION}/${UPSTREAM_TARBALL}"
+
+mkdir -p "$SANDBOX" "$OUTPUT_DIR"
+
+# ---------------------------------------------------------------------------
+# Download the upstream tarball (cached in .sandbox/).
+# ---------------------------------------------------------------------------
+CACHED="$SANDBOX/${UPSTREAM_TARBALL}"
+if [ ! -f "$CACHED" ]; then
+  echo "## Downloading podman-static ${UPSTREAM_VERSION}..."
+  curl -fsSL -o "$CACHED" "$UPSTREAM_URL"
+else
+  echo "## Using cached tarball: $CACHED"
+fi
+
+# ---------------------------------------------------------------------------
+# Extract and restructure into our prefix layout.
+# ---------------------------------------------------------------------------
+echo "## Repackaging into aij prefix layout..."
+WORK="$SANDBOX/repack"
+rm -rf "$WORK"
+mkdir -p "$WORK/extract" "$WORK/podman/bin" "$WORK/podman/lib/podman" \
+         "$WORK/podman/share/containers"
+
+tar xzf "$CACHED" -C "$WORK/extract"
+SRC="$WORK/extract/podman-linux-${ARCH}"
+[ -d "$SRC" ] || { echo "Error: unexpected tarball layout" >&2; exit 1; }
+
+# bin/ — podman, crun, runc, fuse-overlayfs, fusermount3, pasta, pasta.avx2
+for bin in podman crun runc fuse-overlayfs fusermount3 pasta pasta.avx2; do
+  [ -f "$SRC/usr/local/bin/$bin" ] && cp "$SRC/usr/local/bin/$bin" "$WORK/podman/bin/"
+done
+
+# lib/podman/ — conmon, netavark, aardvark-dns, catatonit, rootlessport
+for lib in conmon netavark aardvark-dns catatonit rootlessport; do
+  [ -f "$SRC/usr/local/lib/podman/$lib" ] && cp "$SRC/usr/local/lib/podman/$lib" "$WORK/podman/lib/podman/"
+done
+
+# share/containers/ — default configs (aij renders its own containers.conf
+# and storage.conf at runtime; only seccomp/registries/policy are shipped
+# as defaults).
+for cfg in seccomp.json registries.conf policy.json; do
+  [ -f "$SRC/etc/containers/$cfg" ] && cp "$SRC/etc/containers/$cfg" "$WORK/podman/share/containers/"
+done
+
+# ---------------------------------------------------------------------------
+# Verify the podman binary works.
+# ---------------------------------------------------------------------------
+echo "## Verifying podman binary..."
+"$WORK/podman/bin/podman" --version
+
+# ---------------------------------------------------------------------------
+# Create tarball + checksum.
+# ---------------------------------------------------------------------------
+echo "## Creating tarball..."
+tar czf "$OUTPUT_DIR/${TARBALL}" -C "$WORK" podman
+sha256sum "$OUTPUT_DIR/${TARBALL}" | sed 's#  .*/#  #' > "$OUTPUT_DIR/${TARBALL}.sha256"
+
+echo
+echo "## Result:"
+ls -lh "$OUTPUT_DIR/${TARBALL}"
+cat "$OUTPUT_DIR/${TARBALL}.sha256"
+echo
+echo "Done: ${OUTPUT_DIR}/${TARBALL}"

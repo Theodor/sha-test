@@ -1,0 +1,180 @@
+# AGENTS.md
+
+AIJ configures and runs opencode and other dev services in Podman. See
+`README.md` for the full vision — much of it is not yet implemented.
+
+## Workspace
+
+uv workspace, Python 3.14. Packages under `core/` and `components/`, sharing
+the `aij.*` PEP 420 namespace:
+
+- `core/core` (`aij-core`) — config models, submodules; owns OpenTelemetry and
+  stdout logging shared by the CLI.
+- `core/podman` (`aij-podman`) — bundled Podman bootstrap and isolation.
+  Depends on `aij-core` only for the shared stdout logger (`aij.core.logging`);
+  everything else is stdlib. A pinned tarball of statically-linked Podman
+  binaries (from `mgoltzsche/podman-static`, repackaged by `tools/build-podman`
+  and staged on a shared tools directory) is extracted under `$PROJ_HOME/.local/podman/` on all
+  Ubuntu LTS. The binaries are fully static (Alpine/musl) so they work on any
+  kernel regardless of the host's glibc version. A single `Podman.cmd`
+  chokepoint (a frozen dataclass with an injectable runner) applies an env
+  overlay so aij's Podman never clashes with the system Podman/Docker. See
+  `docs/adr/ADR-005.md`.
+- `core/cli` (`aij-cli`) — the `aij` command. Depends on core, catalog,
+  opencode, and podman.
+- `core/catalog` (`aij-catalog`) — component discovery, dependency resolution,
+  and catalog registry. Scans `components/` for `$kind_$name` directories,
+  parses aij-custom objects (pydantic discriminated union on `kind`) and native
+  k8s manifests (implicit reference extraction from image/configMap/secret/PVC/
+  envFrom/env.valueFrom fields), and resolves the transitive closure with cycle
+  detection. `aij.catalog.selection.resolve_profile` categorizes the closure by
+  kind (pods, native-k8s manifests, images, opencode components) for the
+  rendering pipeline. Depends on `aij-core` (shared logger), `pydantic`, and
+  `pyyaml`. See `docs/adr/ADR-004.md`.
+- `core/opencode` (`aij-opencode`) — opencode config rendering. Renders the
+  selected `opencode-config_$name` base with selected `mcp_$name` server
+  fragments merged into `opencode.json`, and the `.opencode/` relative-symlink
+  tree (agents/skills/commands/plugins/tools) to `.local/rendered/`. Depends on
+  `aij-catalog` and `aij-core`. See `docs/adr/ADR-004.md`.
+- `components/mcp_<name>/` (`aij-mcp-<name>`) — MCP tool group packages. Each
+  defines a FastMCP server with an `mcp.json` fragment that aij merges into the
+  rendered `opencode.json`; opencode launches each server directly. See
+  `docs/adr/ADR-004.md`.
+
+## Commands
+
+```sh
+uv sync                 # install workspace + dev deps into .venv
+uv run aij              # run the CLI
+tools/ci                # full pipeline: tools/check + tools/test
+  tools/check             # lint + type-check (use --fix to auto-fix), will run:
+    uv run ruff check .     # lint
+    uv run ruff format .    # format
+    uv run pyright          # type-check (strict)
+  tools/test              # run the test suites:
+    uv run pytest          #   unit tests (core/*/tests)
+    test/integration/local/aij   #   bash bootstrap integration tests
+test/integration/cross/run.sh      # maintainer: cross-LTS Docker podman smoke tests
+```
+
+## Bootstrap
+
+`aij` (repo root) is a thin bash bootstrap. It ensures `$PROJ_HOME` is a clone
+of the remote, re-execs the in-repo copy when invoked from elsewhere (e.g. a
+launcher copy on a shared tools directory), bootstraps a pinned uv copied
+from the shared tools directory at `$UV_BIN_DIR/<version>/uv` (default
+`/opt/aij-tools/uv`)
+(never system uv/python), and runs the python CLI with
+`UV_SYSTEM_CERTS=1 UV_MANAGED_PYTHON=1`. See `docs/adr/ADR-001.md`. The
+bootstrap is covered by `test/integration/local/aij` (fake git remote + fake uv
+stubs, no network/python needed).
+
+The Python CLI bootstraps Podman from a pinned tarball of statically-linked
+binaries (from `mgoltzsche/podman-static`, repackaged by `tools/build-podman`
+and staged on a shared tools directory) extracted into `$PROJ_HOME/.local/podman/` on all Ubuntu
+LTS. The binaries are fully static (Alpine/musl) so they work on any kernel
+regardless of the host's glibc version. See `docs/adr/ADR-005.md`.
+
+Podman isolation: all aij podman state lives under `$PROJ_HOME/.local/podman/`
+via `CONTAINERS_*` env vars, a separate `XDG_RUNTIME_DIR`
+(`/run/user/$UID/aij`), and rendered config files; the podman binary is
+off-PATH (invoked by absolute path through `aij.podman.env.Podman.cmd`).
+Unavoidable host prereqs (cannot be bundled): git, the shared tools
+directory (checked by the bash bootstrap),
+`unprivileged_userns_clone=1`, `newuidmap`/`newgidmap`,
+`/etc/subuid`+`/etc/subgid` entries, and `iptables` or `nftables` (for
+netavark network setup) (checked by `Podman.check_host()`).
+`Podman.check_host()` returns `list[CheckResult]` (label, ok, detail,
+severity); `check()` logs each with ✅ (SUCCESS level) or ❌ (ERROR level)
+and fails on error-severity failures; `ensure()` only warns. `aij check`
+prints a link to `docs/guide/install.md` on failure. A maintainer builds the
+tarball once with `tools/build-podman` and stages it on the shared tools directory.
+
+## Conventions
+
+- Strict ruff (curated subset, see `pyproject.toml`) and pyright (`strict`).
+  Do not weaken rules without reason.
+- `except A, B:` (comma, no parens) is valid Python 3.14: it catches both
+  exception types like the parenthesized `except (A, B):` form. ruff and
+  pyright accept it; do not rewrite it to add parens.
+- No comments unless asked.
+- Namespace packages: no `__init__.py` at the `src/aij/` level.
+- Tests live in `core/*/tests/` and run via `uv run pytest` (part of
+  `tools/test`); test dirs are not packages (`INP001` ignored for them).
+- Observability: core owns OpenTelemetry (`aij.core.telemetry`) and stdout
+  logging (`aij.core.logging`); the CLI and MCP both call `init_telemetry` so
+  they share the setup. Logs go to stdout with levels: SUCCESS (green ✅),
+  INFO (plain), WARNING (yellow ⚠️), ERROR (red ❌). OTel export is OTLP/HTTP
+  only when an endpoint is set (no console/stdout fallback). See
+  `docs/adr/ADR-002.md`.
+- The CLI is a Typer app. `init`, `check`, `podman`, `ls`, and `up` are
+  implemented (they bootstrap and run the isolated Podman via `aij-podman`,
+  list the component catalog via `aij-catalog`, or render+build+run a profile);
+  the remaining README subcommands (`down`, `sync`, `checkout`, `opencode`) are
+  exit-1 stubs. `aij up [PROFILE]` (default `proj`) loads the catalog, resolves the
+  profile, renders `opencode.json` + `.opencode/` (via `aij-opencode`) and
+  `kube.yaml` (via `aij-podman`), builds selected `image_$name` components, and
+  runs `podman kube play --network=aij`. See `docs/adr/ADR-003.md` and
+  `docs/adr/ADR-005.md`.
+- The repo is a **component catalog**. Every component is a directory under
+  `components/` named `$kind_$name` (e.g. `pod_opencode`, `agent_coder`,
+  `mcp_build`). Components are discovered by scanning this one directory; there
+  are no central registry files. Kind-prefixed identities (`$kind_$name`) are
+  reusable across kinds (same `$name` for different `$kind`s is fine).
+  Profiles select components via `spec.dependencies` (a list of `$kind_$name`);
+  k8s manifests declare structural dependencies implicitly via standard
+  reference fields (image, configMap, secret, PVC). Aij resolves the transitive
+  closure, renders to `.local/rendered/` (concatenated `kube.yaml` for
+  `podman kube play`, merged `opencode.json`,
+  relative symlinks for `.opencode/`), builds selected `image_$name`
+  components, and runs Podman. See `docs/concepts.md` and
+  `docs/adr/ADR-004.md`. Component discovery, dependency resolution, and
+  profile selection (`aij.catalog.selection.resolve_profile`) are implemented in
+  `aij.catalog` (ADR-004/007 foundation); opencode config rendering (`opencode.json`
+  + `.opencode/` symlinks) in `aij.opencode`; `kube.yaml` rendering + image builds
+  + `podman kube play` in `aij.podman.kube`. `aij ls` lists all components with
+  their direct dependencies (pods first).
+- uv uses the system/native TLS certificate store (`UV_SYSTEM_CERTS=1`; set
+  automatically by `tools/check`). Run `uv sync --system-certs` manually if
+  PyPI TLS verification fails.
+
+## Workflow
+
+On every change:
+
+- Run `tools/ci --fix` to auto-fix issues, review the result, and fix all
+  remaining non-auto-fixed errors.
+- Ensure that functionality is covered by tests.
+- Update all relevant docs, including `AGENTS.md`.
+
+## Status
+
+Early scaffold. Done: the thin shell bootstrap (`aij`, see `docs/adr/ADR-001.md`)
+and its integration tests; core OpenTelemetry + stdout logging and its unit
+tests (`docs/adr/ADR-002.md`); the Typer CLI with `init`/`check`/`podman`/`ls`/`up`
+implemented (Podman bootstrap wired via `aij-podman`, catalog listing + profile
+resolution via `aij-catalog`, opencode/kube rendering via `aij-opencode`/
+`aij-podman`) and the remaining subcommands (`down`/`sync`/`checkout`/`opencode`)
+as exit-1 stubs, telemetry wired per invocation, and unit tests
+(`docs/adr/ADR-003.md`); the bundled Podman bootstrap + isolation package
+(`core/podman`, `aij-podman`) with unit tests, and the maintainer
+`tools/build-podman` download+repackage script (`docs/adr/ADR-005.md`);
+`aij.podman.kube` (kube.yaml rendering with `${PROJ_HOME}` substitution, image
+builds, `podman network create aij` + `podman kube play --network=aij`); the
+Docker-based cross-LTS (20.04, 22.04, 24.04) podman smoke tests
+(`test/integration/cross/run.sh`) that exercise the full `./aij podman`
+production path inside `--privileged` containers (bundled statically-linked
+tarball on all LTS); the component catalog package (`core/catalog`,
+`aij-catalog`) with component discovery (scan `components/` for `$kind_$name`
+dirs, parse aij-custom objects + native k8s manifests), dependency resolution
+(transitive closure + cycle detection, the ADR-004/007 foundation), profile
+selection (`aij.catalog.selection.resolve_profile`), and `aij ls` (lists all
+components with direct deps, pods first), covered by unit tests
+(`docs/adr/ADR-004.md`); the opencode config rendering package (`core/opencode`,
+`aij-opencode`) — `opencode.json` (base + `mcp_$name` merge) and the `.opencode/`
+relative-symlink tree — covered by unit tests. `aij up [PROFILE]` (default
+`proj`) runs the full load→resolve→render→build→play pipeline. Per `README.md`,
+forthcoming: `aij check` catalog validation, `aij down`/`sync`, ADR-007
+diff-based selective redeploy, AijEnv env-var injection into pods, MCP tool
+group packages (FastMCP servers with `mcp.json` fragments), and git submodule
+management (`aij checkout`).

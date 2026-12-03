@@ -1,0 +1,379 @@
+#!/usr/bin/env bash
+# Integration tests for the `aij` shell bootstrap.
+#
+# Each scenario runs the real `aij` script against an isolated temp directory
+# with a fake git remote and a fake uv stub (no network, no python needed).
+# The fake uv stub records the environment and arguments it was invoked with so
+# the tests can assert that the bootstrap wired uv correctly.
+#
+# Usage: test/integration/local/aij
+#        tools/test
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+AIJ_SCRIPT="$REPO_ROOT/aij"
+
+passed=0
+failed=0
+
+pass() {
+  echo "  ok: $1"
+  passed=$((passed + 1))
+}
+
+fail() {
+  echo "  FAIL: $1"
+  failed=$((failed + 1))
+}
+
+# assert <desc> <cmd...>: run cmd and pass on zero exit, fail otherwise.
+assert() {
+  local desc="$1"; shift
+  if "$@" >/tmp/aij-test-out 2>&1; then
+    pass "$desc"
+  else
+    fail "$desc (exit $?)"
+    cat /tmp/aij-test-out | sed 's/^/      /' >&2
+  fi
+}
+
+# assert_fails <desc> <cmd...>: pass when cmd exits non-zero.
+assert_fails() {
+  local desc="$1"; shift
+  if "$@" >/tmp/aij-test-out 2>&1; then
+    fail "$desc (expected non-zero exit, got 0)"
+  else
+    pass "$desc"
+  fi
+}
+
+# assert_grep <desc> <pattern> <file>: pass if pattern is found in file.
+assert_grep() {
+  local desc="$1" pat="$2" file="$3"
+  if grep -q "$pat" "$file" 2>/dev/null; then
+    pass "$desc"
+  else
+    fail "$desc (pattern '$pat' not in $file)"
+  fi
+}
+
+# assert_grep_stdin <desc> <pattern>: pass if pattern is found on stdin.
+assert_grep_stdin() {
+  local desc="$1" pat="$2"
+  if grep -q "$pat" 2>/dev/null; then
+    pass "$desc"
+  else
+    fail "$desc (pattern '$pat' not on stdin)"
+  fi
+}
+
+# assert_nogrep <desc> <pattern> <file>: pass if pattern is NOT in file.
+assert_nogrep() {
+  local desc="$1" pat="$2" file="$3"
+  if grep -q "$pat" "$file" 2>/dev/null; then
+    fail "$desc (unexpected pattern '$pat' in $file)"
+  else
+    pass "$desc"
+  fi
+}
+
+# Fresh isolated workspace for the whole suite.
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+export HOME="$WORK/home"
+mkdir -p "$HOME"
+
+# ---------------------------------------------------------------------------
+# Fixtures.
+# ---------------------------------------------------------------------------
+
+# Build a fake git remote (normal repo) at $WORK/remote/aij.git seeded with the
+# real `aij` script, so clones of it are valid clones of the configured remote.
+setup_remote() {
+  rm -rf "$WORK/remote"
+  git init -q "$WORK/remote/aij.git"
+  cp "$AIJ_SCRIPT" "$WORK/remote/aij.git/aij"
+  git -C "$WORK/remote/aij.git" add aij
+  git -C "$WORK/remote/aij.git" -c user.email=t@t -c user.name=t commit -qm init
+}
+
+# A second fake remote (different url tail) for "wrong remote" tests.
+setup_other_remote() {
+  rm -rf "$WORK/other"
+  git init -q "$WORK/other/other.git"
+  : > "$WORK/other/other.git/placeholder"
+  git -C "$WORK/other/other.git" add placeholder
+  git -C "$WORK/other/other.git" -c user.email=t@t -c user.name=t commit -qm init
+}
+
+# Write a self-contained fake uv stub at <path> reporting <version>. When
+# invoked as `... uv run aij ...` it records env/args/cwd to <record_file>.
+make_uv_stub() {
+  local path="$1" ver="$2" record="$3"
+  mkdir -p "$(dirname "$path")"
+  cat > "$path" <<STUB
+#!/usr/bin/env bash
+case "\$1" in
+  --version) echo "uv $ver (fake-x86_64-unknown-linux-gnu)"; exit 0 ;;
+  run)
+    {
+      echo "ALL_ARGS=\$*"
+      echo "UV_SYSTEM_CERTS=\$UV_SYSTEM_CERTS"
+      echo "UV_MANAGED_PYTHON=\$UV_MANAGED_PYTHON"
+      echo "PWD=\$(pwd)"
+    } >> "$record"
+    exit 0
+    ;;
+  *) echo "fake-uv: unknown args: \$*" >&2; exit 1 ;;
+esac
+STUB
+  chmod +x "$path"
+}
+
+# Common env for invoking the real aij script. UV_BIN_DIR points at a fake
+# share; AIJ_ASSUME_YES=1 makes prompts non-interactive.
+aij_env() {
+  env -u PROJ_HOME \
+    HOME="$WORK/home" \
+    AIJ_REMOTE_URL="$WORK/remote/aij.git" \
+    UV_BIN_DIR="$WORK/uvbin" \
+    UV_VERSION="${UV_VERSION:-0.12.7}" \
+    UV_LATEST="${UV_LATEST:-0.12.7}" \
+    AIJ_ASSUME_YES=1 \
+    "$@"
+}
+
+# Run the real aij script with the test env and given args.
+run_aij() { aij_env "$AIJ_SCRIPT" "$@"; }
+
+# ---------------------------------------------------------------------------
+# Scenarios.
+# ---------------------------------------------------------------------------
+
+echo "TAP-ish results for aij bootstrap integration tests"
+
+# 1. PROJ_HOME unset + ~/proj absent -> clones into ~/proj, installs uv, runs cli.
+echo "## 1. missing PROJ_HOME clones and runs cli"
+setup_remote
+make_uv_stub "$WORK/uvbin/0.12.7/uv" "0.12.7" "$WORK/rec-1.txt"
+rm -rf "$WORK/home/proj"
+assert "clone+install+run exits 0" run_aij up
+assert_grep "cli invoked with uv" "ALL_ARGS=run aij up" "$WORK/rec-1.txt"
+assert_grep "UV_SYSTEM_CERTS=1 set" "UV_SYSTEM_CERTS=1" "$WORK/rec-1.txt"
+assert_grep "UV_MANAGED_PYTHON=1 set" "UV_MANAGED_PYTHON=1" "$WORK/rec-1.txt"
+assert_grep "cli run from PROJ_HOME" "PWD=$WORK/home/proj" "$WORK/rec-1.txt"
+assert "uv installed at .local/bin/uv" test -x "$WORK/home/proj/.local/bin/uv"
+
+# 2. PROJ_HOME set to a valid clone -> no re-clone, runs cli.
+echo "## 2. valid PROJ_HOME is reused"
+setup_remote
+make_uv_stub "$WORK/uvbin/0.12.7/uv" "0.12.7" "$WORK/rec-2.txt"
+git clone -q "$WORK/remote/aij.git" "$WORK/proj-2"
+env -u PROJ_HOME HOME="$WORK/home" PROJ_HOME="$WORK/proj-2" \
+  AIJ_REMOTE_URL="$WORK/remote/aij.git" UV_BIN_DIR="$WORK/uvbin" \
+  UV_VERSION=0.12.7 UV_LATEST=0.12.7 AIJ_ASSUME_YES=1 \
+  "$AIJ_SCRIPT" check
+assert_grep "cli invoked" "ALL_ARGS=run aij check" "$WORK/rec-2.txt"
+
+# 3. PROJ_HOME set to a non-clone directory -> error, non-zero.
+echo "## 3. non-clone PROJ_HOME errors out"
+setup_remote
+mkdir -p "$WORK/notgit"
+assert_fails "non-clone dir rejected" \
+  env -u PROJ_HOME HOME="$WORK/home" PROJ_HOME="$WORK/notgit" \
+  AIJ_REMOTE_URL="$WORK/remote/aij.git" AIJ_ASSUME_YES=1 "$AIJ_SCRIPT" up
+
+# 4. PROJ_HOME set to clone of a different remote -> error, non-zero.
+echo "## 4. clone of wrong remote errors out"
+setup_remote
+setup_other_remote
+make_uv_stub "$WORK/uvbin/0.12.7/uv" "0.12.7" "$WORK/rec-4.txt"
+git clone -q "$WORK/other/other.git" "$WORK/proj-4"
+assert_fails "wrong-remote clone rejected" \
+  env -u PROJ_HOME HOME="$WORK/home" PROJ_HOME="$WORK/proj-4" \
+  AIJ_REMOTE_URL="$WORK/remote/aij.git" AIJ_ASSUME_YES=1 "$AIJ_SCRIPT" up
+
+# 5. Run from outside the clone (e.g. a launcher copy) -> re-exec $PROJ_HOME/aij.
+echo "## 5. re-exec from outside clone"
+setup_remote
+git clone -q "$WORK/remote/aij.git" "$WORK/proj-5"
+# sentinel in-clone aij proves the in-repo script took over
+cat > "$WORK/proj-5/aij" <<SENT
+#!/usr/bin/env bash
+echo "REEXEC_OK" > "$WORK/reexec-5.txt"
+exit 0
+SENT
+chmod +x "$WORK/proj-5/aij"
+mkdir -p "$WORK/launcher5"; cp "$AIJ_SCRIPT" "$WORK/launcher5/aij"
+env -u PROJ_HOME HOME="$WORK/home" PROJ_HOME="$WORK/proj-5" \
+  AIJ_REMOTE_URL="$WORK/remote/aij.git" AIJ_ASSUME_YES=1 \
+  "$WORK/launcher5/aij" up
+assert_grep "in-repo script re-executed" "REEXEC_OK" "$WORK/reexec-5.txt"
+
+# 6. uv missing -> installs from UV_BIN_DIR, then runs.
+echo "## 6. uv missing installs from share"
+setup_remote
+make_uv_stub "$WORK/uvbin/0.12.7/uv" "0.12.7" "$WORK/rec-6.txt"
+git clone -q "$WORK/remote/aij.git" "$WORK/proj-6"
+assert "install+run exits 0" \
+  env -u PROJ_HOME HOME="$WORK/home" PROJ_HOME="$WORK/proj-6" \
+  AIJ_REMOTE_URL="$WORK/remote/aij.git" UV_BIN_DIR="$WORK/uvbin" \
+  UV_VERSION=0.12.7 UV_LATEST=0.12.7 AIJ_ASSUME_YES=1 "$AIJ_SCRIPT" up
+assert_grep "cli ran after install" "ALL_ARGS=run aij up" "$WORK/rec-6.txt"
+
+# 7. uv version matches -> no reinstall, runs cli.
+echo "## 7. matching uv version is kept"
+setup_remote
+make_uv_stub "$WORK/uvbin/0.12.7/uv" "0.12.7" "$WORK/rec-7.txt"
+git clone -q "$WORK/remote/aij.git" "$WORK/proj-7"
+mkdir -p "$WORK/proj-7/.local/bin"
+make_uv_stub "$WORK/proj-7/.local/bin/uv" "0.12.7" "$WORK/rec-7.txt"
+assert "matching version exits 0" \
+  env -u PROJ_HOME HOME="$WORK/home" PROJ_HOME="$WORK/proj-7" \
+  AIJ_REMOTE_URL="$WORK/remote/aij.git" UV_BIN_DIR="$WORK/uvbin" \
+  UV_VERSION=0.12.7 UV_LATEST=0.12.7 AIJ_ASSUME_YES=1 "$AIJ_SCRIPT" up
+assert_grep "cli ran" "ALL_ARGS=run aij up" "$WORK/rec-7.txt"
+
+# 8. uv version mismatch -> warns and reinstalls (assume-yes).
+echo "## 8. uv version mismatch reinstalls"
+setup_remote
+make_uv_stub "$WORK/uvbin/0.12.7/uv" "0.12.7" "$WORK/rec-8.txt"
+git clone -q "$WORK/remote/aij.git" "$WORK/proj-8"
+mkdir -p "$WORK/proj-8/.local/bin"
+# pre-install an OLD version
+make_uv_stub "$WORK/proj-8/.local/bin/uv" "0.12.0" "$WORK/rec-8.txt"
+out=$(
+  env -u PROJ_HOME HOME="$WORK/home" PROJ_HOME="$WORK/proj-8" \
+    AIJ_REMOTE_URL="$WORK/remote/aij.git" UV_BIN_DIR="$WORK/uvbin" \
+    UV_VERSION=0.12.7 UV_LATEST=0.12.7 AIJ_ASSUME_YES=1 "$AIJ_SCRIPT" up 2>&1
+) || true
+assert_grep_stdin "mismatch warning printed" "does not match pinned version" <<<"$out"
+# after reinstall the dest reports the pinned version
+assert_grep "uv reinstalled to pinned" "^0.12.7$" \
+  <("$WORK/proj-8/.local/bin/uv" --version | awk '{print $2}')
+
+# 9. pinned uv behind UV_LATEST, with a mismatch -> extra warning fires.
+echo "## 9. pinned version behind latest warns"
+setup_remote
+make_uv_stub "$WORK/uvbin/0.12.5/uv" "0.12.5" "$WORK/rec-9.txt"
+git clone -q "$WORK/remote/aij.git" "$WORK/proj-9"
+mkdir -p "$WORK/proj-9/.local/bin"
+make_uv_stub "$WORK/proj-9/.local/bin/uv" "0.12.0" "$WORK/rec-9.txt"
+out=$(
+  env -u PROJ_HOME HOME="$WORK/home" PROJ_HOME="$WORK/proj-9" \
+    AIJ_REMOTE_URL="$WORK/remote/aij.git" UV_BIN_DIR="$WORK/uvbin" \
+    UV_VERSION=0.12.5 UV_LATEST=0.12.7 AIJ_ASSUME_YES=1 "$AIJ_SCRIPT" up 2>&1
+) || true
+assert_grep_stdin "mismatch warning printed" "does not match pinned version" <<<"$out"
+assert_grep_stdin "behind-latest warning" "behind the latest known" <<<"$out"
+
+# 10. uv source binary missing on the share -> error, non-zero.
+echo "## 10. missing uv on share errors out"
+setup_remote
+git clone -q "$WORK/remote/aij.git" "$WORK/proj-10"
+assert_fails "missing share uv rejected" \
+  env -u PROJ_HOME HOME="$WORK/home" PROJ_HOME="$WORK/proj-10" \
+  AIJ_REMOTE_URL="$WORK/remote/aij.git" UV_BIN_DIR="$WORK/nonexistent-uvbin" \
+  UV_VERSION=0.12.7 UV_LATEST=0.12.7 AIJ_ASSUME_YES=1 "$AIJ_SCRIPT" up
+
+# 11. cli args are forwarded verbatim.
+echo "## 11. args forwarded verbatim"
+setup_remote
+make_uv_stub "$WORK/uvbin/0.12.7/uv" "0.12.7" "$WORK/rec-11.txt"
+git clone -q "$WORK/remote/aij.git" "$WORK/proj-11"
+assert "multi-arg run exits 0" \
+  env -u PROJ_HOME HOME="$WORK/home" PROJ_HOME="$WORK/proj-11" \
+  AIJ_REMOTE_URL="$WORK/remote/aij.git" UV_BIN_DIR="$WORK/uvbin" \
+  UV_VERSION=0.12.7 UV_LATEST=0.12.7 AIJ_ASSUME_YES=1 \
+  "$AIJ_SCRIPT" opencode tui --port 8080
+assert_grep "all args forwarded" "ALL_ARGS=run aij opencode tui --port 8080" "$WORK/rec-11.txt"
+
+# 12. --help with unconfigured env -> short stub + actual errors, exit 1.
+echo "## 12. --help shows stub then errors when env not configured"
+setup_remote
+rm -rf "$WORK/home/proj"
+out=$(env -u PROJ_HOME HOME="$WORK/home" \
+  AIJ_REMOTE_URL="$WORK/remote/aij.git" \
+  "$AIJ_SCRIPT" --help </dev/null 2>&1) || true
+assert_grep_stdin "stub printed" "configures and runs opencode" <<<"$out"
+assert_grep_stdin "stub says env not ready" "That environment is not ready yet" <<<"$out"
+assert_grep_stdin "actual error after stub" "does not exist" <<<"$out"
+
+# 13. --help with wrong clone -> stub + error.
+echo "## 13. --help with wrong clone shows stub then error"
+setup_remote
+mkdir -p "$WORK/notgit-13"
+out=$(env -u PROJ_HOME HOME="$WORK/home" PROJ_HOME="$WORK/notgit-13" \
+  AIJ_REMOTE_URL="$WORK/remote/aij.git" \
+  "$AIJ_SCRIPT" --help 2>&1) || true
+assert_grep_stdin "stub printed" "configures and runs opencode" <<<"$out"
+assert_grep_stdin "wrong-clone error after stub" "is not a clone of" <<<"$out"
+
+# 14. --help with missing uv (after reexec) -> stub + error.
+echo "## 14. --help with missing uv shows stub then error"
+setup_remote
+mkdir -p "$WORK/empty-uvbin"
+git clone -q "$WORK/remote/aij.git" "$WORK/proj-14"
+out=$(env -u PROJ_HOME HOME="$WORK/home" PROJ_HOME="$WORK/proj-14" \
+  AIJ_REMOTE_URL="$WORK/remote/aij.git" UV_BIN_DIR="$WORK/empty-uvbin" \
+  UV_VERSION=0.12.7 UV_LATEST=0.12.7 AIJ_ASSUME_YES=1 \
+  "$AIJ_SCRIPT" --help 2>&1) || true
+assert_grep_stdin "stub printed" "configures and runs opencode" <<<"$out"
+assert_grep_stdin "missing-uv error after stub" "Pinned uv binary not found" <<<"$out"
+
+# 15. --help with full env -> python CLI gets --help (no stub).
+echo "## 15. --help with full env forwards to python cli"
+setup_remote
+make_uv_stub "$WORK/uvbin/0.12.7/uv" "0.12.7" "$WORK/rec-15.txt"
+git clone -q "$WORK/remote/aij.git" "$WORK/proj-15"
+assert "--help forwards to cli exits 0" \
+  env -u PROJ_HOME HOME="$WORK/home" PROJ_HOME="$WORK/proj-15" \
+  AIJ_REMOTE_URL="$WORK/remote/aij.git" UV_BIN_DIR="$WORK/uvbin" \
+  UV_VERSION=0.12.7 UV_LATEST=0.12.7 AIJ_ASSUME_YES=1 "$AIJ_SCRIPT" --help
+assert_grep "help forwarded to uv" "ALL_ARGS=run aij --help" "$WORK/rec-15.txt"
+
+# 16. PROJ_HOME with trailing slash -> stripped, works correctly.
+echo "## 16. PROJ_HOME trailing slash is stripped"
+setup_remote
+make_uv_stub "$WORK/uvbin/0.12.7/uv" "0.12.7" "$WORK/rec-16.txt"
+git clone -q "$WORK/remote/aij.git" "$WORK/proj-16"
+assert "trailing slash works" \
+  env -u PROJ_HOME HOME="$WORK/home" PROJ_HOME="$WORK/proj-16/" \
+  AIJ_REMOTE_URL="$WORK/remote/aij.git" UV_BIN_DIR="$WORK/uvbin" \
+  UV_VERSION=0.12.7 UV_LATEST=0.12.7 AIJ_ASSUME_YES=1 "$AIJ_SCRIPT" up
+assert_grep "cli ran from stripped path" "PWD=$WORK/proj-16" "$WORK/rec-16.txt"
+
+# 17. UV_BIN_DIR nonexistent -> clean error mentioning the shared tools directory.
+echo "## 17. missing shared tools directory errors out"
+setup_remote
+git clone -q "$WORK/remote/aij.git" "$WORK/proj-17"
+out="$(env -u PROJ_HOME HOME="$WORK/home" PROJ_HOME="$WORK/proj-17" \
+  AIJ_REMOTE_URL="$WORK/remote/aij.git" UV_BIN_DIR="$WORK/nonexistent-tools" \
+  UV_VERSION=0.12.7 UV_LATEST=0.12.7 AIJ_ASSUME_YES=1 \
+  "$AIJ_SCRIPT" up 2>&1)" || true
+assert_grep_stdin "shared-tools error printed" "shared tools" <<<"$out"
+
+# 18. git not on PATH -> clean error.
+echo "## 18. git missing errors out"
+setup_remote
+git clone -q "$WORK/remote/aij.git" "$WORK/proj-18"
+# Build a minimal PATH with bash and core utils but no git.
+mini_path="$WORK/minipath"
+mkdir -p "$mini_path"
+ln -sf "$(command -v bash)" "$mini_path/bash"
+for cmd in cat cp chmod mkdir rm sed awk; do
+  [ -n "$(command -v "$cmd" 2>/dev/null)" ] && ln -sf "$(command -v "$cmd")" "$mini_path/$cmd"
+done
+out="$(env -u PROJ_HOME HOME="$WORK/home" PROJ_HOME="$WORK/proj-18" \
+  AIJ_REMOTE_URL="$WORK/remote/aij.git" UV_BIN_DIR="$WORK/uvbin" \
+  UV_VERSION=0.12.7 UV_LATEST=0.12.7 AIJ_ASSUME_YES=1 \
+  PATH="$mini_path" \
+  "$AIJ_SCRIPT" up 2>&1)" || true
+assert_grep_stdin "git error printed" "git not found" <<<"$out"
+
+# ---------------------------------------------------------------------------
+# Summary.
+# ---------------------------------------------------------------------------
+echo
+echo "results: $passed passed, $failed failed"
+[ "$failed" -eq 0 ]

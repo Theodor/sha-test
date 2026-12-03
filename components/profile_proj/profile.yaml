@@ -1,0 +1,75 @@
+apiVersion: aij/v1
+kind: Profile
+metadata:
+  name: proj
+spec:
+  dependencies:
+    # Opencode config
+    - opencode-config_proj-agents
+
+    # Pods
+    - pod_opencode
+    - pod_code-server
+    - pod_proj
+
+    # Images (pulled in by the pods implicitly, but list for clarity)
+    - image_opencode
+    - image_code-server
+    - image_proj-build-env
+
+    # kdco-workspace agents
+    - agent_researcher
+    - agent_coder
+    - agent_scribe
+    - agent_reviewer
+    - agent_plan
+    - agent_build
+
+    # kdco-workspace plugins
+    - opencode-plugin_workspace
+    - opencode-plugin_background-agents
+    - opencode-plugin_notify
+    - opencode-plugin_worktree
+
+    # kdco-workspace skills
+    - skill_plan-protocol
+    - skill_code-review
+    - skill_code-philosophy
+    - skill_frontend-philosophy
+    - skill_plan-review
+
+    # kdco-workspace command
+    - command_review
+
+    # kdco-workspace tool
+    - tool_philosophy
+
+    # Project commands
+    - command_build
+    - command_format
+    - command_test
+
+    # Project skills
+    - skill_proj-build
+    - skill_proj-test
+    - skill_proj-clang-format
+    - skill_proj-code-conventions
+    - skill_proj-commit-conventions
+    - skill_proj-bug-investigation
+
+    # Repo skills
+    - skill_repo-llvm
+    - skill_repo-jcomp
+
+    # Repos
+    - repo_llvm
+    - repo_jcomp
+    - repo_openjdk
+
+    # Environment
+    - aij_env
+
+    # MCP servers (skipped for now - see components/todo.md)
+    # - mcp_context7
+    # - mcp_exa
+    # - mcp_gh-grep

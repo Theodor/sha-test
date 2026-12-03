@@ -1,0 +1,116 @@
+"""Kube rendering and the Podman build/run orchestration.
+
+This module is the Podman side of the ``aij up`` pipeline (ADR-004/006). It
+stays stdlib + ``aij-core`` only: it accepts plain data (manifest file paths,
+build specs) from the caller and drives everything through the single
+:func:`aij.podman.env.Podman.cmd` chokepoint, so aij's Podman never clashes
+with the system Podman/Docker.
+
+- :func:`render_kube_yaml` concatenates selected native-k8s manifests into one
+  multi-document ``kube.yaml`` and substitutes ``${PROJ_HOME}`` / ``$PROJ_HOME``
+  host-path placeholders. AIJ does not modify manifests otherwise; it is a
+  thin selector and concatenator (ADR-004).
+- :func:`build_images` runs ``podman build`` for each selected ``image_$name``.
+- :func:`play` creates the shared ``aij`` network if missing (ADR-006) and runs
+  ``podman kube play --network=aij``.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from aij.core.logging import SUCCESS_LEVEL, get_logger
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from pathlib import Path
+
+    from aij.podman.env import Podman
+
+logger = get_logger("aij.podman")
+
+_NETWORK = "aij"
+
+
+@dataclass(frozen=True)
+class ImageBuildSpec:
+    """One image to build: a tag and its build context directory."""
+
+    tag: str
+    context: Path
+
+
+def render_kube_yaml(manifests: Sequence[Path], proj_home: Path, out: Path) -> Path:
+    """Concatenate native-k8s manifests into ``out`` (``kube.yaml``).
+
+    Each manifest is read as text, leading ``---`` document separators are
+    stripped, and ``${PROJ_HOME}`` / ``$PROJ_HOME`` placeholders are replaced
+    with ``proj_home`` (the hostPath volumes in the opencode/code-server/proj
+    pods mount ``$PROJ_HOME``). The documents are joined with ``---`` into a
+    single multi-document YAML file for ``podman kube play``.
+    """
+    out.parent.mkdir(parents=True, exist_ok=True)
+    home = str(proj_home)
+    docs: list[str] = []
+    for manifest in manifests:
+        text = manifest.read_text()
+        text = text.replace("${PROJ_HOME}", home).replace("$PROJ_HOME", home)
+        text = text.strip()
+        if text.startswith("---"):
+            text = text[3:].lstrip()
+        if text:
+            docs.append(text)
+    out.write_text("\n---\n".join(docs) + ("\n" if docs else ""))
+    logger.info("rendered %s (%d documents)", out, len(docs))
+    return out
+
+
+def build_images(podman: Podman, specs: Sequence[ImageBuildSpec]) -> None:
+    """Build each image via ``podman build -t <tag> <context>``.
+
+    Build output is streamed to the terminal (not captured) so the user sees
+    progress. Raises :class:`RuntimeError` on the first failing build.
+    """
+    for spec in specs:
+        logger.info("building image %s", spec.tag)
+        result = podman.cmd("build", "-t", spec.tag, str(spec.context))
+        if result.returncode != 0:
+            msg = f"podman build failed for {spec.tag} (exit {result.returncode})"
+            raise RuntimeError(msg)
+        logger.log(SUCCESS_LEVEL, "built image %s", spec.tag)
+
+
+def play(
+    podman: Podman,
+    kube_yaml: Path,
+    network: str = _NETWORK,
+) -> None:
+    """Run the rendered ``kube.yaml`` on a shared network via ``kube play``.
+
+    Creates ``network`` if it does not already exist (idempotent), then runs
+    ``podman kube play --replace --network=<network> <kube.yaml>``. ``--replace``
+    tears down any pods from a previous ``aij up`` and recreates them, so
+    ``aij up`` is idempotent (ADR-004: ``aij up`` applies the full ``kube.yaml``).
+    Raises :class:`RuntimeError` if the play fails.
+    """
+    _ensure_network(podman, network)
+    logger.info("starting pods from %s", kube_yaml)
+    result = podman.cmd(
+        "kube", "play", "--replace", "--network", network, str(kube_yaml)
+    )
+    if result.returncode != 0:
+        msg = f"podman kube play failed (exit {result.returncode})"
+        raise RuntimeError(msg)
+    logger.log(SUCCESS_LEVEL, "pods started on network %s", network)
+
+
+def _ensure_network(podman: Podman, network: str) -> None:
+    exists = podman.cmd("network", "exists", network, capture_output=True)
+    if exists.returncode == 0:
+        return
+    logger.info("creating network %s", network)
+    result = podman.cmd("network", "create", network)
+    if result.returncode != 0:
+        msg = f"podman network create {network} failed (exit {result.returncode})"
+        raise RuntimeError(msg)

@@ -1,0 +1,6 @@
+{
+  "name": "worktree",
+  "exports": {
+    "./server": "./server.ts"
+  }
+}

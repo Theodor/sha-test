@@ -1,0 +1,330 @@
+from __future__ import annotations
+
+import logging
+import tarfile
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+import pytest
+from typer.testing import CliRunner
+
+from aij.cli import app
+from aij.core.logging import StdoutHandler
+from aij.podman.env import CheckResult, Podman
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+runner = CliRunner()
+
+_COMMANDS = ["down", "sync", "checkout", "opencode"]
+
+_PODMAN_STUB = """\
+#!/bin/sh
+case "$1" in
+  --version) echo "podman version 5.8.4"; exit 0 ;;
+esac
+printf '%s\\n' "$*" >> "$PROJ_HOME/.local/podman-calls.log"
+exit "${FAKE_PODMAN_EXIT:-0}"
+"""
+
+
+@dataclass(frozen=True)
+class FakePodman:
+    """Handle to a fake podman environment for CLI tests."""
+
+    proj_home: Path
+    calls_log: Path
+
+    def calls(self) -> list[str]:
+        """Return the forwarded-args lines written by the stub podman."""
+        if not self.calls_log.is_file():
+            return []
+        return [line for line in self.calls_log.read_text().splitlines() if line]
+
+
+def _build_fake_tarball(proj_home: Path) -> Path:
+    staging = proj_home / "staging" / "podman"
+    bin_dir = staging / "bin"
+    bin_dir.mkdir(parents=True)
+    (bin_dir / "podman").write_text(_PODMAN_STUB)
+    (bin_dir / "podman").chmod(0o755)
+    containers = staging / "share" / "containers"
+    containers.mkdir(parents=True)
+    for name in ("seccomp.json", "registries.conf", "policy.json"):
+        (containers / name).write_text("{}")
+    share = proj_home / "share"
+    tarball = share / "5.8.4" / "podman-5.8.4-amd64.tar.gz"
+    tarball.parent.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(tarball, "w:gz") as tf:
+        tf.add(staging, arcname="podman")
+    return share
+
+
+@pytest.fixture
+def fake_podman(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> FakePodman:
+    """Configure env so the CLI's ``Podman()`` extracts the fake tarball."""
+    monkeypatch.setenv("PROJ_HOME", str(tmp_path))
+    monkeypatch.setenv("PODMAN_VERSION", "5.8.4")
+    monkeypatch.setenv("PODMAN_LATEST", "5.8.4")
+    share = _build_fake_tarball(tmp_path)
+    monkeypatch.setenv("PODMAN_BIN_DIR", str(share))
+
+    def _no_host_errors(_self: Podman) -> list[CheckResult]:
+        return [CheckResult(label="mocked", ok=True, detail="ok")]
+
+    monkeypatch.setattr(Podman, "check_host", _no_host_errors)
+    return FakePodman(
+        proj_home=tmp_path,
+        calls_log=tmp_path / ".local" / "podman-calls.log",
+    )
+
+
+@pytest.mark.parametrize("command", _COMMANDS)
+def test_command_stub_exits_1_with_message(command: str) -> None:
+    result = runner.invoke(app, [command])
+    assert result.exit_code == 1
+    assert "not implemented yet" in result.stdout
+    assert "\u274c" in result.stdout
+
+
+def test_up_accepts_profile_argument(fake_podman: FakePodman) -> None:
+    _build_up_catalog(fake_podman.proj_home)
+    result = runner.invoke(app, ["up", "proj"])
+
+    assert result.exit_code == 0
+
+
+def test_opencode_forwards_extra_args() -> None:
+    result = runner.invoke(app, ["opencode", "tui", "--port", "8080"])
+    assert result.exit_code == 1
+    assert "not implemented yet" in result.stdout
+
+
+def test_no_args_shows_help() -> None:
+    result = runner.invoke(app, [])
+    assert result.exit_code != 0
+
+
+def test_unknown_command_errors() -> None:
+    result = runner.invoke(app, ["nope"])
+    assert result.exit_code != 0
+
+
+def test_telemetry_wires_stdout_handler() -> None:
+    result = runner.invoke(app, ["down"])
+    assert result.exit_code == 1
+    logger = logging.getLogger("aij")
+    assert any(isinstance(h, StdoutHandler) for h in logger.handlers)
+
+
+def test_log_level_env_var(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AIJ_LOG_LEVEL", "ERROR")
+    result = runner.invoke(app, ["down"])
+    assert result.exit_code == 1
+    assert logging.getLogger("aij").level == logging.ERROR
+
+
+def test_init_extracts_and_renders_configs(fake_podman: FakePodman) -> None:
+    result = runner.invoke(app, ["init"])
+
+    assert result.exit_code == 0
+    assert (fake_podman.proj_home / ".local/podman/bin/podman").is_file()
+    etc = fake_podman.proj_home / ".local/podman/etc/containers"
+    assert (etc / "storage.conf").is_file()
+    assert (etc / "containers.conf").is_file()
+
+
+def test_check_fails_on_fresh_home(fake_podman: FakePodman) -> None:
+    result = runner.invoke(app, ["check"])
+
+    assert result.exit_code == 1
+    assert not (fake_podman.proj_home / ".local/podman/bin/podman").is_file()
+
+
+def test_check_passes_after_init(fake_podman: FakePodman) -> None:
+    runner.invoke(app, ["init"])
+
+    result = runner.invoke(app, ["check"])
+
+    assert result.exit_code == 0
+    assert (fake_podman.proj_home / ".local/podman/bin/podman").is_file()
+
+
+def test_podman_forwards_args(fake_podman: FakePodman) -> None:
+    result = runner.invoke(app, ["podman", "ps", "-a"])
+
+    assert result.exit_code == 0
+    assert fake_podman.calls() == ["ps -a"]
+
+
+def test_podman_propagates_exit_code(
+    fake_podman: FakePodman,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("FAKE_PODMAN_EXIT", "42")
+
+    result = runner.invoke(app, ["podman", "ps"])
+
+    assert result.exit_code == 42
+    assert fake_podman.calls() == ["ps"]
+
+
+def test_check_prints_install_hint_on_host_prereq_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def _host_errors(_self: Podman) -> list[CheckResult]:
+        return [
+            CheckResult(
+                label="newuidmap",
+                ok=False,
+                detail="not found (install: sudo apt install uidmap)",
+            )
+        ]
+
+    monkeypatch.setattr(Podman, "check_host", _host_errors)
+
+    result = runner.invoke(app, ["check"])
+
+    assert result.exit_code == 1
+    assert "install.md" in result.stdout
+
+
+def _build_catalog_tree(base: Path) -> Path:
+    """Build a minimal components/ tree for ls tests; return its path."""
+    components = base / "components"
+
+    pod = components / "pod_app"
+    pod.mkdir(parents=True)
+    (pod / "pod.yaml").write_text(
+        "apiVersion: v1\nkind: Pod\nmetadata:\n  name: app\n"
+        "spec:\n  containers:\n    - image: localhost/app\n"
+    )
+
+    image = components / "image_app"
+    image.mkdir(parents=True)
+    (image / "Containerfile").write_text("FROM ubuntu:22.04\n")
+
+    agent = components / "agent_coder"
+    agent.mkdir(parents=True)
+    (agent / "agent.md").write_text("# Coder\n")
+
+    return components
+
+
+def test_ls_lists_components_pods_first(tmp_path: Path) -> None:
+    components = _build_catalog_tree(tmp_path)
+    result = runner.invoke(app, ["ls", "--path", str(components)])
+
+    assert result.exit_code == 0
+    lines = result.stdout.splitlines()
+    pod_idx = lines.index("pod_app")
+    agent_idx = lines.index("agent_coder")
+    image_idx = lines.index("image_app")
+    assert pod_idx < agent_idx
+    assert pod_idx < image_idx
+    assert "  \u2192 image_app" in lines
+
+
+def test_ls_shows_pod_dependencies(tmp_path: Path) -> None:
+    components = _build_catalog_tree(tmp_path)
+    result = runner.invoke(app, ["ls", "--path", str(components)])
+
+    assert result.exit_code == 0
+    stdout = result.stdout
+    assert "pod_app" in stdout
+    assert "  \u2192 image_app" in stdout
+
+
+def test_ls_empty_dir_exits_1(tmp_path: Path) -> None:
+    empty = tmp_path / "components"
+    empty.mkdir()
+    result = runner.invoke(app, ["ls", "--path", str(empty)])
+
+    assert result.exit_code == 1
+    assert "no components found" in result.stdout
+
+
+# --- up tests ---
+
+
+def _build_up_catalog(proj_home: Path) -> Path:
+    """Build a minimal components/ tree for `aij up` (default profile proj)."""
+    components = proj_home / "components"
+
+    profile = components / "profile_proj"
+    profile.mkdir(parents=True)
+    (profile / "profile.yaml").write_text(
+        "apiVersion: aij/v1\nkind: Profile\nmetadata:\n  name: proj\n"
+        "spec:\n  dependencies: [opencode-config_base, pod_app, image_app, agent_cod]\n"
+    )
+
+    cfg = components / "opencode-config_base"
+    cfg.mkdir(parents=True)
+    (cfg / "opencode.json").write_text('{"model": "x"}')
+
+    pod = components / "pod_app"
+    pod.mkdir(parents=True)
+    (pod / "pod.yaml").write_text(
+        "apiVersion: v1\nkind: Pod\nmetadata:\n  name: app\n"
+        "spec:\n  containers:\n    - name: app\n      image: localhost/app\n"
+        "      volumeMounts:\n        - name: home\n          mountPath: /proj\n"
+        "  volumes:\n    - name: home\n      hostPath:\n        path: ${PROJ_HOME}\n"
+    )
+
+    image = components / "image_app"
+    image.mkdir(parents=True)
+    (image / "Containerfile").write_text("FROM ubuntu:22.04\n")
+
+    agent = components / "agent_cod"
+    agent.mkdir(parents=True)
+    (agent / "agent.md").write_text("# Cod\n")
+
+    return components
+
+
+def test_up_renders_and_starts_pods(fake_podman: FakePodman) -> None:
+    _build_up_catalog(fake_podman.proj_home)
+
+    result = runner.invoke(app, ["up"])
+
+    assert result.exit_code == 0
+    rendered = fake_podman.proj_home / ".local" / "rendered"
+    assert (rendered / "kube.yaml").is_file()
+    assert (rendered / "opencode.json").is_file()
+    assert (rendered / ".opencode" / "agents" / "cod.md").is_symlink()
+    calls = fake_podman.calls()
+    assert any("build -t localhost/app" in c for c in calls)
+    assert any("network exists aij" in c for c in calls)
+    assert any("kube play --replace --network aij" in c for c in calls)
+
+
+def test_up_kube_yaml_substitutes_proj_home(fake_podman: FakePodman) -> None:
+    _build_up_catalog(fake_podman.proj_home)
+
+    runner.invoke(app, ["up"])
+
+    kube = (fake_podman.proj_home / ".local" / "rendered" / "kube.yaml").read_text()
+    assert "${PROJ_HOME}" not in kube
+    assert str(fake_podman.proj_home) in kube
+
+
+def test_up_unknown_profile_exits_1(fake_podman: FakePodman) -> None:
+    _build_up_catalog(fake_podman.proj_home)
+
+    result = runner.invoke(app, ["up", "nope"])
+
+    assert result.exit_code == 1
+
+
+def test_up_empty_catalog_exits_1(fake_podman: FakePodman) -> None:
+    (fake_podman.proj_home / "components").mkdir()
+
+    result = runner.invoke(app, ["up"])
+
+    assert result.exit_code == 1

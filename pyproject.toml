@@ -1,0 +1,105 @@
+[tool.uv.workspace]
+members = ["core/*", "components/mcp_*"]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "ruff",
+    "pyright",
+]
+
+[tool.ruff]
+target-version = "py314"
+line-length = 88
+src = ["core/*/src", "components/mcp_*/src"]
+
+[tool.ruff.lint]
+# Curated subset — each category chosen for a reason, not ALL-minus-N.
+# Add categories deliberately; do not switch back to ALL.
+select = [
+    "F",      # pyflakes — real bugs (undefined names, unused imports)
+    "E",      # pycodestyle errors
+    "W",      # pycodestyle warnings
+    "I",      # isort — import ordering
+    "N",      # pep8-naming — naming conventions
+    "UP",     # pyupgrade — modernize syntax for the target Python version
+    "B",      # flake8-bugbear — common Python pitfalls
+    "A",      # flake8-builtins — shadowing builtins
+    "C4",     # flake8-comprehensions — simpler/idiomatic comprehensions
+    "SIM",    # flake8-simplify — redundant patterns
+    "RET",    # flake8-return — return-statement issues
+    "PIE",    # flake8-pie — misc improvements
+    "RUF",    # ruff-specific — ruff's own checks
+    "S",      # flake8-bandit — security
+    "SLF",    # flake8-self — private-member access
+    "PTH",    # flake8-use-pathlib — prefer pathlib over os.path
+    "ARG",    # flake8-unused-arguments — unused function args
+    "PL",     # pylint (PLE errors, PLR refactor, PLW warnings)
+    "TRY",    # tryceratops — exception handling
+    "LOG",    # flake8-logging — logging misuse
+    "D",      # pydocstyle — docstring conventions
+    "ANN",    # flake8-annotations — missing type annotations
+    "ICN",    # flake8-import-conventions — conventional import names
+    "TID",    # flake8-tidy-imports — banned/aliased imports
+    "TCH",    # flake8-type-checking — runtime vs type-checking imports
+    "FBT",    # flake8-boolean-trap — boolean positional args
+    "C90",    # mccabe — complexity
+    "INP",    # flake8-no-pep420 — namespace package enforcement
+]
+ignore = [
+    # Incompatible with D211 (no-blank-line-before-class); ruff defaults to D211.
+    "D203",
+    # Incompatible with D212 (multi-line-summary-first-line); ruff defaults to D212.
+    "D213",
+]
+
+[tool.ruff.format]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests legitimately use `assert`, private-member access, and magic numbers,
+# and are not packages. pytest is a runtime dependency, not type-checking-only.
+"core/*/tests/*" = ["S101", "SLF001", "PLR2004", "D", "INP001", "TC002"]
+"components/mcp_*/tests/*" = ["S101", "SLF001", "PLR2004", "D", "INP001", "TC002"]
+# Typer command parameters define the CLI surface and are consumed by Typer,
+# not the function body, so ARG001 is a false positive for command stubs.
+# aij.podman is imported lazily inside the init/check/podman commands so that
+# `aij --help` and stub commands do not import the podman module (subprocess/
+# tarfile) at all; PLC0415 (import-not-at-top) is the intended pattern here.
+# init/podman catch FileNotFoundError/RuntimeError from Podman.ensure() and log
+# a clean error message (no traceback); TRY400 (prefer logger.exception) is
+# intentionally suppressed — we want logger.error, not logger.exception.
+"core/cli/src/aij/cli/__init__.py" = ["ARG001", "PLC0415", "TRY400"]
+# aij-podman is a stdlib-only leaf wrapping a trusted, maintainer-built Podman
+# tarball (ADR-005); subprocess and tarfile use is inherent and inputs pinned.
+"core/podman/src/aij/podman/env.py" = ["S404", "S603", "S202"]
+# aij.core.telemetry lazy-imports the OTel SDK inside _build_sdk_telemetry so
+# the no-endpoint path never loads it (ADR-002); PLC0415 is intentional. The
+# module-level singleton (_installed/_default) uses `global` — PLW0603 is the
+# idiomatic pattern for module singletons. C901: _build_sdk_telemetry sets up
+# three independent OTel signals, each with a conditional branch — the
+# complexity is inherent to the SDK's three-signal design.
+"core/core/src/aij/core/telemetry.py" = ["PLC0415", "PLW0603", "C901"]
+
+[tool.pytest.ini_options]
+testpaths = ["core", "components"]
+addopts = "-ra"
+filterwarnings = [
+    # Upstream: the SDK LoggingHandler is the only one that accepts a local
+    # LoggerProvider (our idempotent, testable design), so we keep it despite
+    # the upstream nudge toward the global instrumentation-logging package.
+    "ignore:.*LoggingHandler.*deprecated:DeprecationWarning",
+]
+
+[tool.pyright]
+pythonVersion = "3.14"
+typeCheckingMode = "strict"
+venvPath = "."
+venv = ".venv"
+include = ["core", "components"]
+extraPaths = [
+    "core/core/src",
+    "core/cli/src",
+    "core/podman/src",
+    "core/catalog/src",
+    "core/opencode/src",
+]

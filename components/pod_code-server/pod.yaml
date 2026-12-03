@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: code-server
+spec:
+  containers:
+    - name: code-server
+      image: localhost/code-server
+      workingDir: /proj
+      env:
+        - name: PROJ_HOME
+          value: /proj
+      ports:
+        - containerPort: 8080
+      volumeMounts:
+        - name: home
+          mountPath: /proj
+  volumes:
+    - name: home
+      hostPath:
+        path: ${PROJ_HOME}

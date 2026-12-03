@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# test: run the aij test suites.
+#
+# Usage:
+#   tools/test            # run unit (pytest) + integration (bash) suites
+#   tools/test [args]     # extra args forwarded to pytest
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+export UV_SYSTEM_CERTS=1
+
+status=0
+
+echo "## unit tests (pytest)"
+if uv run pytest "$@"; then
+  echo "## unit tests: PASS"
+else
+  echo "## unit tests: FAIL"
+  status=1
+fi
+
+echo "## integration tests (test/integration/local/aij)"
+if test/integration/local/aij; then
+  echo "## integration tests: PASS"
+else
+  echo "## integration tests: FAIL"
+  status=1
+fi
+
+exit "$status"

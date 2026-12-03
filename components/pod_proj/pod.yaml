@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: proj
+spec:
+  containers:
+    - name: proj-build
+      image: localhost/proj-build-env
+      workingDir: /proj
+      env:
+        - name: PROJ_HOME
+          value: /proj
+      volumeMounts:
+        - name: home
+          mountPath: /proj
+  volumes:
+    - name: home
+      hostPath:
+        path: ${PROJ_HOME}
