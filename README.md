@@ -2,6 +2,47 @@
 
 Tool that configures and runs opencode and other development services in Podman.
 
+## From scratch (Ubuntu)
+
+You need `git`, `curl` and a user with `sudo` rights. Everything else is
+installed by aij.
+
+```sh
+# 1. Get aij (once). Any location works; this clone is $AIJ_HOME.
+git clone <aij repository URL> ~/aij
+ln -s ~/aij/aij ~/.local/bin/aij     # optional: `aij` on your PATH
+
+# 2. Go to your workspace: the directory holding your repositories.
+mkdir -p ~/proj && cd ~/proj
+
+# 3. Start. The first run installs and configures everything (see below).
+aij up                               # server only, for a browser
+aij opencode                         # or straight to the TUI
+```
+
+The first run asks three things, once:
+
+1. to apply host changes rootless Podman needs (on Ubuntu 24.04 and later an
+   AppArmor profile for aij's Podman; on a bare host also packages `uidmap` and
+   `iptables` and `/etc/subuid` ranges): one confirmation, then your sudo
+   password;
+2. `LLM_BASE_URL`, the model endpoint;
+3. `LLM_API_KEY`, its key (not shown while typing).
+
+Answers are saved under `~/proj/.aij/secrets/`; environment variables with the
+same names take precedence. The first run also downloads uv, Podman and the
+container's base image, and builds the image, which takes a few minutes. Later
+runs start in seconds.
+
+Then open http://127.0.0.1:4096 (user `opencode`, password in
+`~/proj/.aij/secrets/OPENCODE_SERVER_PASSWORD`) or run `aij opencode`.
+
+What the first run fetches, for networks with restricted access: uv and Podman
+from GitHub releases (checksum-pinned; `UV_DOWNLOAD_URL`, `UV_BIN_DIR` and
+`PODMAN_BIN_DIR` point elsewhere), the `ubuntu:20.04` image from Docker Hub,
+Ubuntu packages and a toolchain PPA, and the OpenCode installer from
+opencode.ai.
+
 ## Get started
 
 Two directories are involved (see [ADR-008](docs/adr/ADR-008.md)):
@@ -16,10 +57,12 @@ Two directories are involved (see [ADR-008](docs/adr/ADR-008.md)):
 Then, from your workspace, run `aij up` to start opencode's server (for a
 browser), or `aij opencode` for the TUI (it starts the server too when needed).
 The first run sets everything up (asking for `LLM_BASE_URL` and `LLM_API_KEY`
-once, and for one `sudo` if the host needs changes). The server is at http://127.0.0.1:4096 (user `opencode`; password
+once, and for one `sudo` if the host needs changes). The server is at
+http://127.0.0.1:4096 (user `opencode`; password
 `$OPENCODE_SERVER_PASSWORD`, or the one aij generated in
 `$PROJ_HOME/.aij/secrets/OPENCODE_SERVER_PASSWORD`); `aij opencode <args>`
-runs any opencode command in the pod. Sessions are kept in `$PROJ_HOME/.aij/opencode-data/`.
+runs any opencode command in the pod. Sessions are kept in
+`$PROJ_HOME/.aij/opencode-data/`.
 
 `aij checkout ...` will populate `llvm`, `jcomp`, `openjdk`, ... git
 submodules.
