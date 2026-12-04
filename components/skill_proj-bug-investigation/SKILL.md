@@ -121,3 +121,21 @@ Use the report template from `references/report-template.md`.
 - Diagnostic instrumentation lifecycle: commit instrumentation as a clearly
   marked diagnostic change and revert it before the real fix lands so the fix
   commit is clean.
+
+## Stop Conditions
+
+Stop and end the dispatch with `DISPATCH STATUS: BLOCKED — <why>` (or
+`DONE` for the last case), after writing what you have to
+`investigation_log.md`, when:
+
+- the bug cannot be reproduced after reasonable effort — document what was
+  tried; do not keep guessing at root causes;
+- the issue is an upstream bug already fixed in a later version —
+  recommend backporting the upstream fix instead of investigating further;
+- the root cause needs expertise outside the investigation's scope (e.g. a
+  compiler bug that needs runtime expertise) — report back for
+  reassignment;
+- the investigation exceeds its time budget without converging — document
+  the partial findings;
+- (`DONE`) the root cause is confirmed and documented in
+  `investigation.md` — do not attempt to fix it.

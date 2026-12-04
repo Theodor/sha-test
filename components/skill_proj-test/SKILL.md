@@ -17,6 +17,19 @@ driver as an ordinary shell command:
 Test output should be captured to a log file under `$PROJ_HOME/.proj/logs/`
 and inspected after the run.
 
+## Stop Conditions
+
+Stop, record what you found in your log, and end the dispatch with
+`DISPATCH STATUS: BLOCKED — <why>` when:
+
+- a test failure appears unrelated to the current change — report it, do
+  not try to fix it (unless the failure is in scope);
+- the test infrastructure itself is broken (build system or test tooling
+  error) — report the infrastructure issue;
+- a single test runs unreasonably long (e.g. > 10 minutes for one lit
+  test) — report it instead of waiting indefinitely. Full suites are not
+  covered by this rule: a full jtreg run can legitimately take hours.
+
 ## Test Scope Decision Guide
 
 | Change type | Minimum test scope |
