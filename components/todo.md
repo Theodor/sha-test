@@ -59,10 +59,11 @@ ADR-006, ADR-007) but not yet implemented in the Python CLI:
 ### `pod_opencode`
 
 The pod points opencode at the rendered config file and directory
-(`OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR`). Every pod mounts `$PROJ_HOME` at
+(`OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR`) and runs `opencode serve` on
+127.0.0.1:4096 (password-protected); `aij opencode` connects to it.
+Sessions live in `$PROJ_HOME/.local/opencode-data/`. Every pod mounts `$PROJ_HOME` at
 the same path as on the host, so build outputs that record absolute paths
-stay usable outside the containers (or copied to the same path elsewhere). It has no
-command and no published port yet, so nothing starts opencode in it.
+stay usable outside the containers (or copied to the same path elsewhere).
 
 `image_opencode` pins OpenCode (`OPENCODE_VERSION`, 2.4.3), the version
 the agent set is tested against.
@@ -75,7 +76,9 @@ gcc-11. On newer base images, this may not be needed.
 
 ### `aij_env`
 
-The `aij_env` component declares required env vars but the
-`aij_` kind is not yet a registered aij-custom kind in the pydantic
-discriminated union. It will be rejected by `aij check` until the kind
-is registered.
+`aij up` reads the variables `aij_env` declares (`LLM_BASE_URL`,
+`LLM_API_KEY`, `OPENCODE_SERVER_PASSWORD`) from the environment and puts
+them into `kube.yaml` (mode 0600). A `generate: true` variable that is unset
+gets a random value, kept in `.local/secrets/`. A missing required variable
+stops `aij up` with its `obtain` hint. The `pods` field is informational:
+values go wherever a manifest names `${VAR}`.

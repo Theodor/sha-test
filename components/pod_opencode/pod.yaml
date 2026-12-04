@@ -7,19 +7,38 @@ spec:
     - name: opencode
       image: localhost/opencode
       workingDir: ${PROJ_HOME}
+      command: [opencode, serve, --hostname, 0.0.0.0, --port, "4096"]
+      ports:
+        - containerPort: 4096
+          hostPort: 4096
+          hostIP: 127.0.0.1
       env:
         - name: OPENCODE_CONFIG
           value: ${PROJ_HOME}/.local/rendered/opencode.json
         - name: OPENCODE_CONFIG_DIR
           value: ${PROJ_HOME}/.local/rendered/.opencode
+        - name: OPENCODE_DISABLE_AUTOUPDATE
+          value: "1"
         - name: UV_PROJECT_ENVIRONMENT
           value: /root/.cache/aij/venv
         - name: PROJ_HOME
           value: ${PROJ_HOME}
+        - name: LLM_BASE_URL
+          value: ${LLM_BASE_URL}
+        - name: LLM_API_KEY
+          value: ${LLM_API_KEY}
+        - name: OPENCODE_SERVER_PASSWORD
+          value: ${OPENCODE_SERVER_PASSWORD}
       volumeMounts:
         - name: home
           mountPath: ${PROJ_HOME}
+        - name: opencode-data
+          mountPath: /root/.local/share/opencode
   volumes:
     - name: home
       hostPath:
         path: ${PROJ_HOME}
+    - name: opencode-data
+      hostPath:
+        path: ${PROJ_HOME}/.local/opencode-data
+        type: DirectoryOrCreate

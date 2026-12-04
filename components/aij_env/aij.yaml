@@ -4,7 +4,16 @@ metadata:
   name: env
 spec:
   env_vars:
+    LLM_BASE_URL:
+      description: OpenAI-compatible base URL of the model gateway
+      obtain: "Set to your LLM gateway's base URL (ending in /v1)"
+      pods: [pod_opencode]
     LLM_API_KEY:
       description: API key for the model gateway
       obtain: "Set to the API key of your LLM gateway"
       pods: [pod_opencode]
+    OPENCODE_SERVER_PASSWORD:
+      description: Password of the opencode server in the opencode pod (user opencode)
+      obtain: "Set it, or let aij generate one"
+      pods: [pod_opencode]
+      generate: true

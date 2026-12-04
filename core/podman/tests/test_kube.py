@@ -158,3 +158,14 @@ def test_play_raises_on_kube_play_failure(tmp_path: Path) -> None:
 
     with pytest.raises(RuntimeError, match="kube play failed"):
         play(podman, kube)
+
+
+def test_render_substitutes_env_and_is_private(tmp_path: Path) -> None:
+    manifest = tmp_path / "pod.yaml"
+    manifest.write_text("a: ${KEY}\nb: ${OTHER}\n")
+    out = tmp_path / "out" / "kube.yaml"
+
+    render_kube_yaml([manifest], tmp_path, out, {"KEY": "v1"})
+
+    assert out.read_text() == "a: v1\nb: ${OTHER}\n"
+    assert out.stat().st_mode & 0o777 == 0o600

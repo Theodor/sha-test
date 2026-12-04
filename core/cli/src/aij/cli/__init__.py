@@ -1,9 +1,10 @@
 """Command-line interface for aij.
 
-``init``, ``check``, ``podman``, and ``ls`` are implemented (they bootstrap
-and run the isolated Podman from :mod:`aij.podman`, or list the component
-catalog via :mod:`aij.catalog`). The remaining subcommands (``up``, ``down``,
-``sync``, ``checkout``, ``opencode``) are empty stubs that log ``not
+``init``, ``check``, ``podman``, ``ls``, ``up`` and ``opencode`` are
+implemented (they bootstrap and run the isolated Podman from
+:mod:`aij.podman`, list the component catalog via :mod:`aij.catalog`, start a
+profile, or run opencode in its pod). The remaining subcommands (``down``,
+``sync``, ``checkout``) are empty stubs that log ``not
 implemented yet`` (error) and exit with code 1. Telemetry (traces, metrics,
 logs) and the stdout logging handler are initialised once per run in the Typer
 callback so every command invocation is wired identically.
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import sys
 from typing import TYPE_CHECKING, Annotated
 
 import typer
@@ -37,6 +39,9 @@ app = typer.Typer(
 logger = get_logger("aij.cli")
 
 _NOT_IMPLEMENTED = "not implemented yet"
+
+OPENCODE_CONTAINER = "opencode-opencode"
+OPENCODE_URL = "http://127.0.0.1:4096"
 
 
 def _not_implemented() -> None:
@@ -137,6 +142,7 @@ def up(
     """Spin up podman containers."""
     with _command_span("up", profile=profile or ""):
         from aij.catalog.catalog import Catalog
+        from aij.catalog.env import declared_env, resolve_env
         from aij.catalog.resolver import CycleError, ResolutionError
         from aij.catalog.selection import resolve_profile
         from aij.opencode.render import render_opencode
@@ -161,10 +167,20 @@ def up(
             for err in selection.errors:
                 logger.error("%s", err)
             raise typer.Exit(code=1)
+        env, missing = resolve_env(
+            declared_env(selection), os.environ, podman.proj_home
+        )
+        if missing:
+            for var in missing:
+                logger.error("%s is not set: %s", var.name, var.obtain or "set it")
+            raise typer.Exit(code=1)
         rendered = podman.proj_home / ".local" / "rendered"
         render_opencode(selection, rendered)
         render_kube_yaml(
-            selection.native_k8s_manifest_paths, podman.proj_home, rendered / "kube.yaml"
+            selection.native_k8s_manifest_paths,
+            podman.proj_home,
+            rendered / "kube.yaml",
+            env,
         )
         build_images(
             podman,
@@ -172,6 +188,13 @@ def up(
         )
         play(podman, rendered / "kube.yaml")
         logger.log(SUCCESS_LEVEL, "profile %s is up", profile_name)
+        if any(c.name == "opencode" for c in selection.pods):
+            logger.info(
+                "opencode: %s (user opencode, password $OPENCODE_SERVER_PASSWORD"
+                " or, when aij generated it, %s), or `aij opencode`",
+                OPENCODE_URL,
+                podman.proj_home / ".local" / "secrets" / "OPENCODE_SERVER_PASSWORD",
+            )
 
 
 @app.command()
@@ -207,9 +230,31 @@ def opencode(
         typer.Argument(help="Arguments forwarded to opencode"),
     ] = None,
 ) -> None:
-    """Execute an opencode command."""
+    """Run opencode in the opencode pod; with no arguments, open its TUI."""
+    forwarded = args or ["--server", OPENCODE_URL]
     with _command_span("opencode", args_count=len(args or [])):
-        _not_implemented()
+        from aij.podman.env import Podman
+
+        podman = Podman()
+        try:
+            podman.ensure()
+        except (FileNotFoundError, RuntimeError) as exc:
+            logger.error("%s", exc)
+            logger.error("see docs/guide/install.md for setup instructions")
+            raise typer.Exit(code=1) from exc
+        tty = ["-t"] if sys.stdin.isatty() and sys.stdout.isatty() else []
+        result = podman.cmd(
+            "exec",
+            "-i",
+            *tty,
+            "-w",
+            str(podman.proj_home),
+            OPENCODE_CONTAINER,
+            "opencode",
+            *forwarded,
+        )
+        if result.returncode != 0:
+            raise typer.Exit(code=result.returncode)
 
 
 @app.command(

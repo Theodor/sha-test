@@ -9,8 +9,12 @@ Call the `aij` launcher from a shared tools directory (default
 instructions. It will either find an existing `$PROJ_HOME` directory
 and verify the installation or will advise to initialize a new one.
 
-Then call `$PROJ_HOME/aij up` and connect to https://localhost:4096 to access the
-OpenCode Web UI, or use `aij opencode ...` to start a tui or whatever you need.
+Then set `LLM_BASE_URL` and `LLM_API_KEY`, call `$PROJ_HOME/aij up`, and
+connect to http://127.0.0.1:4096 (user `opencode`; the password is
+`$OPENCODE_SERVER_PASSWORD`, or the one aij generated in
+`.local/secrets/OPENCODE_SERVER_PASSWORD`). `aij opencode` opens the TUI
+against that server; `aij opencode <args>` runs any opencode command in the
+pod. Sessions are kept in `.local/opencode-data/`.
 
 `aij checkout ...` will populate `llvm`, `jcomp`, `openjdk`, ... git
 submodules.
@@ -36,7 +40,8 @@ setup and troubleshooting.
 - `aij sync` - Re-render and reconcile: show what changed and prompt to
   recreate affected pods.
 - `aij checkout` - Populate working-directory git submodules.
-- `aij opencode ...` - Execute an opencode command.
+- `aij opencode [ARGS]` - Open the opencode TUI in the opencode pod, or run an
+  opencode command there.
 - `aij podman ...` - Run an isolated podman command (auto-installs podman
   first). e.g. `aij podman ps`, `aij podman images`.
 

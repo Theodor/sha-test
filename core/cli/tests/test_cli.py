@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 runner = CliRunner()
 
-_COMMANDS = ["down", "sync", "checkout", "opencode"]
+_COMMANDS = ["down", "sync", "checkout"]
 
 _PODMAN_STUB = """\
 #!/bin/sh
@@ -98,10 +98,23 @@ def test_up_accepts_profile_argument(fake_podman: FakePodman) -> None:
     assert result.exit_code == 0
 
 
-def test_opencode_forwards_extra_args() -> None:
-    result = runner.invoke(app, ["opencode", "tui", "--port", "8080"])
-    assert result.exit_code == 1
-    assert "not implemented yet" in result.stdout
+def test_opencode_without_args_opens_tui_on_pod_server(
+    fake_podman: FakePodman,
+) -> None:
+    result = runner.invoke(app, ["opencode"])
+    assert result.exit_code == 0
+    home = fake_podman.proj_home
+    assert fake_podman.calls()[-1] == (
+        f"exec -i -w {home} opencode-opencode opencode --server http://127.0.0.1:4096"
+    )
+
+
+def test_opencode_forwards_extra_args(fake_podman: FakePodman) -> None:
+    result = runner.invoke(app, ["opencode", "run", "--agent", "taskmaster", "hi"])
+    assert result.exit_code == 0
+    assert fake_podman.calls()[-1].endswith(
+        "opencode-opencode opencode run --agent taskmaster hi"
+    )
 
 
 def test_no_args_shows_help() -> None:
@@ -328,3 +341,65 @@ def test_up_empty_catalog_exits_1(fake_podman: FakePodman) -> None:
     result = runner.invoke(app, ["up"])
 
     assert result.exit_code == 1
+
+
+def _add_env_component(proj_home: Path, body: str) -> None:
+    env = proj_home / "components" / "aij_env"
+    env.mkdir(parents=True)
+    (env / "aij.yaml").write_text(
+        "apiVersion: aij/v1\nkind: AijEnv\nmetadata:\n  name: env\n" + body
+    )
+    profile = proj_home / "components" / "profile_proj" / "profile.yaml"
+    profile.write_text(profile.read_text().replace("agent_cod]", "agent_cod, aij_env]"))
+    pod = proj_home / "components" / "pod_app" / "pod.yaml"
+    pod.write_text(
+        pod.read_text().replace(
+            "      image: localhost/app\n",
+            "      image: localhost/app\n      env:\n        - name: KEY\n"
+            "          value: ${KEY}\n        - name: PASS\n"
+            "          value: ${PASS}\n",
+        )
+    )
+
+
+def test_up_stops_when_a_declared_env_var_is_missing(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("KEY", raising=False)
+    _build_up_catalog(fake_podman.proj_home)
+    _add_env_component(
+        fake_podman.proj_home,
+        "spec:\n  env_vars:\n    KEY:\n      obtain: ask the gateway admin\n",
+    )
+
+    result = runner.invoke(app, ["up"])
+
+    assert result.exit_code == 1
+    assert "KEY is not set: ask the gateway admin" in result.stdout
+    assert not any("kube play" in c for c in fake_podman.calls())
+
+
+def test_up_substitutes_env_and_keeps_generated_secret(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("KEY", "k-123")
+    monkeypatch.delenv("PASS", raising=False)
+    _build_up_catalog(fake_podman.proj_home)
+    _add_env_component(
+        fake_podman.proj_home,
+        "spec:\n  env_vars:\n    KEY: {}\n    PASS:\n      generate: true\n",
+    )
+
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    kube = fake_podman.proj_home / ".local" / "rendered" / "kube.yaml"
+    secret = fake_podman.proj_home / ".local" / "secrets" / "PASS"
+    password = secret.read_text().strip()
+    text = kube.read_text()
+    assert "value: k-123" in text
+    assert f"value: {password}" in text
+    assert len(password) >= 24
+    assert kube.stat().st_mode & 0o777 == 0o600
+    assert secret.stat().st_mode & 0o777 == 0o600
+
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    assert secret.read_text().strip() == password

@@ -17,13 +17,14 @@ with the system Podman/Docker.
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from aij.core.logging import SUCCESS_LEVEL, get_logger
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
     from pathlib import Path
 
     from aij.podman.env import Podman
@@ -41,7 +42,12 @@ class ImageBuildSpec:
     context: Path
 
 
-def render_kube_yaml(manifests: Sequence[Path], proj_home: Path, out: Path) -> Path:
+def render_kube_yaml(
+    manifests: Sequence[Path],
+    proj_home: Path,
+    out: Path,
+    env: Mapping[str, str] | None = None,
+) -> Path:
     """Concatenate native-k8s manifests into ``out`` (``kube.yaml``).
 
     Each manifest is read as text, leading ``---`` document separators are
@@ -49,6 +55,10 @@ def render_kube_yaml(manifests: Sequence[Path], proj_home: Path, out: Path) -> P
     with ``proj_home`` (the hostPath volumes in the opencode/code-server/proj
     pods mount ``$PROJ_HOME``). The documents are joined with ``---`` into a
     single multi-document YAML file for ``podman kube play``.
+
+    ``env`` holds the values of the variables the selected ``AijEnv``
+    components declare; each ``${NAME}`` placeholder is replaced with its
+    value. They may be secrets, so the file is written with mode 0600.
     """
     out.parent.mkdir(parents=True, exist_ok=True)
     home = str(proj_home)
@@ -56,12 +66,17 @@ def render_kube_yaml(manifests: Sequence[Path], proj_home: Path, out: Path) -> P
     for manifest in manifests:
         text = manifest.read_text()
         text = text.replace("${PROJ_HOME}", home).replace("$PROJ_HOME", home)
+        for name, value in (env or {}).items():
+            text = text.replace("${" + name + "}", value)
         text = text.strip()
         if text.startswith("---"):
             text = text[3:].lstrip()
         if text:
             docs.append(text)
-    out.write_text("\n---\n".join(docs) + ("\n" if docs else ""))
+    out.unlink(missing_ok=True)
+    fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write("\n---\n".join(docs) + ("\n" if docs else ""))
     logger.info("rendered %s (%d documents)", out, len(docs))
     return out
 

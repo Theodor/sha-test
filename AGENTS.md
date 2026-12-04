@@ -107,11 +107,14 @@ tarball once with `tools/build-podman` and stages it on the shared tools directo
   INFO (plain), WARNING (yellow ⚠️), ERROR (red ❌). OTel export is OTLP/HTTP
   only when an endpoint is set (no console/stdout fallback). See
   `docs/adr/ADR-002.md`.
-- The CLI is a Typer app. `init`, `check`, `podman`, `ls`, and `up` are
-  implemented (they bootstrap and run the isolated Podman via `aij-podman`,
+- The CLI is a Typer app. `init`, `check`, `podman`, `ls`, `up` and
+  `opencode` are implemented (they bootstrap and run the isolated Podman via `aij-podman`,
   list the component catalog via `aij-catalog`, or render+build+run a profile);
-  the remaining README subcommands (`down`, `sync`, `checkout`, `opencode`) are
-  exit-1 stubs. `aij up [PROFILE]` (default `proj`) loads the catalog, resolves the
+  the remaining README subcommands (`down`, `sync`, `checkout`) are
+  exit-1 stubs. `aij up` resolves the env vars `aij_$name` components declare
+  (`aij.catalog.env`) and substitutes them into `kube.yaml`; `aij opencode`
+  runs `opencode` in the opencode pod (`podman exec`), by default its TUI
+  against the pod's server. `aij up [PROFILE]` (default `proj`) loads the catalog, resolves the
   profile, renders `opencode.json` + `.opencode/` (via `aij-opencode`) and
   `kube.yaml` (via `aij-podman`), builds selected `image_$name` components, and
   runs `podman kube play --network=aij`. See `docs/adr/ADR-003.md` and
@@ -155,7 +158,7 @@ tests (`docs/adr/ADR-002.md`); the Typer CLI with `init`/`check`/`podman`/`ls`/`
 implemented (Podman bootstrap wired via `aij-podman`, catalog listing + profile
 resolution via `aij-catalog`, opencode/kube rendering via `aij-opencode`/
 `aij-podman`) and the remaining subcommands (`down`/`sync`/`checkout`/`opencode`)
-as exit-1 stubs, telemetry wired per invocation, and unit tests
+(`down`/`sync`/`checkout` remain exit-1 stubs; `opencode` is implemented), telemetry wired per invocation, and unit tests
 (`docs/adr/ADR-003.md`); the bundled Podman bootstrap + isolation package
 (`core/podman`, `aij-podman`) with unit tests, and the maintainer
 `tools/build-podman` download+repackage script (`docs/adr/ADR-005.md`);
@@ -175,6 +178,6 @@ components with direct deps, pods first), covered by unit tests
 relative-symlink tree — covered by unit tests. `aij up [PROFILE]` (default
 `proj`) runs the full load→resolve→render→build→play pipeline. Per `README.md`,
 forthcoming: `aij check` catalog validation, `aij down`/`sync`, ADR-007
-diff-based selective redeploy, AijEnv env-var injection into pods, MCP tool
+diff-based selective redeploy, MCP tool
 group packages (FastMCP servers with `mcp.json` fragments), and git submodule
 management (`aij checkout`).
