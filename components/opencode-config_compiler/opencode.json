@@ -9,8 +9,8 @@
         "apiKey": "{env:LLM_API_KEY}"
       },
       "models": {
-        "glm-5.3": {
-          "name": "GLM 5.3",
+        "coder-sota": {
+          "name": "coder-sota",
           "capabilities": {
             "input": [
               "text"
@@ -18,6 +18,10 @@
             "output": [
               "text"
             ]
+          },
+          "limit": {
+            "context": 405004,
+            "output": 32768
           },
           "variants": [
             {
@@ -52,49 +56,86 @@
             }
           ]
         },
-        "deepseek-v4.1-flash": {
-          "name": "DeepSeek V4.1 Flash",
+        "multimodal-sota": {
+          "name": "multimodal-sota",
           "capabilities": {
             "input": [
-              "text"
+              "text",
+              "image"
             ],
             "output": [
               "text"
             ]
-          }
+          },
+          "limit": {
+            "context": 405004,
+            "output": 32768
+          },
+          "variants": [
+            {
+              "id": "t01",
+              "body": {
+                "temperature": 0.1
+              }
+            },
+            {
+              "id": "t02",
+              "body": {
+                "temperature": 0.2
+              }
+            },
+            {
+              "id": "t04",
+              "body": {
+                "temperature": 0.4
+              }
+            },
+            {
+              "id": "t05",
+              "body": {
+                "temperature": 0.5
+              }
+            },
+            {
+              "id": "t075",
+              "body": {
+                "temperature": 0.75
+              }
+            }
+          ]
         }
       }
     }
   },
-  "model": "gpt-internal/glm-5.3",
+  "model": "gpt-internal/coder-sota",
   "default_agent": "taskmaster",
   "agents": {
     "title": {
-      "model": "gpt-internal/deepseek-v4.1-flash"
+      "model": "gpt-internal/coder-sota"
     },
     "taskmaster": {
-      "model": "gpt-internal/glm-5.3#t01"
+      "model": "gpt-internal/coder-sota#t01"
     },
     "architect": {
-      "model": "gpt-internal/glm-5.3#t02"
+      "model": "gpt-internal/coder-sota#t02"
     },
     "censor": {
-      "model": "gpt-internal/glm-5.3#t05"
+      "model": "gpt-internal/coder-sota#t05"
     },
     "developer": {
-      "model": "gpt-internal/glm-5.3#t04"
+      "model": "gpt-internal/coder-sota#t04"
     },
     "reviewer": {
-      "model": "gpt-internal/glm-5.3#t02"
+      "model": "gpt-internal/coder-sota#t02"
     },
     "tester": {
-      "model": "gpt-internal/glm-5.3#t02"
+      "model": "gpt-internal/coder-sota#t02"
     },
     "investigator": {
-      "model": "gpt-internal/glm-5.3#t075"
+      "model": "gpt-internal/coder-sota#t075"
     },
     "perf-analyst": {
-      "model": "gpt-internal/glm-5.3#t02"
+      "model": "gpt-internal/coder-sota#t02"
     }
   },
   "update": "disable",

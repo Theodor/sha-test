@@ -7,6 +7,9 @@ side of ``.local/rendered/``:
   each selected ``mcp_$name`` server fragment merged into its ``mcp`` section
   (keyed by the component ``$name``). Always a real file so the merge is
   explicit (ADR-004).
+- a local override file (``$PROJ_HOME/opencode.local.json``), when given, is
+  merged over the result (:func:`merge_local`): the user's own changes on top
+  of the team's config, so template updates still reach them.
 - ``.opencode/`` — relative symlinks to the source files/dirs of selected
   agents, skills, commands, plugins, and tools. Symlink targets are computed
   via :func:`os.path.relpath` so they are correct by construction regardless of
@@ -53,20 +56,25 @@ class RenderResult:
     opencode_dir: Path | None
 
 
-def render_opencode(selection: Selection, out_dir: Path) -> RenderResult:
+def render_opencode(
+    selection: Selection, out_dir: Path, local: Path | None = None
+) -> RenderResult:
     """Render ``opencode.json`` and ``.opencode/`` into ``out_dir``.
 
-    ``out_dir`` is ``$PROJ_HOME/.local/rendered``. The ``.opencode/`` tree is
+    ``out_dir`` is ``$PROJ_HOME/.aij/rendered``; ``local`` is the user's
+    override file, merged over the config when it exists. The ``.opencode/`` tree is
     rebuilt idempotently (safe remove + recreate). ``opencode.json`` is written
     when there is a base config or any MCP servers; otherwise it is skipped.
     """
     out_dir.mkdir(parents=True, exist_ok=True)
-    opencode_json = _render_config(selection, out_dir)
+    opencode_json = _render_config(selection, out_dir, local)
     opencode_dir = _render_tree(selection, out_dir)
     return RenderResult(opencode_json=opencode_json, opencode_dir=opencode_dir)
 
 
-def _render_config(selection: Selection, out_dir: Path) -> Path | None:
+def _render_config(
+    selection: Selection, out_dir: Path, local: Path | None
+) -> Path | None:
     base: dict[str, object] = {}
     if selection.opencode_config is not None:
         base_path = selection.opencode_config.path / "opencode.json"
@@ -96,10 +104,96 @@ def _render_config(selection: Selection, out_dir: Path) -> Path | None:
         return None
     if mcp_section:
         base["mcp"] = mcp_section
+    if local is not None and local.is_file():
+        base = merge_local(base, _load_json(local, local.name))
+        logger.info("merged local overrides from %s", local)
     out_path = out_dir / "opencode.json"
     out_path.write_text(json.dumps(base, indent=2) + "\n")
     logger.info("rendered %s", out_path)
     return out_path
+
+
+def merge_local(base: dict[str, object], local: dict[str, object]) -> dict[str, object]:
+    """Merge the user's overrides over the team config.
+
+    Objects merge key by key; any other value replaces; ``null`` removes the
+    key; a key ending in ``+`` appends its list to the list under the key
+    without the ``+`` (e.g. ``"permissions+"`` adds rules).
+
+    Changing ``model`` re-points every agent that used the team's default
+    model (keeping its variant, e.g. ``#t02``) unless the overrides set that
+    agent's model too; when the new model is defined without variants, it
+    gets the old default model's variants, so the agents' temperatures carry
+    over.
+    """
+    merged = _merge(base, local)
+    old, new = base.get("model"), local.get("model")
+    if isinstance(old, str) and isinstance(new, str) and old != new:
+        _repoint_agents(merged, local, old, new)
+        _copy_variants(merged, old, new)
+    return merged
+
+
+def _merge(base: dict[str, object], over: dict[str, object]) -> dict[str, object]:
+    out = dict(base)
+    for key, value in over.items():
+        if key.endswith("+") and isinstance(value, list):
+            name = key[:-1]
+            current = out.get(name)
+            items = cast("list[object]", current) if isinstance(current, list) else []
+            out[name] = [*items, *cast("list[object]", value)]
+        elif value is None:
+            out.pop(key, None)
+        elif isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = _merge(
+                cast("dict[str, object]", out[key]), cast("dict[str, object]", value)
+            )
+        else:
+            out[key] = value
+    return out
+
+
+def _repoint_agents(
+    merged: dict[str, object], local: dict[str, object], old: str, new: str
+) -> None:
+    agents = merged.get("agents")
+    if not isinstance(agents, dict):
+        return
+    local_agents = local.get("agents")
+    pinned = (
+        cast("dict[str, object]", local_agents)
+        if isinstance(local_agents, dict)
+        else {}
+    )
+    for name, spec in cast("dict[str, object]", agents).items():
+        if not isinstance(spec, dict):
+            continue
+        spec_d = cast("dict[str, object]", spec)
+        own = pinned.get(name)
+        if isinstance(own, dict) and "model" in own:
+            continue
+        model = spec_d.get("model")
+        if isinstance(model, str) and (model == old or model.startswith(old + "#")):
+            spec_d["model"] = new + model[len(old) :]
+
+
+def _copy_variants(merged: dict[str, object], old: str, new: str) -> None:
+    old_def, new_def = _model_def(merged, old), _model_def(merged, new)
+    if old_def is None or new_def is None or "variants" in new_def:
+        return
+    if "variants" in old_def:
+        new_def["variants"] = old_def["variants"]
+
+
+def _model_def(config: dict[str, object], ref: str) -> dict[str, object] | None:
+    provider, _, model = ref.partition("/")
+    node: dict[str, object] = config
+    for key in ("providers", provider, "models", model):
+        child = node.get(key)
+        if not isinstance(child, dict):
+            return None
+        node = cast("dict[str, object]", child)
+    return node
 
 
 def _render_tree(selection: Selection, out_dir: Path) -> Path | None:

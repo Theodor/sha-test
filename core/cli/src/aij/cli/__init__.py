@@ -47,6 +47,7 @@ _NOT_IMPLEMENTED = "not implemented yet"
 
 OPENCODE_CONTAINER = "opencode-opencode"
 OPENCODE_URL = "http://127.0.0.1:4096"
+LOCAL_OPENCODE = "opencode.local.json"
 
 
 def _proj_home() -> Path:
@@ -320,7 +321,12 @@ def _up(profile_name: str, *, force: bool = False) -> _Up:
     ready = _setup(profile_name)
     podman, proj_home, selection = ready.podman, ready.proj_home, ready.selection
     rendered = proj_home / ".aij" / "rendered"
-    render_opencode(selection, rendered)
+    local_config = proj_home / LOCAL_OPENCODE
+    try:
+        render_opencode(selection, rendered, local_config)
+    except (ValueError, TypeError) as exc:
+        logger.error("%s", exc)
+        raise typer.Exit(code=1) from exc
     kube_yaml = rendered / "kube.yaml"
     render_kube_yaml(
         selection.native_k8s_manifest_paths,
@@ -339,7 +345,7 @@ def _up(profile_name: str, *, force: bool = False) -> _Up:
     if stamp.is_file():
         with contextlib.suppress(ValueError):
             old = cast("dict[str, object]", json.loads(stamp.read_text()))
-    inputs = {"rendered config": rendered}
+    inputs = {"rendered config": rendered, LOCAL_OPENCODE: local_config}
     inputs.update({ident: c.path for ident, c in selection.components.items()})
     digests = fingerprints(podman, inputs, [s.tag for s in specs])
     names = pod_names(kube_yaml)

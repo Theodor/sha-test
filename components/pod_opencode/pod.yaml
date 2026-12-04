@@ -19,6 +19,10 @@ spec:
           value: ${PROJ_HOME}/.aij/rendered/.opencode
         - name: OPENCODE_DISABLE_AUTOUPDATE
           value: "1"
+        # Ignore opencode.json / .opencode/ in the workspace (e.g. left by
+        # compiler-agents' setup.sh): aij's rendered config is the only one.
+        - name: OPENCODE_DISABLE_PROJECT_CONFIG
+          value: "1"
         - name: UV_PROJECT_ENVIRONMENT
           value: /root/.cache/aij/venv
         - name: PROJ_HOME
