@@ -43,8 +43,11 @@ setup and troubleshooting.
   the workspace, and the values the profile asks for. `aij up` runs it too.
 - `aij init` - Install aij's Podman under `$AIJ_HOME` and verify OS requirements.
 - `aij check` - Verify the `$AIJ_HOME` installation.
-- `aij up [PROFILE]` - Start the profile's pods and wait until opencode serves
-  (for a browser or other clients). Runs setup first when anything is missing.
+- `aij up [PROFILE]` - Make sure the profile's pods run and opencode serves
+  (for a browser or other clients). Pods are restarted only when something they
+  depend on changed (rendered config, selected components, image IDs; tracked in
+  `$PROJ_HOME/.aij/up.fingerprint`) or one is not running. Runs setup first
+  when anything is missing.
 - `aij opencode [ARGS]` - Open opencode's TUI (or run an opencode command) in
   the pod, starting the pods first when they are not running.
 - `aij down` - Tear down podman containers.

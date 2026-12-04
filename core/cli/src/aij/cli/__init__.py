@@ -257,7 +257,15 @@ def setup(
 def _up(profile_name: str) -> _Ready:
     """Render, build and start a profile's pods (after setup); return the setup."""
     from aij.opencode.render import render_opencode
-    from aij.podman.kube import ImageBuildSpec, build_images, play, render_kube_yaml
+    from aij.podman.kube import (
+        ImageBuildSpec,
+        build_images,
+        fingerprint,
+        play,
+        pod_names,
+        pods_running,
+        render_kube_yaml,
+    )
 
     ready = _setup(profile_name)
     podman, proj_home, selection = ready.podman, ready.proj_home, ready.selection
@@ -269,15 +277,26 @@ def _up(profile_name: str) -> _Ready:
         rendered / "kube.yaml",
         {"AIJ_HOME": str(podman.aij_home), **ready.env},
     )
+    kube_yaml = rendered / "kube.yaml"
+    specs = [ImageBuildSpec(f"localhost/{c.name}", c.path) for c in selection.images]
+    stamp = proj_home / ".aij" / "up.fingerprint"
     try:
-        build_images(
+        build_images(podman, specs)
+        digest = fingerprint(
             podman,
-            [ImageBuildSpec(f"localhost/{c.name}", c.path) for c in selection.images],
+            [rendered, *(c.path for c in selection.components.values())],
+            [s.tag for s in specs],
         )
-        play(podman, rendered / "kube.yaml")
+        unchanged = stamp.is_file() and stamp.read_text().strip() == digest
+        if unchanged and pods_running(podman, pod_names(kube_yaml)):
+            logger.log(SUCCESS_LEVEL, "profile %s is up (unchanged)", profile_name)
+            return ready
+        stamp.unlink(missing_ok=True)
+        play(podman, kube_yaml)
     except RuntimeError as exc:
         logger.error("%s", exc)
         raise typer.Exit(code=1) from exc
+    stamp.write_text(digest + "\n")
     logger.log(SUCCESS_LEVEL, "profile %s is up", profile_name)
     return ready
 

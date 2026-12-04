@@ -11,21 +11,25 @@ with the system Podman/Docker.
   host-path placeholders. AIJ does not modify manifests otherwise; it is a
   thin selector and concatenator (ADR-004).
 - :func:`build_images` runs ``podman build`` for each selected ``image_$name``.
+- :func:`fingerprint` and :func:`pods_running` let ``aij up`` skip the restart
+  when nothing the pods depend on changed.
 - :func:`play` creates the shared ``aij`` network if missing (ADR-006) and runs
   ``podman kube play --network=aij``.
 """
 
 from __future__ import annotations
 
+import hashlib
 import os
+import re
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from aij.core.logging import SUCCESS_LEVEL, get_logger
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
-    from pathlib import Path
 
     from aij.podman.env import Podman
 
@@ -129,3 +133,69 @@ def _ensure_network(podman: Podman, network: str) -> None:
     if result.returncode != 0:
         msg = f"podman network create {network} failed (exit {result.returncode})"
         raise RuntimeError(msg)
+
+
+_KIND_POD_RE = re.compile(r"^kind:\s*Pod\s*$", re.MULTILINE)
+_META_NAME_RE = re.compile(
+    r"^metadata:\s*\n(?:[ \t]+.*\n)*?[ \t]+name:\s*(\S+)", re.MULTILINE
+)
+_SKIP_DIRS = frozenset({"__pycache__", ".venv", ".pytest_cache", ".ruff_cache"})
+
+
+def pod_names(kube_yaml: Path) -> list[str]:
+    """Return the ``metadata.name`` of each Pod in a rendered ``kube.yaml``."""
+    names: list[str] = []
+    for doc in kube_yaml.read_text().split("\n---"):
+        if not _KIND_POD_RE.search(doc):
+            continue
+        match = _META_NAME_RE.search(doc)
+        if match:
+            names.append(match.group(1))
+    return names
+
+
+def fingerprint(
+    podman: Podman,
+    inputs: Sequence[Path],
+    image_tags: Sequence[str],
+) -> str:
+    """Digest of everything running pods depend on.
+
+    ``inputs`` are files or directories (followed through symlinks; caches
+    skipped), e.g. the rendered ``kube.yaml``/``opencode.json``/``.opencode``
+    and the selected components; ``image_tags`` contribute their image IDs.
+    """
+    h = hashlib.sha256()
+    for root in inputs:
+        for path in _files(root):
+            h.update(str(path).encode() + b"\0")
+            h.update(path.read_bytes() + b"\0")
+    for tag in image_tags:
+        result = podman.cmd(
+            "image", "inspect", "--format", "{{.Id}}", tag, capture_output=True
+        )
+        h.update(f"{tag}={(result.stdout or '').strip()}\0".encode())
+    return h.hexdigest()
+
+
+def pods_running(podman: Podman, names: Sequence[str]) -> bool:
+    """Return whether every named pod exists and is running."""
+    for name in names:
+        result = podman.cmd(
+            "pod", "inspect", "--format", "{{.State}}", name, capture_output=True
+        )
+        if result.returncode != 0 or (result.stdout or "").strip() != "Running":
+            return False
+    return True
+
+
+def _files(root: Path) -> list[Path]:
+    if root.is_file():
+        return [root]
+    if not root.is_dir():
+        return []
+    found: list[Path] = []
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=True):
+        dirnames[:] = sorted(d for d in dirnames if d not in _SKIP_DIRS)
+        found.extend(Path(dirpath) / f for f in sorted(filenames))
+    return found

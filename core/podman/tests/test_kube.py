@@ -1,13 +1,21 @@
 from __future__ import annotations
 
 import subprocess
+import unittest.mock
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 import pytest
 
 from aij.podman.env import Podman
-from aij.podman.kube import ImageBuildSpec, build_images, play, render_kube_yaml
+from aij.podman.kube import (
+    ImageBuildSpec,
+    build_images,
+    fingerprint,
+    play,
+    pod_names,
+    render_kube_yaml,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -169,3 +177,30 @@ def test_render_substitutes_env_and_is_private(tmp_path: Path) -> None:
 
     assert out.read_text() == "a: v1\nb: ${OTHER}\n"
     assert out.stat().st_mode & 0o777 == 0o600
+
+
+def test_pod_names_reads_pods_only(tmp_path: Path) -> None:
+    kube = tmp_path / "kube.yaml"
+    kube.write_text(
+        "apiVersion: v1\nkind: Pod\nmetadata:\n  labels:\n    a: b\n  name: one\n"
+        "---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: cfg\n"
+        "---\nmetadata:\n  name: two\nkind: Pod\n"
+    )
+    assert pod_names(kube) == ["one", "two"]
+
+
+def test_fingerprint_follows_symlinks_and_skips_caches(tmp_path: Path) -> None:
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "a.md").write_text("a")
+    (src / "__pycache__").mkdir()
+    (src / "__pycache__" / "x.pyc").write_text("1")
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "link").symlink_to(src)
+    podman = Podman(aij_home=tmp_path, runner=unittest.mock.Mock())
+    first = fingerprint(podman, [tree], [])
+    (src / "__pycache__" / "x.pyc").write_text("2")
+    assert fingerprint(podman, [tree], []) == first
+    (src / "a.md").write_text("b")
+    assert fingerprint(podman, [tree], []) != first
