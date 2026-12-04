@@ -146,9 +146,12 @@ def test_opencode_running_skips_up(fake_podman: FakePodman) -> None:
     assert not any(c.startswith("kube play") for c in fake_podman.calls())
 
 
-def test_up_detach_does_not_attach(fake_podman: FakePodman) -> None:
+def test_up_does_not_open_tui(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
     _build_up_catalog(fake_podman.aij_home)
-    result = runner.invoke(app, ["up", "-d"])
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: None)
+    result = runner.invoke(app, ["up"])
     assert result.exit_code == 0
     assert not any(c.startswith("exec") for c in fake_podman.calls())
 

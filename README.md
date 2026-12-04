@@ -13,10 +13,10 @@ Two directories are involved (see [ADR-008](docs/adr/ADR-008.md)):
   (default `~/proj`). It is not required to be a git clone. aij keeps its
   per-workspace state in `$PROJ_HOME/.aij/`.
 
-Then run `aij up` (or `aij opencode`) from your workspace. The first run sets
-everything up (asking for `LLM_BASE_URL` and `LLM_API_KEY` once, and for one
-`sudo` if the host needs changes), starts the pods and opens opencode's TUI.
-The server is also at http://127.0.0.1:4096 (user `opencode`; password
+Then, from your workspace, run `aij up` to start opencode's server (for a
+browser), or `aij opencode` for the TUI (it starts the server too when needed).
+The first run sets everything up (asking for `LLM_BASE_URL` and `LLM_API_KEY`
+once, and for one `sudo` if the host needs changes). The server is at http://127.0.0.1:4096 (user `opencode`; password
 `$OPENCODE_SERVER_PASSWORD`, or the one aij generated in
 `$PROJ_HOME/.aij/secrets/OPENCODE_SERVER_PASSWORD`); `aij opencode <args>`
 runs any opencode command in the pod. Sessions are kept in `$PROJ_HOME/.aij/opencode-data/`.
@@ -43,8 +43,10 @@ setup and troubleshooting.
   the workspace, and the values the profile asks for. `aij up` runs it too.
 - `aij init` - Install aij's Podman under `$AIJ_HOME` and verify OS requirements.
 - `aij check` - Verify the `$AIJ_HOME` installation.
-- `aij up [PROFILE]` - Start the profile's pods and open opencode's TUI (`-d`:
-  start only). Runs setup first when anything is missing.
+- `aij up [PROFILE]` - Start the profile's pods and wait until opencode serves
+  (for a browser or other clients). Runs setup first when anything is missing.
+- `aij opencode [ARGS]` - Open opencode's TUI (or run an opencode command) in
+  the pod, starting the pods first when they are not running.
 - `aij down` - Tear down podman containers.
 - `aij sync` - Re-render and reconcile: show what changed and prompt to
   recreate affected pods.

@@ -9,9 +9,9 @@ cd ~/proj            # your workspace: any directory of repositories
 /path/to/aij setup   # or straight to `aij up`, which runs setup when needed
 ```
 
-After that, `aij up` or `aij opencode` alone gets you into opencode: `aij up`
-starts the pods and opens the TUI (`aij up -d` only starts them), and
-`aij opencode` starts the pods first when they are not running.
+After that: `aij up` starts opencode's server and waits until it answers at
+http://127.0.0.1:4096 (for a browser); `aij opencode` opens the TUI, starting
+the server first when it is not running.
 
 `aij setup`:
 

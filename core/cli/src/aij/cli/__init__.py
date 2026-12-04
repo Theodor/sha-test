@@ -324,32 +324,19 @@ def _attach(podman: Podman, proj_home: Path, args: list[str]) -> None:
         raise typer.Exit(code=result.returncode)
 
 
-def _interactive() -> bool:
-    return sys.stdin.isatty() and sys.stdout.isatty()
-
-
 @app.command()
 def up(
     profile: Annotated[str | None, typer.Argument(help="Profile name")] = None,
-    *,
-    detach: Annotated[
-        bool,
-        typer.Option(
-            "--detach", "-d", help="Start the pods only; do not open opencode"
-        ),
-    ] = False,
 ) -> None:
-    """Start the profile's pods, then open opencode (setup runs when needed)."""
+    """Start the profile's pods and wait until opencode serves (setup when needed)."""
     with _command_span("up", profile=profile or ""):
         ready = _up(profile or "proj")
-        has_opencode = any(c.name == "opencode" for c in ready.selection.pods)
-        if has_opencode and not detach and _interactive():
+        if any(c.name == "opencode" for c in ready.selection.pods):
             _wait_for_server()
-            _attach(ready.podman, ready.proj_home, ["--server", OPENCODE_URL])
-        elif has_opencode:
             logger.info(
-                "opencode: %s (user opencode, password $OPENCODE_SERVER_PASSWORD"
-                " or, when aij generated it, %s), or `aij opencode`",
+                "opencode serves at %s (user opencode, password "
+                "$OPENCODE_SERVER_PASSWORD or, when aij generated it, %s); "
+                "TUI: aij opencode",
                 OPENCODE_URL,
                 ready.proj_home / ".aij" / "secrets" / "OPENCODE_SERVER_PASSWORD",
             )
