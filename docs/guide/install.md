@@ -9,10 +9,12 @@ and prints instructions for anything missing.
 ## Setup
 
 No clone is required — a launcher copy of the `aij` script on a shared tools
-directory sets up `$PROJ_HOME` automatically:
+directory sets up `$AIJ_HOME` (aij's own clone, default `~/.local/share/aij`)
+automatically. Your workspace `$PROJ_HOME` (default `~/proj`) is any directory
+of repositories:
 
 ```sh
-# 1. Set up $PROJ_HOME (cloned automatically if missing) and install podman.
+# 1. Set up $AIJ_HOME (cloned automatically if missing) and install podman.
 /opt/aij-tools/aij init
 
 # 2. Verify everything is ready.

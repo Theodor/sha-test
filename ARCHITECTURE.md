@@ -4,7 +4,7 @@ AIJ configures and runs opencode and other development services in Podman.
 
 ## Overview
 
-- **`aij` (repo root)** — a thin bash bootstrap. It ensures `$PROJ_HOME` is a
+- **`aij` (repo root)** — a thin bash bootstrap. It ensures `$AIJ_HOME` is a
   clone of the remote, re-execs the in-repo copy when invoked from elsewhere
   (e.g. a shared launcher copy), bootstraps a pinned `uv` from a shared tools
   directory (never system uv/python), and runs the Python CLI with
@@ -17,7 +17,7 @@ AIJ configures and runs opencode and other development services in Podman.
   - `aij-podman` (`core/podman/`) — bundled Podman bootstrap and isolation.
     A pinned tarball of statically-linked Podman binaries (from
     `mgoltzsche/podman-static`, repackaged by `tools/build-podman` and staged
-    on a shared tools directory) is extracted under `$PROJ_HOME/.local/podman/` on all Ubuntu LTS.
+    on a shared tools directory) is extracted under `$AIJ_HOME/.local/podman/` on all Ubuntu LTS.
     The binaries are fully static (Alpine/musl) so they work on any kernel
     regardless of the host's glibc version. A single `Podman.cmd` chokepoint
     (a frozen dataclass with an injectable runner) applies a full env overlay
@@ -63,7 +63,7 @@ Architecture decisions are recorded as ADRs under `docs/adr/`:
   identity with reusable names; implicit k8s manifest dependencies (image,
   configMap, secret, PVC reference fields); inline opencode metadata;
   k8s-style pydantic object format (one-file-per-component decomposition);
-  a load→resolve→render→build→run pipeline writing to `.local/rendered/`
+  a load→resolve→render→build→run pipeline writing to `$PROJ_HOME/.aij/rendered/`
   (concatenated `kube.yaml`, merged `opencode.json`, relative-symlink
   `.opencode/` tree); MCP components as separate opencode-managed servers
   (each `mcp_$name` has an `mcp.json` fragment merged into `opencode.json`);
@@ -72,7 +72,7 @@ Architecture decisions are recorded as ADRs under `docs/adr/`:
 - [ADR-005: Bundled podman-static on all LTS](adr/ADR-005.md) — _Accepted._
   A pinned tarball of statically-linked Podman 5.8.4 binaries (from
   `mgoltzsche/podman-static`, repackaged by `tools/build-podman`) is extracted
-  under `$PROJ_HOME/.local/podman/` on all Ubuntu LTS. The binaries are fully
+  under `$AIJ_HOME/.local/podman/` on all Ubuntu LTS. The binaries are fully
   static (Alpine/musl) so they work on any kernel regardless of the host's
   glibc version. Isolation via a single `Podman.cmd` chokepoint with an env
   overlay (off-PATH, separate runroot/graphroot/socket). Helpers (conmon, crun,
@@ -90,6 +90,13 @@ Architecture decisions are recorded as ADRs under `docs/adr/`:
   changes cascade to referencing pods). Image digests and running pods are
   queried from podman live state, not from a separate snapshot. `--force` falls
   back to a full `--replace`.
+
+- [ADR-008: Separate the harness (AIJ_HOME) from the workspace
+  (PROJ_HOME)](adr/ADR-008.md) — _Accepted._ `$AIJ_HOME` is aij's clone
+  (catalog, uv, Podman state); `$PROJ_HOME` is any directory of repositories,
+  never required to be a clone, with per-workspace state in
+  `$PROJ_HOME/.aij/`. The opencode pod mounts both at their host paths, the
+  harness read-only.
 
 ## References
 

@@ -19,6 +19,7 @@ from __future__ import annotations
 import contextlib
 import os
 import sys
+from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
 
 import typer
@@ -42,6 +43,19 @@ _NOT_IMPLEMENTED = "not implemented yet"
 
 OPENCODE_CONTAINER = "opencode-opencode"
 OPENCODE_URL = "http://127.0.0.1:4096"
+
+
+def _proj_home() -> Path:
+    """Return the workspace (``$PROJ_HOME``, default ``~/proj``); exit if absent.
+
+    The workspace is any directory holding the project's repositories. aij's
+    own clone is ``$AIJ_HOME``; per-workspace state lives in ``$PROJ_HOME/.aij``.
+    """
+    home = Path(os.getenv("PROJ_HOME") or Path.home() / "proj")
+    if not home.is_dir():
+        logger.error("workspace %s does not exist (set PROJ_HOME)", home)
+        raise typer.Exit(code=1)
+    return home
 
 
 def _not_implemented() -> None:
@@ -84,7 +98,7 @@ def bootstrap() -> None:
 
 @app.command()
 def init() -> None:
-    """Set up the $PROJ_HOME directory and verify OS requirements."""
+    """Install aij's Podman under $AIJ_HOME and verify OS requirements."""
     with _command_span("init"):
         from aij.podman.env import Podman
 
@@ -99,7 +113,7 @@ def init() -> None:
 
 @app.command()
 def check() -> None:
-    """Verify the $PROJ_HOME configuration."""
+    """Verify the $AIJ_HOME installation."""
     with _command_span("check") as span:
         from aij.podman.env import Podman
 
@@ -119,8 +133,6 @@ def ls(
 ) -> None:
     """List all components and their direct dependencies (pods first)."""
     with _command_span("ls", path=path or ""):
-        from pathlib import Path
-
         from aij.catalog.catalog import Catalog
 
         catalog = Catalog.load(Path(path) if path else None)
@@ -157,7 +169,9 @@ def up(
             logger.error("%s", exc)
             logger.error("see docs/guide/install.md for setup instructions")
             raise typer.Exit(code=1) from exc
-        catalog = Catalog.load(podman.proj_home / "components")
+        proj_home = _proj_home()
+        state = proj_home / ".aij"
+        catalog = Catalog.load(podman.aij_home / "components")
         try:
             selection = resolve_profile(catalog, profile_name)
         except (ResolutionError, CycleError) as exc:
@@ -167,20 +181,18 @@ def up(
             for err in selection.errors:
                 logger.error("%s", err)
             raise typer.Exit(code=1)
-        env, missing = resolve_env(
-            declared_env(selection), os.environ, podman.proj_home
-        )
+        env, missing = resolve_env(declared_env(selection), os.environ, state)
         if missing:
             for var in missing:
                 logger.error("%s is not set: %s", var.name, var.obtain or "set it")
             raise typer.Exit(code=1)
-        rendered = podman.proj_home / ".local" / "rendered"
+        rendered = state / "rendered"
         render_opencode(selection, rendered)
         render_kube_yaml(
             selection.native_k8s_manifest_paths,
-            podman.proj_home,
+            proj_home,
             rendered / "kube.yaml",
-            env,
+            {"AIJ_HOME": str(podman.aij_home), **env},
         )
         build_images(
             podman,
@@ -193,7 +205,7 @@ def up(
                 "opencode: %s (user opencode, password $OPENCODE_SERVER_PASSWORD"
                 " or, when aij generated it, %s), or `aij opencode`",
                 OPENCODE_URL,
-                podman.proj_home / ".local" / "secrets" / "OPENCODE_SERVER_PASSWORD",
+                state / "secrets" / "OPENCODE_SERVER_PASSWORD",
             )
 
 
@@ -248,7 +260,7 @@ def opencode(
             "-i",
             *tty,
             "-w",
-            str(podman.proj_home),
+            str(_proj_home()),
             OPENCODE_CONTAINER,
             "opencode",
             *forwarded,

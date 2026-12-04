@@ -206,7 +206,7 @@ in a dry-run validation mode.
    k8s manifest's reference fields (image, configMap, secret, PVC, envFrom,
    env.valueFrom) recursively. Detect cycles. Collect the transitive closure.
 
-4. RENDER  →  .local/rendered/
+4. RENDER  →  .aij/rendered/
    ┌─ kube.yaml ──────────── real file
     │  Concatenation of all selected native-k8s manifests (pods, configmaps,
     │  PVCs, secrets, …). Passed to `podman kube play`.
@@ -230,7 +230,7 @@ in a dry-run validation mode.
 
  6. RUN
     podman network create aij   # idempotent
-    podman kube play --network=aij .local/rendered/kube.yaml
+    podman kube play --network=aij .aij/rendered/kube.yaml
 ```
 
 ### Networking
@@ -263,7 +263,7 @@ named network. See [ADR-006](adr/ADR-006.md) for the full decision.
 
 The rendered `.opencode/` directory uses **relative symlinks** to source files,
 not copies. Edits to source files are immediately live in the running container
-(the container mounts `$PROJ_HOME` as a single volume, so symlinks resolve inside
+(the container mounts `$PROJ_HOME` and `$AIJ_HOME` at their host paths, so symlinks resolve inside
 the mount).
 
 Symlink targets are computed at render time via `os.path.relpath` from the
@@ -281,7 +281,7 @@ $PROJ_HOME/                              ← mounted at the same path in the con
 │   │   └── SKILL.md                    ← real source file
 │   └── pod_opencode/
 │       └── pod.yaml
-├── .local/rendered/
+├── .aij/rendered/
 │   ├── opencode.json                   ← rendered (real file, merged)
 │   ├── kube.yaml                       ← rendered (real file)
 │   └── .opencode/
@@ -292,7 +292,7 @@ $PROJ_HOME/                              ← mounted at the same path in the con
 ```
 
 The opencode pod must **not** overlay-mount `.opencode/` to a different path —
-that would break relative symlinks. Instead, mount `$PROJ_HOME` once and point
+that would break relative symlinks. Instead, mount `$PROJ_HOME` and `$AIJ_HOME` at their host paths and point
 opencode at the rendered files via environment variables:
 
 ```yaml
@@ -303,7 +303,7 @@ spec:
       image: ghcr.io/opencode-ai/opencode:latest
       env:
         - name: OPENCODE_CONFIG
-          value: ${PROJ_HOME}/.local/rendered/opencode.json
+          value: ${PROJ_HOME}/.aij/rendered/opencode.json
       volumeMounts:
         - name: home
           mountPath: ${PROJ_HOME}
@@ -335,7 +335,7 @@ semantics.
 
 ### Symlink integrity
 
-`aij check` verifies that every symlink in `.local/rendered/.opencode/` points
+`aij check` verifies that every symlink in `.aij/rendered/.opencode/` points
 to an existing source file. `aij sync` cleans up stale symlinks (orphaned when a
 component is removed from a profile) and creates new ones (when a component is
 added).

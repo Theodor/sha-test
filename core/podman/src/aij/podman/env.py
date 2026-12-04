@@ -2,14 +2,14 @@ r"""Bundled Podman bootstrap and isolation.
 
 A pinned, self-contained Podman tarball (pre-built statically-linked binaries
 from ``mgoltzsche/podman-static``, repackaged by ``tools/build-podman`` and
-staged on a shared tools directory) is extracted into ``$PROJ_HOME/.local/podman/``.  The binaries
-are fully static (Alpine/musl) so they work on any Linux kernel regardless of
-the host's glibc version.  An env overlay and rendered configs isolate aij's
-Podman state from the user's system Podman/Docker.  See
-``docs/adr/ADR-005.md``.
+staged on a shared tools directory) is extracted into
+``$AIJ_HOME/.local/podman/``.  The binaries are fully static (Alpine/musl) so
+they work on any Linux kernel regardless of the host's glibc version.  An env
+overlay and rendered configs isolate aij's Podman state from the user's system
+Podman/Docker.  See ``docs/adr/ADR-005.md``.
 
 Config defaults are read from the environment once at construction
-(``PODMAN_VERSION``/``PODMAN_LATEST``/``PODMAN_BIN_DIR``/``PROJ_HOME``),
+(``PODMAN_VERSION``/``PODMAN_LATEST``/``PODMAN_BIN_DIR``/``AIJ_HOME``),
 mirroring the uv pins in the bash bootstrap.  Tests construct
 ``Podman(...)`` with explicit fields instead of mutating module globals or env
 vars.
@@ -58,9 +58,9 @@ def _env_bin_dir() -> Path:
     return Path(os.getenv("PODMAN_BIN_DIR", "/opt/aij-tools/podman"))
 
 
-def _env_proj_home() -> Path:
-    home = os.getenv("PROJ_HOME")
-    return Path(home) if home else Path.home() / "proj"
+def _env_aij_home() -> Path:
+    home = os.getenv("AIJ_HOME")
+    return Path(home) if home else Path.home() / ".local" / "share" / "aij"
 
 
 @dataclass(frozen=True)
@@ -68,7 +68,7 @@ class Podman:
     """Bundled Podman bootstrap and isolation.
 
     A pinned tarball of statically-linked Podman binaries is extracted into
-    :attr:`prefix` (``$PROJ_HOME/.local/podman``) and the binary is invoked by
+    :attr:`prefix` (``$AIJ_HOME/.local/podman``) and the binary is invoked by
     absolute path.  An env overlay (:meth:`env_overlay`) and rendered configs
     (:meth:`render_configs`) keep aij's state separate from the user's system
     Podman/Docker.
@@ -77,13 +77,13 @@ class Podman:
     version: str = field(default_factory=_env_version)
     latest: str = field(default_factory=_env_latest)
     bin_dir: Path = field(default_factory=_env_bin_dir)
-    proj_home: Path = field(default_factory=_env_proj_home)
+    aij_home: Path = field(default_factory=_env_aij_home)
     runner: Runner = field(default=subprocess.run)
 
     @property
     def prefix(self) -> Path:
-        """Extraction target: ``$PROJ_HOME/.local/podman``."""
-        return self.proj_home / ".local" / "podman"
+        """Extraction target: ``$AIJ_HOME/.local/podman``."""
+        return self.aij_home / ".local" / "podman"
 
     @property
     def tarball(self) -> Path:

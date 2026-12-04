@@ -43,7 +43,7 @@ class _FakeRunner:
 
 
 def _podman(tmp_path: Path, runner: _FakeRunner) -> Podman:
-    return Podman(proj_home=tmp_path, runner=runner)
+    return Podman(aij_home=tmp_path, runner=runner)
 
 
 def test_render_substitutes_proj_home(tmp_path: Path) -> None:

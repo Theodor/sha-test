@@ -61,7 +61,8 @@ ADR-006, ADR-007) but not yet implemented in the Python CLI:
 The pod points opencode at the rendered config file and directory
 (`OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR`) and runs `opencode serve` on
 127.0.0.1:4096 (password-protected); `aij opencode` connects to it.
-Sessions live in `$PROJ_HOME/.local/opencode-data/`. Every pod mounts `$PROJ_HOME` at
+Sessions live in `$PROJ_HOME/.aij/opencode-data/`. The harness (`$AIJ_HOME`)
+is mounted read-only (ADR-008). Every pod mounts `$PROJ_HOME` at
 the same path as on the host, so build outputs that record absolute paths
 stay usable outside the containers (or copied to the same path elsewhere).
 

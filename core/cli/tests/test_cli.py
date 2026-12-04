@@ -24,7 +24,7 @@ _PODMAN_STUB = """\
 case "$1" in
   --version) echo "podman version 5.8.4"; exit 0 ;;
 esac
-printf '%s\\n' "$*" >> "$PROJ_HOME/.local/podman-calls.log"
+printf '%s\\n' "$*" >> "$AIJ_HOME/.local/podman-calls.log"
 exit "${FAKE_PODMAN_EXIT:-0}"
 """
 
@@ -33,6 +33,7 @@ exit "${FAKE_PODMAN_EXIT:-0}"
 class FakePodman:
     """Handle to a fake podman environment for CLI tests."""
 
+    aij_home: Path
     proj_home: Path
     calls_log: Path
 
@@ -67,7 +68,12 @@ def fake_podman(
     monkeypatch: pytest.MonkeyPatch,
 ) -> FakePodman:
     """Configure env so the CLI's ``Podman()`` extracts the fake tarball."""
-    monkeypatch.setenv("PROJ_HOME", str(tmp_path))
+    aij_home = tmp_path / "aij"
+    proj_home = tmp_path / "proj"
+    aij_home.mkdir()
+    proj_home.mkdir()
+    monkeypatch.setenv("AIJ_HOME", str(aij_home))
+    monkeypatch.setenv("PROJ_HOME", str(proj_home))
     monkeypatch.setenv("PODMAN_VERSION", "5.8.4")
     monkeypatch.setenv("PODMAN_LATEST", "5.8.4")
     share = _build_fake_tarball(tmp_path)
@@ -78,8 +84,9 @@ def fake_podman(
 
     monkeypatch.setattr(Podman, "check_host", _no_host_errors)
     return FakePodman(
-        proj_home=tmp_path,
-        calls_log=tmp_path / ".local" / "podman-calls.log",
+        aij_home=aij_home,
+        proj_home=proj_home,
+        calls_log=aij_home / ".local" / "podman-calls.log",
     )
 
 
@@ -92,7 +99,7 @@ def test_command_stub_exits_1_with_message(command: str) -> None:
 
 
 def test_up_accepts_profile_argument(fake_podman: FakePodman) -> None:
-    _build_up_catalog(fake_podman.proj_home)
+    _build_up_catalog(fake_podman.aij_home)
     result = runner.invoke(app, ["up", "proj"])
 
     assert result.exit_code == 0
@@ -147,8 +154,8 @@ def test_init_extracts_and_renders_configs(fake_podman: FakePodman) -> None:
     result = runner.invoke(app, ["init"])
 
     assert result.exit_code == 0
-    assert (fake_podman.proj_home / ".local/podman/bin/podman").is_file()
-    etc = fake_podman.proj_home / ".local/podman/etc/containers"
+    assert (fake_podman.aij_home / ".local/podman/bin/podman").is_file()
+    etc = fake_podman.aij_home / ".local/podman/etc/containers"
     assert (etc / "storage.conf").is_file()
     assert (etc / "containers.conf").is_file()
 
@@ -157,7 +164,7 @@ def test_check_fails_on_fresh_home(fake_podman: FakePodman) -> None:
     result = runner.invoke(app, ["check"])
 
     assert result.exit_code == 1
-    assert not (fake_podman.proj_home / ".local/podman/bin/podman").is_file()
+    assert not (fake_podman.aij_home / ".local/podman/bin/podman").is_file()
 
 
 def test_check_passes_after_init(fake_podman: FakePodman) -> None:
@@ -166,7 +173,7 @@ def test_check_passes_after_init(fake_podman: FakePodman) -> None:
     result = runner.invoke(app, ["check"])
 
     assert result.exit_code == 0
-    assert (fake_podman.proj_home / ".local/podman/bin/podman").is_file()
+    assert (fake_podman.aij_home / ".local/podman/bin/podman").is_file()
 
 
 def test_podman_forwards_args(fake_podman: FakePodman) -> None:
@@ -266,9 +273,9 @@ def test_ls_empty_dir_exits_1(tmp_path: Path) -> None:
 # --- up tests ---
 
 
-def _build_up_catalog(proj_home: Path) -> Path:
+def _build_up_catalog(aij_home: Path) -> Path:
     """Build a minimal components/ tree for `aij up` (default profile proj)."""
-    components = proj_home / "components"
+    components = aij_home / "components"
 
     profile = components / "profile_proj"
     profile.mkdir(parents=True)
@@ -302,12 +309,12 @@ def _build_up_catalog(proj_home: Path) -> Path:
 
 
 def test_up_renders_and_starts_pods(fake_podman: FakePodman) -> None:
-    _build_up_catalog(fake_podman.proj_home)
+    _build_up_catalog(fake_podman.aij_home)
 
     result = runner.invoke(app, ["up"])
 
     assert result.exit_code == 0
-    rendered = fake_podman.proj_home / ".local" / "rendered"
+    rendered = fake_podman.proj_home / ".aij" / "rendered"
     assert (rendered / "kube.yaml").is_file()
     assert (rendered / "opencode.json").is_file()
     assert (rendered / ".opencode" / "agents" / "cod.md").is_symlink()
@@ -318,17 +325,42 @@ def test_up_renders_and_starts_pods(fake_podman: FakePodman) -> None:
 
 
 def test_up_kube_yaml_substitutes_proj_home(fake_podman: FakePodman) -> None:
-    _build_up_catalog(fake_podman.proj_home)
+    _build_up_catalog(fake_podman.aij_home)
 
     runner.invoke(app, ["up"])
 
-    kube = (fake_podman.proj_home / ".local" / "rendered" / "kube.yaml").read_text()
+    kube = (fake_podman.proj_home / ".aij" / "rendered" / "kube.yaml").read_text()
     assert "${PROJ_HOME}" not in kube
     assert str(fake_podman.proj_home) in kube
 
 
+def test_up_kube_yaml_substitutes_aij_home(fake_podman: FakePodman) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    pod = fake_podman.aij_home / "components" / "pod_app" / "pod.yaml"
+    pod.write_text(pod.read_text() + "      # harness: ${AIJ_HOME}\n")
+
+    assert runner.invoke(app, ["up"]).exit_code == 0
+
+    kube = (fake_podman.proj_home / ".aij" / "rendered" / "kube.yaml").read_text()
+    assert f"# harness: {fake_podman.aij_home}" in kube
+
+
+def test_up_requires_an_existing_workspace(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    missing = fake_podman.proj_home.parent / "no-such-workspace"
+    monkeypatch.setenv("PROJ_HOME", str(missing))
+
+    result = runner.invoke(app, ["up"])
+
+    assert result.exit_code == 1
+    assert f"workspace {missing} does not exist" in result.stdout
+    assert not missing.exists()
+
+
 def test_up_unknown_profile_exits_1(fake_podman: FakePodman) -> None:
-    _build_up_catalog(fake_podman.proj_home)
+    _build_up_catalog(fake_podman.aij_home)
 
     result = runner.invoke(app, ["up", "nope"])
 
@@ -336,22 +368,22 @@ def test_up_unknown_profile_exits_1(fake_podman: FakePodman) -> None:
 
 
 def test_up_empty_catalog_exits_1(fake_podman: FakePodman) -> None:
-    (fake_podman.proj_home / "components").mkdir()
+    (fake_podman.aij_home / "components").mkdir()
 
     result = runner.invoke(app, ["up"])
 
     assert result.exit_code == 1
 
 
-def _add_env_component(proj_home: Path, body: str) -> None:
-    env = proj_home / "components" / "aij_env"
+def _add_env_component(aij_home: Path, body: str) -> None:
+    env = aij_home / "components" / "aij_env"
     env.mkdir(parents=True)
     (env / "aij.yaml").write_text(
         "apiVersion: aij/v1\nkind: AijEnv\nmetadata:\n  name: env\n" + body
     )
-    profile = proj_home / "components" / "profile_proj" / "profile.yaml"
+    profile = aij_home / "components" / "profile_proj" / "profile.yaml"
     profile.write_text(profile.read_text().replace("agent_cod]", "agent_cod, aij_env]"))
-    pod = proj_home / "components" / "pod_app" / "pod.yaml"
+    pod = aij_home / "components" / "pod_app" / "pod.yaml"
     pod.write_text(
         pod.read_text().replace(
             "      image: localhost/app\n",
@@ -366,9 +398,9 @@ def test_up_stops_when_a_declared_env_var_is_missing(
     fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("KEY", raising=False)
-    _build_up_catalog(fake_podman.proj_home)
+    _build_up_catalog(fake_podman.aij_home)
     _add_env_component(
-        fake_podman.proj_home,
+        fake_podman.aij_home,
         "spec:\n  env_vars:\n    KEY:\n      obtain: ask the gateway admin\n",
     )
 
@@ -384,15 +416,15 @@ def test_up_substitutes_env_and_keeps_generated_secret(
 ) -> None:
     monkeypatch.setenv("KEY", "k-123")
     monkeypatch.delenv("PASS", raising=False)
-    _build_up_catalog(fake_podman.proj_home)
+    _build_up_catalog(fake_podman.aij_home)
     _add_env_component(
-        fake_podman.proj_home,
+        fake_podman.aij_home,
         "spec:\n  env_vars:\n    KEY: {}\n    PASS:\n      generate: true\n",
     )
 
     assert runner.invoke(app, ["up"]).exit_code == 0
-    kube = fake_podman.proj_home / ".local" / "rendered" / "kube.yaml"
-    secret = fake_podman.proj_home / ".local" / "secrets" / "PASS"
+    kube = fake_podman.proj_home / ".aij" / "rendered" / "kube.yaml"
+    secret = fake_podman.proj_home / ".aij" / "secrets" / "PASS"
     password = secret.read_text().strip()
     text = kube.read_text()
     assert "value: k-123" in text

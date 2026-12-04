@@ -1,11 +1,12 @@
 """Environment variables that selected ``AijEnv`` components declare for pods.
 
-:func:`declared_env` reads each selected ``aij_$name`` object. :func:`resolve_env`
-turns the declarations into values: from the caller's environment first; a
-``generate: true`` variable that is unset gets a random value, stored under
-``$PROJ_HOME/.local/secrets/`` (mode 0600) so it stays the same across runs;
-an ``optional: true`` variable that is unset becomes empty. Every other unset
-variable is reported as missing, with its ``obtain`` hint.
+:func:`declared_env` reads each selected ``aij_$name`` object.
+:func:`resolve_env` turns the declarations into values: from the caller's
+environment first; a ``generate: true`` variable that is unset gets a random
+value, stored under ``<state dir>/secrets/`` (mode 0600; the state dir is
+``$PROJ_HOME/.aij``) so it stays the same across runs; an ``optional: true``
+variable that is unset becomes empty. Every other unset variable is reported as
+missing, with its ``obtain`` hint.
 """
 
 from __future__ import annotations
@@ -49,7 +50,7 @@ def declared_env(selection: Selection) -> dict[str, EnvVarSpec]:
 def resolve_env(
     declared: Mapping[str, EnvVarSpec],
     environ: Mapping[str, str],
-    proj_home: Path,
+    state_dir: Path,
 ) -> tuple[dict[str, str], list[MissingEnv]]:
     """Return the value of each declared variable, and the missing ones."""
     values: dict[str, str] = {}
@@ -59,7 +60,7 @@ def resolve_env(
         if value:
             values[name] = value
         elif spec.generate:
-            values[name] = _stored_secret(proj_home, name)
+            values[name] = _stored_secret(state_dir, name)
         elif spec.optional:
             values[name] = ""
         else:
@@ -67,8 +68,8 @@ def resolve_env(
     return values, missing
 
 
-def _stored_secret(proj_home: Path, name: str) -> str:
-    path = proj_home / ".local" / "secrets" / name
+def _stored_secret(state_dir: Path, name: str) -> str:
+    path = state_dir / "secrets" / name
     if path.is_file():
         return path.read_text().strip()
     path.parent.mkdir(parents=True, exist_ok=True)

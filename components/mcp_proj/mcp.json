@@ -3,11 +3,12 @@
   "command": [
     "uv",
     "run",
+    "--frozen",
     "--no-dev",
     "--project",
-    "{env:PROJ_HOME}/components/mcp_proj",
+    "{env:AIJ_HOME}/components/mcp_proj",
     "python",
-    "{env:PROJ_HOME}/components/mcp_proj/server.py"
+    "{env:AIJ_HOME}/components/mcp_proj/server.py"
   ],
   "environment": {},
   "codemode": false

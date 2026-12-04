@@ -14,7 +14,7 @@ the `aij.*` PEP 420 namespace:
   Depends on `aij-core` only for the shared stdout logger (`aij.core.logging`);
   everything else is stdlib. A pinned tarball of statically-linked Podman
   binaries (from `mgoltzsche/podman-static`, repackaged by `tools/build-podman`
-  and staged on a shared tools directory) is extracted under `$PROJ_HOME/.local/podman/` on all
+  and staged on a shared tools directory) is extracted under `$AIJ_HOME/.local/podman/` on all
   Ubuntu LTS. The binaries are fully static (Alpine/musl) so they work on any
   kernel regardless of the host's glibc version. A single `Podman.cmd`
   chokepoint (a frozen dataclass with an injectable runner) applies an env
@@ -34,7 +34,7 @@ the `aij.*` PEP 420 namespace:
 - `core/opencode` (`aij-opencode`) — opencode config rendering. Renders the
   selected `opencode-config_$name` base with selected `mcp_$name` server
   fragments merged into `opencode.json`, and the `.opencode/` relative-symlink
-  tree (agents/skills/commands/plugins/tools) to `.local/rendered/`. Depends on
+  tree (agents/skills/commands/plugins/tools) to `$PROJ_HOME/.aij/rendered/`. Depends on
   `aij-catalog` and `aij-core`. See `docs/adr/ADR-004.md`.
 - `components/mcp_<name>/` (`aij-mcp-<name>`) — MCP tool group packages. Each
   defines a FastMCP server with an `mcp.json` fragment that aij merges into the
@@ -59,7 +59,11 @@ test/integration/cross/run.sh      # maintainer: cross-LTS Docker podman smoke t
 
 ## Bootstrap
 
-`aij` (repo root) is a thin bash bootstrap. It ensures `$PROJ_HOME` is a clone
+`$AIJ_HOME` is aij's own clone; `$PROJ_HOME` is the user's workspace, any
+directory of repositories, with aij's per-workspace state in `$PROJ_HOME/.aij/`
+(`rendered/`, `secrets/`, `opencode-data/`). See `docs/adr/ADR-008.md`.
+
+`aij` (repo root) is a thin bash bootstrap. It ensures `$AIJ_HOME` is a clone
 of the remote, re-execs the in-repo copy when invoked from elsewhere (e.g. a
 launcher copy on a shared tools directory), bootstraps a pinned uv copied
 from the shared tools directory at `$UV_BIN_DIR/<version>/uv` (default
@@ -71,11 +75,11 @@ stubs, no network/python needed).
 
 The Python CLI bootstraps Podman from a pinned tarball of statically-linked
 binaries (from `mgoltzsche/podman-static`, repackaged by `tools/build-podman`
-and staged on a shared tools directory) extracted into `$PROJ_HOME/.local/podman/` on all Ubuntu
+and staged on a shared tools directory) extracted into `$AIJ_HOME/.local/podman/` on all Ubuntu
 LTS. The binaries are fully static (Alpine/musl) so they work on any kernel
 regardless of the host's glibc version. See `docs/adr/ADR-005.md`.
 
-Podman isolation: all aij podman state lives under `$PROJ_HOME/.local/podman/`
+Podman isolation: all aij podman state lives under `$AIJ_HOME/.local/podman/`
 via `CONTAINERS_*` env vars, a separate `XDG_RUNTIME_DIR`
 (`/run/user/$UID/aij`), and rendered config files; the podman binary is
 off-PATH (invoked by absolute path through `aij.podman.env.Podman.cmd`).
@@ -127,7 +131,7 @@ tarball once with `tools/build-podman` and stages it on the shared tools directo
   Profiles select components via `spec.dependencies` (a list of `$kind_$name`);
   k8s manifests declare structural dependencies implicitly via standard
   reference fields (image, configMap, secret, PVC). Aij resolves the transitive
-  closure, renders to `.local/rendered/` (concatenated `kube.yaml` for
+  closure, renders to `$PROJ_HOME/.aij/rendered/` (concatenated `kube.yaml` for
   `podman kube play`, merged `opencode.json`,
   relative symlinks for `.opencode/`), builds selected `image_$name`
   components, and runs Podman. See `docs/concepts.md` and

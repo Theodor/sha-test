@@ -4,17 +4,21 @@ Tool that configures and runs opencode and other development services in Podman.
 
 ## Get started
 
-Call the `aij` launcher from a shared tools directory (default
-`/opt/aij-tools/aij`) or run `./aij` from a clone, and follow
-instructions. It will either find an existing `$PROJ_HOME` directory
-and verify the installation or will advise to initialize a new one.
+Two directories are involved (see [ADR-008](docs/adr/ADR-008.md)):
 
-Then set `LLM_BASE_URL` and `LLM_API_KEY`, call `$PROJ_HOME/aij up`, and
-connect to http://127.0.0.1:4096 (user `opencode`; the password is
+- `$AIJ_HOME` — aij itself, a clone of its repository. Running `./aij` from a
+  clone uses that clone; the launcher on a shared tools directory (default
+  `/opt/aij-tools/aij`) uses `~/.local/share/aij`, cloning it on request.
+- `$PROJ_HOME` — your workspace: any directory holding your repositories
+  (default `~/proj`). It is not required to be a git clone. aij keeps its
+  per-workspace state in `$PROJ_HOME/.aij/`.
+
+Then set `LLM_BASE_URL` and `LLM_API_KEY`, run `aij up`, and connect to
+http://127.0.0.1:4096 (user `opencode`; the password is
 `$OPENCODE_SERVER_PASSWORD`, or the one aij generated in
-`.local/secrets/OPENCODE_SERVER_PASSWORD`). `aij opencode` opens the TUI
-against that server; `aij opencode <args>` runs any opencode command in the
-pod. Sessions are kept in `.local/opencode-data/`.
+`$PROJ_HOME/.aij/secrets/OPENCODE_SERVER_PASSWORD`). `aij opencode` opens the
+TUI against that server; `aij opencode <args>` runs any opencode command in
+the pod. Sessions are kept in `$PROJ_HOME/.aij/opencode-data/`.
 
 `aij checkout ...` will populate `llvm`, `jcomp`, `openjdk`, ... git
 submodules.
@@ -33,8 +37,8 @@ setup and troubleshooting.
 
 ## Commands
 
-- `aij init` - Set up the `$PROJ_HOME` directory and verify OS requirements.
-- `aij check` - Verify the `$PROJ_HOME` configuration.
+- `aij init` - Install aij's Podman under `$AIJ_HOME` and verify OS requirements.
+- `aij check` - Verify the `$AIJ_HOME` installation.
 - `aij up [PROFILE]` - Spin up podman containers.
 - `aij down` - Tear down podman containers.
 - `aij sync` - Re-render and reconcile: show what changed and prompt to
@@ -59,8 +63,8 @@ setup and troubleshooting.
 
 ## How it works
 
-The `aij` tool maintains the `$PROJ_HOME` working directory, which is a
-clone of the configured remote (`AIJ_REMOTE_URL`).
+`$AIJ_HOME` is a clone of the configured remote (`AIJ_REMOTE_URL`); the
+workspace `$PROJ_HOME` is independent of it.
 
 The repository acts as a **component catalog**: every component is a directory
 under `components/` named `$kind_$name` (pods, opencode extensions, MCP tool
@@ -83,6 +87,6 @@ runs python code. All things are implemented in python.
 
 The pinned uv binary is copied from the shared tools directory
 (`UV_BIN_DIR`, default `/opt/aij-tools/uv`) into
-`$PROJ_HOME/.local/bin/uv`. The `aij` script pins a specific `UV_VERSION`; bump
+`$AIJ_HOME/.local/bin/uv`. The `aij` script pins a specific `UV_VERSION`; bump
 it (and update the share) to upgrade. See `docs/adr/ADR-001.md` for the
 architecture.

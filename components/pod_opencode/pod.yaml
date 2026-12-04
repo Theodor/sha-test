@@ -14,15 +14,17 @@ spec:
           hostIP: 127.0.0.1
       env:
         - name: OPENCODE_CONFIG
-          value: ${PROJ_HOME}/.local/rendered/opencode.json
+          value: ${PROJ_HOME}/.aij/rendered/opencode.json
         - name: OPENCODE_CONFIG_DIR
-          value: ${PROJ_HOME}/.local/rendered/.opencode
+          value: ${PROJ_HOME}/.aij/rendered/.opencode
         - name: OPENCODE_DISABLE_AUTOUPDATE
           value: "1"
         - name: UV_PROJECT_ENVIRONMENT
           value: /root/.cache/aij/venv
         - name: PROJ_HOME
           value: ${PROJ_HOME}
+        - name: AIJ_HOME
+          value: ${AIJ_HOME}
         - name: LLM_BASE_URL
           value: ${LLM_BASE_URL}
         - name: LLM_API_KEY
@@ -32,13 +34,19 @@ spec:
       volumeMounts:
         - name: home
           mountPath: ${PROJ_HOME}
+        - name: aij
+          mountPath: ${AIJ_HOME}
+          readOnly: true
         - name: opencode-data
           mountPath: /root/.local/share/opencode
   volumes:
     - name: home
       hostPath:
         path: ${PROJ_HOME}
+    - name: aij
+      hostPath:
+        path: ${AIJ_HOME}
     - name: opencode-data
       hostPath:
-        path: ${PROJ_HOME}/.local/opencode-data
+        path: ${PROJ_HOME}/.aij/opencode-data
         type: DirectoryOrCreate

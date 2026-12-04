@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
 # aij — thin shell bootstrap.
 #
-# Ensures $PROJ_HOME is a clone of this repository, bootstraps a pinned uv
+# Ensures $AIJ_HOME is a clone of this repository, bootstraps a pinned uv
 # (copied from a shared tools directory, never from the system), and runs the
 # python CLI entrypoint. All real logic lives in python.
 #
-# See docs/adr/ADR-001.md for the rationale behind keeping this script thin.
+# $AIJ_HOME is aij itself; $PROJ_HOME is the user's workspace (any directory of
+# repositories, default ~/proj), which aij never requires to be a clone.
+#
+# See docs/adr/ADR-001.md for the rationale behind keeping this script thin,
+# and docs/adr/ADR-008.md for the AIJ_HOME / PROJ_HOME split.
 set -euo pipefail
 
 # ---------------------------------------------------------------------------
@@ -68,11 +72,38 @@ confirm() {
   esac
 }
 
-# Resolve the PROJ_HOME directory: the value of $PROJ_HOME, or ~/proj by default.
-# A single trailing slash (if present) is stripped.
-resolve_proj_home() {
-  local home="${PROJ_HOME:-$HOME/proj}"
+# Directory of this script, symlinks resolved.
+self_dir() {
+  dirname "$(readlink -f "$0")"
+}
+
+# True when this script runs from inside a git clone of aij (its own directory
+# holds .git and components/): running ./aij from a clone uses that clone.
+is_in_clone() {
+  local dir
+  dir="$(self_dir)"
+  [ -d "$dir/.git" ] && [ -d "$dir/components" ]
+}
+
+# Resolve the AIJ_HOME directory: $AIJ_HOME if set; otherwise the clone this
+# script runs from; otherwise ~/.local/share/aij. A trailing slash is stripped.
+resolve_aij_home() {
+  local home
+  if [ -n "${AIJ_HOME:-}" ]; then
+    home="$AIJ_HOME"
+  elif is_in_clone; then
+    home="$(self_dir)"
+  else
+    home="$HOME/.local/share/aij"
+  fi
   printf '%s\n' "${home%/}"
+}
+
+# Export PROJ_HOME: the value of $PROJ_HOME, or ~/proj by default. A trailing
+# slash is stripped. The CLI commands that need the workspace check it exists.
+export_proj_home() {
+  local home="${PROJ_HOME:-$HOME/proj}"
+  export PROJ_HOME="${home%/}"
 }
 
 # Return the trailing path component of a git URL, normalised across ssh and
@@ -108,18 +139,23 @@ is_clone_of() {
   return 1
 }
 
-# Ensure $PROJ_HOME is a valid clone of $AIJ_REMOTE_URL.
+# Ensure $AIJ_HOME is a valid clone of $AIJ_REMOTE_URL.
+#   - the clone this script runs from -> accepted as is
 #   - missing dir -> ask to clone into it
 #   - exists but not a clone of the remote -> error
-# Exports PROJ_HOME on success.
-ensure_proj_home() {
+# Exports AIJ_HOME (and PROJ_HOME) on success.
+ensure_aij_home() {
   local home
-  home="$(resolve_proj_home)"
-  export PROJ_HOME="$home"
+  home="$(resolve_aij_home)"
+  export AIJ_HOME="$home"
+  export_proj_home
+  if [ "$(readlink -f "$home")" = "$(self_dir)" ] && is_in_clone; then
+    return 0
+  fi
   if [ ! -d "$home" ]; then
-    err "\$PROJ_HOME ($home) does not exist."
+    err "\$AIJ_HOME ($home) does not exist."
     if ! confirm "Clone $AIJ_REMOTE_URL into $home?"; then
-      err "Refused to clone. Set PROJ_HOME to an existing clone or run 'aij init'."
+      err "Refused to clone. Set AIJ_HOME to an existing clone of aij."
       return 1
     fi
     if ! git clone "$AIJ_REMOTE_URL" "$home"; then
@@ -129,25 +165,25 @@ ensure_proj_home() {
     return 0
   fi
   if ! is_clone_of "$home" "$AIJ_REMOTE_URL"; then
-    err "\$PROJ_HOME ($home) is not a clone of $AIJ_REMOTE_URL."
-    err "Point PROJ_HOME at the right clone or remove the directory and re-run."
+    err "\$AIJ_HOME ($home) is not a clone of $AIJ_REMOTE_URL."
+    err "Point AIJ_HOME at the right clone or remove the directory and re-run."
     return 1
   fi
 }
 
-# True when this script is being executed from $PROJ_HOME/aij (by resolved path).
+# True when this script is being executed from $AIJ_HOME/aij (by resolved path).
 is_run_from_home() {
   local self target
   self="$(readlink -f "$0")"
-  target="$(readlink -f "$PROJ_HOME/aij")"
+  target="$(readlink -f "$AIJ_HOME/aij")"
   [ "$self" = "$target" ]
 }
 
-# Re-exec the script from $PROJ_HOME/aij, forwarding all arguments. Used when the
+# Re-exec the script from $AIJ_HOME/aij, forwarding all arguments. Used when the
 # script is invoked from elsewhere (e.g. a launcher copy) so that the rest of the
 # bootstrap runs against the in-repo copy.
 reexec_from_home() {
-  exec "$PROJ_HOME/aij" "$@"
+  exec "$AIJ_HOME/aij" "$@"
 }
 
 # Version string printed by the installed uv at $1, e.g. "0.12.7".
@@ -157,13 +193,13 @@ installed_uv_version() {
   "$uv_bin" --version | awk '{print $2}'
 }
 
-# Ensure the pinned uv is installed at $PROJ_HOME/.local/bin/uv.
+# Ensure the pinned uv is installed at $AIJ_HOME/.local/bin/uv.
 # The binary is sourced from $UV_BIN_DIR/$UV_VERSION/uv (shared tools copy); the
 # system uv/python are never used. On a version mismatch, warn and (on confirm)
 # reinstall. If the pinned version is behind $UV_LATEST, warn about that too.
 ensure_uv() {
   local src_bin="$UV_BIN_DIR/$UV_VERSION/uv"
-  local dest_dir="$PROJ_HOME/.local/bin"
+  local dest_dir="$AIJ_HOME/.local/bin"
   local dest_bin="$dest_dir/uv"
 
   if [ ! -f "$src_bin" ]; then
@@ -213,13 +249,13 @@ ensure_uv() {
 
 # Run the python CLI entrypoint via the local uv. Never uses system python:
 # UV_MANAGED_PYTHON=1 forces uv to use only its own downloaded interpreters, and
-# UV_SYSTEM_CERTS=1 uses the native TLS certificate store.
+# UV_SYSTEM_CERTS=1 uses the native TLS certificate store. The CLI runs from
+# aij's own project but keeps the caller's working directory.
 run_cli() {
-  cd "$PROJ_HOME"
   exec env \
     UV_SYSTEM_CERTS=1 \
     UV_MANAGED_PYTHON=1 \
-    "$PROJ_HOME/.local/bin/uv" run aij "$@"
+    "$AIJ_HOME/.local/bin/uv" run --project "$AIJ_HOME" aij "$@"
 }
 
 # ---------------------------------------------------------------------------
@@ -246,7 +282,7 @@ aij - configures and runs opencode and other development services in Podman.
 Usage: aij [command] [args...]
 
 The full help is provided by the python CLI, which requires the environment
-($PROJ_HOME and uv) to be configured first. That environment is not ready yet.
+($AIJ_HOME and uv) to be configured first. That environment is not ready yet.
 EOF
 }
 
@@ -259,7 +295,7 @@ EOF
 bootstrap() {
   check_git || return 1
   check_shared_tools || return 1
-  ensure_proj_home || return 1
+  ensure_aij_home || return 1
 
   # If invoked from outside the repo clone (e.g. a launcher copy), re-exec the
   # in-repo script so the rest of bootstrap runs against the real source.
@@ -292,7 +328,7 @@ main() {
   rm -f "$err_file"
 
   err_file="$(mktemp)"
-  if ! ensure_proj_home 2>"$err_file"; then
+  if ! ensure_aij_home 2>"$err_file"; then
     print_short_help
     cat "$err_file" >&2
     rm -f "$err_file"
