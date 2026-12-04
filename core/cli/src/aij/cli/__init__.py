@@ -21,7 +21,7 @@ import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, NoReturn, cast
 
 import typer
 from opentelemetry.trace import Span, Status, StatusCode
@@ -254,16 +254,66 @@ def setup(
         )
 
 
-def _up(profile_name: str) -> _Ready:
-    """Render, build and start a profile's pods (after setup); return the setup."""
+@dataclass(frozen=True)
+class _Up:
+    ready: _Ready
+    restarted: bool
+    since: str
+
+
+_SHOWN = 5
+
+
+def _restart_reason(
+    old: dict[str, object] | None,
+    digests: dict[str, str],
+    states: dict[str, str],
+) -> str | None:
+    """Why the pods must be (re)started, or ``None`` when they need not be."""
+    from aij.podman.kube import changed
+
+    if old is None:
+        return "first start"
+    old_digests = old.get("digests")
+    diff = changed(
+        cast("dict[str, str]", old_digests) if isinstance(old_digests, dict) else {},
+        digests,
+    )
+    if diff:
+        shown = ", ".join(diff[:_SHOWN])
+        if len(diff) > _SHOWN:
+            shown += f" and {len(diff) - _SHOWN} more"
+        return f"changed: {shown}"
+    down = [f"{n} {st}" for n, st in states.items() if st != "Running"]
+    if down:
+        return "not running: " + ", ".join(down)
+    return None
+
+
+def _fail(podman: Podman, step: str, detail: str) -> NoReturn:
+    from aij.podman.kube import container_log_tail
+
+    logger.error("%s failed: %s", step, detail)
+    tail = container_log_tail(podman, OPENCODE_CONTAINER)
+    if tail:
+        logger.error("last lines of %s's log:\n%s", OPENCODE_CONTAINER, tail)
+    logger.error("full log: aij podman logs %s", OPENCODE_CONTAINER)
+    raise typer.Exit(code=1)
+
+
+def _up(profile_name: str, *, force: bool = False) -> _Up:
+    """Render, build and (re)start a profile's pods when needed (after setup)."""
+    import datetime
+    import json
+
     from aij.opencode.render import render_opencode
     from aij.podman.kube import (
         ImageBuildSpec,
         build_images,
-        fingerprint,
+        fingerprints,
         play,
         pod_names,
-        pods_running,
+        pod_states,
         render_kube_yaml,
     )
 
@@ -271,34 +321,47 @@ def _up(profile_name: str) -> _Ready:
     podman, proj_home, selection = ready.podman, ready.proj_home, ready.selection
     rendered = proj_home / ".aij" / "rendered"
     render_opencode(selection, rendered)
+    kube_yaml = rendered / "kube.yaml"
     render_kube_yaml(
         selection.native_k8s_manifest_paths,
         proj_home,
-        rendered / "kube.yaml",
+        kube_yaml,
         {"AIJ_HOME": str(podman.aij_home), **ready.env},
     )
-    kube_yaml = rendered / "kube.yaml"
     specs = [ImageBuildSpec(f"localhost/{c.name}", c.path) for c in selection.images]
-    stamp = proj_home / ".aij" / "up.fingerprint"
     try:
         build_images(podman, specs)
-        digest = fingerprint(
-            podman,
-            [rendered, *(c.path for c in selection.components.values())],
-            [s.tag for s in specs],
-        )
-        unchanged = stamp.is_file() and stamp.read_text().strip() == digest
-        if unchanged and pods_running(podman, pod_names(kube_yaml)):
-            logger.log(SUCCESS_LEVEL, "profile %s is up (unchanged)", profile_name)
-            return ready
-        stamp.unlink(missing_ok=True)
+    except RuntimeError as exc:
+        _fail(podman, "image build", str(exc))
+
+    stamp = proj_home / ".aij" / "up.json"
+    old: dict[str, object] | None = None
+    if stamp.is_file():
+        with contextlib.suppress(ValueError):
+            old = cast("dict[str, object]", json.loads(stamp.read_text()))
+    inputs = {"rendered config": rendered}
+    inputs.update({ident: c.path for ident, c in selection.components.items()})
+    digests = fingerprints(podman, inputs, [s.tag for s in specs])
+    names = pod_names(kube_yaml)
+    reason = (
+        "forced" if force else _restart_reason(old, digests, pod_states(podman, names))
+    )
+    if reason is None and old is not None:
+        return _Up(ready, restarted=False, since=str(old.get("time", "?")))
+
+    logger.info("starting pods (%s)", reason)
+    stamp.unlink(missing_ok=True)
+    try:
         play(podman, kube_yaml)
     except RuntimeError as exc:
-        logger.error("%s", exc)
-        raise typer.Exit(code=1) from exc
-    stamp.write_text(digest + "\n")
-    logger.log(SUCCESS_LEVEL, "profile %s is up", profile_name)
-    return ready
+        _fail(podman, "pod start", str(exc))
+    states = pod_states(podman, names)
+    down = [f"{n} {st}" for n, st in states.items() if st != "Running"]
+    if down:
+        _fail(podman, "pod start", "not running: " + ", ".join(down))
+    now = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+    stamp.write_text(json.dumps({"time": now, "digests": digests}, indent=1) + "\n")
+    return _Up(ready, restarted=True, since=now)
 
 
 def _opencode_running(podman: Podman) -> bool:
@@ -313,7 +376,7 @@ def _opencode_running(podman: Podman) -> bool:
     return result.returncode == 0 and result.stdout.strip() == "true"
 
 
-def _wait_for_server(timeout: float = 60.0) -> None:
+def _wait_for_server(timeout: float = 60.0) -> bool:
     """Wait until the opencode server answers (any HTTP status counts)."""
     import time
     import urllib.error
@@ -324,14 +387,13 @@ def _wait_for_server(timeout: float = 60.0) -> None:
         try:
             urllib.request.urlopen(OPENCODE_URL, timeout=2).close()
         except urllib.error.HTTPError:
-            return
+            return True
         except OSError:
             if time.monotonic() > deadline:
-                logger.warning("opencode server not answering at %s yet", OPENCODE_URL)
-                return
+                return False
             time.sleep(0.5)
         else:
-            return
+            return True
 
 
 def _attach(podman: Podman, proj_home: Path, args: list[str]) -> None:
@@ -346,12 +408,32 @@ def _attach(podman: Podman, proj_home: Path, args: list[str]) -> None:
 @app.command()
 def up(
     profile: Annotated[str | None, typer.Argument(help="Profile name")] = None,
+    *,
+    force: Annotated[
+        bool,
+        typer.Option("--force", "-f", help="Restart the pods even when unchanged"),
+    ] = False,
 ) -> None:
-    """Start the profile's pods and wait until opencode serves (setup when needed)."""
+    """Make sure the profile's pods run and opencode serves (setup when needed)."""
     with _command_span("up", profile=profile or ""):
-        ready = _up(profile or "proj")
-        if any(c.name == "opencode" for c in ready.selection.pods):
-            _wait_for_server()
+        name = profile or "proj"
+        result = _up(name, force=force)
+        ready = result.ready
+        serves = any(c.name == "opencode" for c in ready.selection.pods)
+        if serves and not _wait_for_server():
+            _fail(ready.podman, "opencode server", f"no answer at {OPENCODE_URL}")
+        pods = ", ".join(c.name for c in ready.selection.pods)
+        if result.restarted:
+            logger.log(SUCCESS_LEVEL, "profile %s (re)started: %s", name, pods)
+        else:
+            logger.log(
+                SUCCESS_LEVEL,
+                "profile %s is up, unchanged since %s: %s",
+                name,
+                result.since,
+                pods,
+            )
+        if serves:
             logger.info(
                 "opencode serves at %s (user opencode, password "
                 "$OPENCODE_SERVER_PASSWORD or, when aij generated it, %s); "
@@ -413,8 +495,9 @@ def opencode(
             proj_home = _proj_home()
         else:
             logger.info("opencode is not running; starting profile proj")
-            proj_home = _up("proj").proj_home
-            _wait_for_server()
+            proj_home = _up("proj").ready.proj_home
+            if not _wait_for_server():
+                _fail(podman, "opencode server", f"no answer at {OPENCODE_URL}")
         _attach(podman, proj_home, forwarded)
 
 

@@ -46,8 +46,12 @@ setup and troubleshooting.
 - `aij up [PROFILE]` - Make sure the profile's pods run and opencode serves
   (for a browser or other clients). Pods are restarted only when something they
   depend on changed (rendered config, selected components, image IDs; tracked in
-  `$PROJ_HOME/.aij/up.fingerprint`) or one is not running. Runs setup first
-  when anything is missing.
+  `$PROJ_HOME/.aij/up.json`), one is not running, or with `--force`. It ends
+  with one of: up and unchanged since a given time; (re)started, with the
+  reason (first start, what changed, which pod was down, forced); or failed,
+  naming the step (image build, pod start, opencode server) with the last
+  lines of the opencode container's log, exit code 1. Runs setup first when
+  anything is missing.
 - `aij opencode [ARGS]` - Open opencode's TUI (or run an opencode command) in
   the pod, starting the pods first when they are not running.
 - `aij down` - Tear down podman containers.

@@ -26,7 +26,14 @@ case "$1" in
 esac
 printf '%s\\n' "$*" >> "$AIJ_HOME/.local/podman-calls.log"
 if [ "$1" = container ]; then echo "${FAKE_OPENCODE_RUNNING:-true}"; exit 0; fi
-if [ "$1" = pod ]; then echo "${FAKE_POD_STATE:-Running}"; exit 0; fi
+if [ "$1" = kube ] && [ -n "$FAKE_POD_STATE_FILE" ]; then
+  rm -f "$FAKE_POD_STATE_FILE"
+fi
+if [ "$1" = pod ]; then
+  if [ -f "${FAKE_POD_STATE_FILE:-/nonexistent}" ]; then cat "$FAKE_POD_STATE_FILE"
+  else echo "${FAKE_POD_STATE:-Running}"; fi
+  exit 0
+fi
 if [ "$1" = image ]; then echo "sha256:fake"; exit 0; fi
 exit "${FAKE_PODMAN_EXIT:-0}"
 """
@@ -132,7 +139,7 @@ def test_opencode_starts_pods_when_not_running(
 ) -> None:
     _build_up_catalog(fake_podman.aij_home)
     monkeypatch.setenv("FAKE_OPENCODE_RUNNING", "false")
-    monkeypatch.setattr("aij.cli._wait_for_server", lambda: None)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
     result = runner.invoke(app, ["opencode"])
     assert result.exit_code == 0
     calls = fake_podman.calls()
@@ -152,7 +159,7 @@ def test_up_does_not_open_tui(
     fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _build_up_catalog(fake_podman.aij_home)
-    monkeypatch.setattr("aij.cli._wait_for_server", lambda: None)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
     result = runner.invoke(app, ["up"])
     assert result.exit_code == 0
     assert not any(c.startswith("exec") for c in fake_podman.calls())
@@ -166,7 +173,7 @@ def test_up_unchanged_does_not_restart(
     fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _build_up_catalog(fake_podman.aij_home)
-    monkeypatch.setattr("aij.cli._wait_for_server", lambda: None)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
     assert runner.invoke(app, ["up"]).exit_code == 0
     assert runner.invoke(app, ["up"]).exit_code == 0
     assert _plays(fake_podman) == 1
@@ -176,7 +183,7 @@ def test_up_restarts_when_a_component_changes(
     fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _build_up_catalog(fake_podman.aij_home)
-    monkeypatch.setattr("aij.cli._wait_for_server", lambda: None)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
     assert runner.invoke(app, ["up"]).exit_code == 0
     agent = fake_podman.aij_home / "components" / "agent_cod" / "agent.md"
     agent.write_text(agent.read_text() + "changed\n")
@@ -185,14 +192,88 @@ def test_up_restarts_when_a_component_changes(
 
 
 def test_up_restarts_when_pods_are_not_running(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    state = tmp_path / "pod-state"
+    state.write_text("Exited\n")
+    monkeypatch.setenv("FAKE_POD_STATE_FILE", str(state))
+    result = runner.invoke(app, ["up"])
+    assert result.exit_code == 0
+    assert "not running: app Exited" in result.stdout
+    assert "(re)started" in result.stdout
+    assert _plays(fake_podman) == 2
+
+
+def test_up_unchanged_says_so(
     fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _build_up_catalog(fake_podman.aij_home)
-    monkeypatch.setattr("aij.cli._wait_for_server", lambda: None)
-    assert runner.invoke(app, ["up"]).exit_code == 0
-    monkeypatch.setenv("FAKE_POD_STATE", "Exited")
-    assert runner.invoke(app, ["up"]).exit_code == 0
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    first = runner.invoke(app, ["up"])
+    assert "first start" in first.stdout
+    second = runner.invoke(app, ["up"])
+    assert "unchanged since" in second.stdout
+
+
+def test_up_reports_what_changed(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    runner.invoke(app, ["up"])
+    agent = fake_podman.aij_home / "components" / "agent_cod" / "agent.md"
+    agent.write_text("changed\n")
+    result = runner.invoke(app, ["up"])
+    assert "changed: agent_cod" in result.stdout
+
+
+def test_up_force_restarts_unchanged(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    runner.invoke(app, ["up"])
+    result = runner.invoke(app, ["up", "--force"])
+    assert result.exit_code == 0
+    assert "forced" in result.stdout
     assert _plays(fake_podman) == 2
+
+
+def test_up_fails_when_pods_stay_down(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    monkeypatch.setenv("FAKE_POD_STATE", "Exited")
+    result = runner.invoke(app, ["up"])
+    assert result.exit_code == 1
+    assert "pod start failed: not running: app Exited" in result.stdout
+    assert "aij podman logs opencode-opencode" in result.stdout
+
+
+def test_up_fails_when_server_does_not_answer(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: False)
+    monkeypatch.setenv("FAKE_OPENCODE_RUNNING", "false")
+    result = runner.invoke(app, ["opencode"])
+    assert result.exit_code == 1
+    assert "opencode server failed: no answer" in result.stdout
+    assert not any(c.startswith("exec") for c in fake_podman.calls())
+
+
+def test_up_fails_on_build_error(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    monkeypatch.setenv("FAKE_PODMAN_EXIT", "3")
+    result = runner.invoke(app, ["up"])
+    assert result.exit_code == 1
+    assert "image build failed" in result.stdout
 
 
 def test_no_args_shows_help() -> None:

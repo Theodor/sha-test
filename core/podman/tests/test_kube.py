@@ -11,7 +11,8 @@ from aij.podman.env import Podman
 from aij.podman.kube import (
     ImageBuildSpec,
     build_images,
-    fingerprint,
+    changed,
+    fingerprints,
     play,
     pod_names,
     render_kube_yaml,
@@ -189,7 +190,7 @@ def test_pod_names_reads_pods_only(tmp_path: Path) -> None:
     assert pod_names(kube) == ["one", "two"]
 
 
-def test_fingerprint_follows_symlinks_and_skips_caches(tmp_path: Path) -> None:
+def test_fingerprints_follow_symlinks_and_skip_caches(tmp_path: Path) -> None:
     src = tmp_path / "src"
     src.mkdir()
     (src / "a.md").write_text("a")
@@ -198,9 +199,17 @@ def test_fingerprint_follows_symlinks_and_skips_caches(tmp_path: Path) -> None:
     tree = tmp_path / "tree"
     tree.mkdir()
     (tree / "link").symlink_to(src)
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "b.md").write_text("b")
     podman = Podman(aij_home=tmp_path, runner=unittest.mock.Mock())
-    first = fingerprint(podman, [tree], [])
+    inputs = {"tree": tree, "other": other}
+    first = fingerprints(podman, inputs, [])
     (src / "__pycache__" / "x.pyc").write_text("2")
-    assert fingerprint(podman, [tree], []) == first
-    (src / "a.md").write_text("b")
-    assert fingerprint(podman, [tree], []) != first
+    assert fingerprints(podman, inputs, []) == first
+    (src / "a.md").write_text("changed")
+    assert changed(first, fingerprints(podman, inputs, [])) == ["tree"]
+
+
+def test_changed_reports_added_and_removed() -> None:
+    assert changed({"a": "1", "b": "2"}, {"b": "2", "c": "3"}) == ["a", "c"]

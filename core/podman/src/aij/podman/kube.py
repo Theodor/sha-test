@@ -11,8 +11,9 @@ with the system Podman/Docker.
   host-path placeholders. AIJ does not modify manifests otherwise; it is a
   thin selector and concatenator (ADR-004).
 - :func:`build_images` runs ``podman build`` for each selected ``image_$name``.
-- :func:`fingerprint` and :func:`pods_running` let ``aij up`` skip the restart
-  when nothing the pods depend on changed.
+- :func:`fingerprints`, :func:`changed` and :func:`pod_states` let ``aij up``
+  skip the restart when nothing the pods depend on changed, and say why when
+  it restarts.
 - :func:`play` creates the shared ``aij`` network if missing (ADR-006) and runs
   ``podman kube play --network=aij``.
 """
@@ -154,39 +155,57 @@ def pod_names(kube_yaml: Path) -> list[str]:
     return names
 
 
-def fingerprint(
+def fingerprints(
     podman: Podman,
-    inputs: Sequence[Path],
+    inputs: Mapping[str, Path],
     image_tags: Sequence[str],
-) -> str:
-    """Digest of everything running pods depend on.
+) -> dict[str, str]:
+    """Per-item digests of everything running pods depend on.
 
-    ``inputs`` are files or directories (followed through symlinks; caches
-    skipped), e.g. the rendered ``kube.yaml``/``opencode.json``/``.opencode``
-    and the selected components; ``image_tags`` contribute their image IDs.
+    ``inputs`` maps a label to a file or directory (followed through symlinks;
+    caches skipped), e.g. the rendered config and each selected component;
+    each of ``image_tags`` contributes its image ID under ``image <tag>``.
     """
-    h = hashlib.sha256()
-    for root in inputs:
+    digests: dict[str, str] = {}
+    for label, root in inputs.items():
+        h = hashlib.sha256()
         for path in _files(root):
-            h.update(str(path).encode() + b"\0")
-            h.update(path.read_bytes() + b"\0")
+            h.update(
+                str(path.relative_to(root) if path != root else path.name).encode()
+            )
+            h.update(b"\0" + path.read_bytes() + b"\0")
+        digests[label] = h.hexdigest()
     for tag in image_tags:
         result = podman.cmd(
             "image", "inspect", "--format", "{{.Id}}", tag, capture_output=True
         )
-        h.update(f"{tag}={(result.stdout or '').strip()}\0".encode())
-    return h.hexdigest()
+        digests[f"image {tag}"] = (result.stdout or "").strip()
+    return digests
 
 
-def pods_running(podman: Podman, names: Sequence[str]) -> bool:
-    """Return whether every named pod exists and is running."""
+def changed(old: Mapping[str, str], new: Mapping[str, str]) -> list[str]:
+    """Labels whose digest differs between ``old`` and ``new`` (added/removed too)."""
+    return sorted(k for k in old.keys() | new.keys() if old.get(k) != new.get(k))
+
+
+def pod_states(podman: Podman, names: Sequence[str]) -> dict[str, str]:
+    """Return each named pod's state (``Running``, ``Exited``, ...; ``missing``)."""
+    states: dict[str, str] = {}
     for name in names:
         result = podman.cmd(
             "pod", "inspect", "--format", "{{.State}}", name, capture_output=True
         )
-        if result.returncode != 0 or (result.stdout or "").strip() != "Running":
-            return False
-    return True
+        out = (result.stdout or "").strip()
+        states[name] = out if result.returncode == 0 and out else "missing"
+    return states
+
+
+def container_log_tail(podman: Podman, container: str, lines: int = 20) -> str:
+    """Return the last ``lines`` of a container's log ('' when unavailable)."""
+    result = podman.cmd("logs", "--tail", str(lines), container, capture_output=True)
+    if result.returncode != 0:
+        return ""
+    return ((result.stdout or "") + (result.stderr or "")).strip()
 
 
 def _files(root: Path) -> list[Path]:
