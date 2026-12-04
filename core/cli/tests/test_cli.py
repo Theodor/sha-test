@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import json
 import logging
 import tarfile
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
@@ -11,9 +12,6 @@ from typer.testing import CliRunner
 from aij.cli import app
 from aij.core.logging import StdoutHandler
 from aij.podman.env import CheckResult, Podman
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 runner = CliRunner()
 
@@ -587,3 +585,82 @@ def test_up_substitutes_env_and_keeps_generated_secret(
 
     assert runner.invoke(app, ["up"]).exit_code == 0
     assert secret.read_text().strip() == password
+
+
+_REPO = Path(__file__).resolve().parents[3]
+_LEGACY = _REPO / "components" / "opencode-config_compiler" / "legacy"
+
+
+def _with_legacy_templates(components: Path) -> None:
+    dest = components / "opencode-config_compiler" / "legacy"
+    dest.mkdir(parents=True)
+    for f in _LEGACY.iterdir():
+        (dest / f.name).write_text(f.read_text())
+
+
+def test_legacy_proj_env_changes_carried_over(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    components = _build_up_catalog(fake_podman.aij_home)
+    _with_legacy_templates(components)
+    template = (_LEGACY / "compiler-agents-proj_env.yaml.template").read_text()
+    (fake_podman.proj_home / "proj_env.yaml").write_text(
+        template.replace("build_concurrency: 8", "build_concurrency: 32")
+    )
+    monkeypatch.setenv("AIJ_ASSUME_YES", "1")
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    result = runner.invoke(app, ["up"])
+    assert result.exit_code == 0
+    local = fake_podman.proj_home / "proj_env.local.yaml"
+    assert "build_concurrency: 32" in local.read_text()
+    assert "repos" not in local.read_text()
+    again = runner.invoke(app, ["up"])
+    assert "compiler-agents" not in again.stdout
+
+
+def test_legacy_opencode_changes_are_shown(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    components = _build_up_catalog(fake_podman.aij_home)
+    _with_legacy_templates(components)
+    template = (_LEGACY / "compiler-agents-opencode.json.template").read_text()
+    data = json.loads(template.replace("${PROJ_HOME}", str(fake_podman.proj_home)))
+    data["model"] = "gpt-internal/my-model"
+    (fake_podman.proj_home / "opencode.json").write_text(json.dumps(data))
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    result = runner.invoke(app, ["up"])
+    assert result.exit_code == 0
+    assert '"model": "gpt-internal/my-model"' in result.stdout
+    assert "opencode.local.json" in result.stdout
+
+
+def test_unchanged_legacy_files_need_nothing(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    components = _build_up_catalog(fake_podman.aij_home)
+    _with_legacy_templates(components)
+    (fake_podman.proj_home / "proj_env.yaml").write_text(
+        (_LEGACY / "compiler-agents-proj_env.yaml.template").read_text()
+    )
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    result = runner.invoke(app, ["up"])
+    assert "no local changes" in result.stdout
+    assert not (fake_podman.proj_home / "proj_env.local.yaml").exists()
+
+
+def test_config_prints_effective_opencode(fake_podman: FakePodman) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    (fake_podman.proj_home / "opencode.local.json").write_text('{"model": "y"}')
+    summary = runner.invoke(app, ["config"])
+    assert summary.exit_code == 0
+    assert "opencode.local.json: your overrides" in summary.stdout
+    printed = runner.invoke(app, ["config", "opencode"])
+    assert json.loads(printed.stdout) == {"model": "y"}
+
+
+def test_config_reports_invalid_local_file(fake_podman: FakePodman) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    (fake_podman.proj_home / "opencode.local.json").write_text("{oops")
+    result = runner.invoke(app, ["config"])
+    assert result.exit_code == 1
+    assert "invalid JSON" in result.stdout

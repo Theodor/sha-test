@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
 from aij.core.logging import get_logger
+from aij.core.merge import merge_overrides
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -116,9 +117,7 @@ def _render_config(
 def merge_local(base: dict[str, object], local: dict[str, object]) -> dict[str, object]:
     """Merge the user's overrides over the team config.
 
-    Objects merge key by key; any other value replaces; ``null`` removes the
-    key; a key ending in ``+`` appends its list to the list under the key
-    without the ``+`` (e.g. ``"permissions+"`` adds rules).
+    The rules are :func:`aij.core.merge.merge_overrides`'s.
 
     Changing ``model`` re-points every agent that used the team's default
     model (keeping its variant, e.g. ``#t02``) unless the overrides set that
@@ -126,31 +125,12 @@ def merge_local(base: dict[str, object], local: dict[str, object]) -> dict[str, 
     gets the old default model's variants, so the agents' temperatures carry
     over.
     """
-    merged = _merge(base, local)
+    merged = merge_overrides(base, local)
     old, new = base.get("model"), local.get("model")
     if isinstance(old, str) and isinstance(new, str) and old != new:
         _repoint_agents(merged, local, old, new)
         _copy_variants(merged, old, new)
     return merged
-
-
-def _merge(base: dict[str, object], over: dict[str, object]) -> dict[str, object]:
-    out = dict(base)
-    for key, value in over.items():
-        if key.endswith("+") and isinstance(value, list):
-            name = key[:-1]
-            current = out.get(name)
-            items = cast("list[object]", current) if isinstance(current, list) else []
-            out[name] = [*items, *cast("list[object]", value)]
-        elif value is None:
-            out.pop(key, None)
-        elif isinstance(value, dict) and isinstance(out.get(key), dict):
-            out[key] = _merge(
-                cast("dict[str, object]", out[key]), cast("dict[str, object]", value)
-            )
-        else:
-            out[key] = value
-    return out
 
 
 def _repoint_agents(

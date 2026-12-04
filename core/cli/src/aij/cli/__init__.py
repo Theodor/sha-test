@@ -17,6 +17,7 @@ with no endpoint the spans are no-ops at near-zero cost.
 from __future__ import annotations
 
 import contextlib
+import logging
 import os
 import sys
 from dataclasses import dataclass
@@ -48,6 +49,7 @@ _NOT_IMPLEMENTED = "not implemented yet"
 OPENCODE_CONTAINER = "opencode-opencode"
 OPENCODE_URL = "http://127.0.0.1:4096"
 LOCAL_OPENCODE = "opencode.local.json"
+LOCAL_PROJ_ENV = "proj_env.local.yaml"
 
 
 def _proj_home() -> Path:
@@ -205,6 +207,8 @@ def _setup(profile_name: str) -> _Ready:
             raise typer.Exit(code=1)
         proj_home.mkdir(parents=True)
 
+    _carry_over_legacy(proj_home, podman.aij_home / "components")
+
     catalog = Catalog.load(podman.aij_home / "components")
     try:
         selection = resolve_profile(catalog, profile_name)
@@ -218,6 +222,54 @@ def _setup(profile_name: str) -> _Ready:
 
     env = _resolve_env(selection, proj_home / ".aij")
     return _Ready(podman, proj_home, selection, env)
+
+
+def _carry_over_legacy(proj_home: Path, components: Path) -> None:
+    """Once per workspace: carry a compiler-agents setup's local changes over.
+
+    ``proj_env.yaml`` changes become ``proj_env.local.yaml`` (after asking);
+    ``opencode.json`` changes (OpenCode 1.x format) are shown for the user to
+    move into ``opencode.local.json`` by hand.
+    """
+    from aij.cli.legacy import as_json, as_yaml, find_changes
+
+    marker = proj_home / ".aij" / "legacy-checked"
+    if marker.exists():
+        return
+    found = find_changes(proj_home, components)
+    if found.proj_env is None and found.opencode is None:
+        return
+    logger.info("found a compiler-agents setup in %s", proj_home)
+    if found.proj_env is not None:
+        local = proj_home / LOCAL_PROJ_ENV
+        if not found.proj_env:
+            logger.info("proj_env.yaml: no local changes; nothing to carry over")
+        elif local.exists():
+            logger.info("proj_env.yaml: changes found, but %s exists; kept", local)
+        else:
+            logger.info(
+                "proj_env.yaml: your changes against the compiler-agents template:\n%s",
+                as_yaml(found.proj_env).rstrip(),
+            )
+            if _ask(f"Save them as {local}?"):
+                local.write_text(
+                    "# Your changes to the team's proj_env.yaml"
+                    " (carried over from compiler-agents).\n" + as_yaml(found.proj_env)
+                )
+                logger.log(SUCCESS_LEVEL, "wrote %s", local)
+    if found.opencode is not None:
+        if not found.opencode:
+            logger.info("opencode.json: no local changes; nothing to carry over")
+        else:
+            logger.warning(
+                "opencode.json (OpenCode 1.x, not used by aij): your changes "
+                "against the compiler-agents template:\n%s\nMove what you still "
+                "need into %s (OpenCode 2.x format; see docs/guide/customize.md)",
+                as_json(found.opencode),
+                proj_home / LOCAL_OPENCODE,
+            )
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text("compiler-agents files compared; see aij config\n")
 
 
 def _resolve_env(selection: Selection, state: Path) -> dict[str, str]:
@@ -307,6 +359,7 @@ def _up(profile_name: str, *, force: bool = False) -> _Up:
     import datetime
     import json
 
+    from aij.catalog.projenv import render_proj_env
     from aij.opencode.render import render_opencode
     from aij.podman.kube import (
         ImageBuildSpec,
@@ -322,8 +375,10 @@ def _up(profile_name: str, *, force: bool = False) -> _Up:
     podman, proj_home, selection = ready.podman, ready.proj_home, ready.selection
     rendered = proj_home / ".aij" / "rendered"
     local_config = proj_home / LOCAL_OPENCODE
+    local_env = proj_home / LOCAL_PROJ_ENV
     try:
         render_opencode(selection, rendered, local_config)
+        render_proj_env(selection, local_env, rendered / "proj_env.yaml")
     except (ValueError, TypeError) as exc:
         logger.error("%s", exc)
         raise typer.Exit(code=1) from exc
@@ -345,7 +400,11 @@ def _up(profile_name: str, *, force: bool = False) -> _Up:
     if stamp.is_file():
         with contextlib.suppress(ValueError):
             old = cast("dict[str, object]", json.loads(stamp.read_text()))
-    inputs = {"rendered config": rendered, LOCAL_OPENCODE: local_config}
+    inputs = {
+        "rendered config": rendered,
+        LOCAL_OPENCODE: local_config,
+        LOCAL_PROJ_ENV: local_env,
+    }
     inputs.update({ident: c.path for ident, c in selection.components.items()})
     digests = fingerprints(podman, inputs, [s.tag for s in specs])
     names = pod_names(kube_yaml)
@@ -447,6 +506,55 @@ def up(
                 OPENCODE_URL,
                 ready.proj_home / ".aij" / "secrets" / "OPENCODE_SERVER_PASSWORD",
             )
+
+
+@app.command()
+def config(
+    what: Annotated[
+        str | None,
+        typer.Argument(help="opencode | proj-env: print that effective file"),
+    ] = None,
+    profile: Annotated[
+        str, typer.Option("--profile", "-p", help="Profile name")
+    ] = "proj",
+) -> None:
+    """Show the effective configuration and your local overrides."""
+    with _command_span("config", what=what or ""):
+        from aij.catalog.catalog import Catalog
+        from aij.catalog.projenv import render_proj_env
+        from aij.catalog.selection import resolve_profile
+        from aij.opencode.render import render_opencode
+        from aij.podman.env import Podman
+
+        if what is not None:
+            # The file goes to stdout (e.g. into jq): keep progress logs out.
+            logging.getLogger("aij").setLevel(logging.WARNING)
+        proj_home = _proj_home()
+        selection = resolve_profile(
+            Catalog.load(Podman().aij_home / "components"), profile
+        )
+        rendered = proj_home / ".aij" / "rendered"
+        local_oc, local_env = proj_home / LOCAL_OPENCODE, proj_home / LOCAL_PROJ_ENV
+        try:
+            oc = render_opencode(selection, rendered, local_oc).opencode_json
+            env = render_proj_env(selection, local_env, rendered / "proj_env.yaml")
+        except (ValueError, TypeError) as exc:
+            logger.error("%s", exc)
+            raise typer.Exit(code=1) from exc
+        files = {"opencode": oc, "proj-env": env}
+        if what is not None:
+            path = files.get(what)
+            if path is None:
+                logger.error("unknown or missing: %s (opencode | proj-env)", what)
+                raise typer.Exit(code=1)
+            typer.echo(path.read_text(), nl=False)
+            return
+        for local, effective in ((local_oc, oc), (local_env, env)):
+            state = "your overrides" if local.is_file() else "none (team defaults)"
+            typer.echo(f"{local}: {state}")
+            if effective is not None:
+                typer.echo(f"  effective: {effective}")
+        typer.echo("print one: aij config opencode | aij config proj-env")
 
 
 @app.command()

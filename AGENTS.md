@@ -119,7 +119,14 @@ tarball once with `tools/build-podman` and stages it on the shared tools directo
   INFO (plain), WARNING (yellow ⚠️), ERROR (red ❌). OTel export is OTLP/HTTP
   only when an endpoint is set (no console/stdout fallback). See
   `docs/adr/ADR-002.md`.
-- The CLI is a Typer app. `setup`, `init`, `check`, `podman`, `ls`, `up` and
+- Local overrides: `$PROJ_HOME/opencode.local.json` and
+  `$PROJ_HOME/proj_env.local.yaml` are merged over the rendered files with
+  `aij.core.merge.merge_overrides` (objects merge, `null` removes, `key+`
+  appends); `aij.cli.legacy` turns a compiler-agents workspace's edited copies
+  into overrides once (`.aij/legacy-checked`). The pod sets
+  `OPENCODE_DISABLE_PROJECT_CONFIG=1` and `PROJ_ENV_FILE`. See
+  `docs/guide/customize.md`.
+- The CLI is a Typer app. `setup`, `config`, `init`, `check`, `podman`, `ls`, `up` and
   `opencode` are implemented (they bootstrap and run the isolated Podman via `aij-podman`,
   list the component catalog via `aij-catalog`, or render+build+run a profile);
   the remaining README subcommands (`down`, `sync`, `checkout`) are

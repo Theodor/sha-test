@@ -43,6 +43,12 @@ from GitHub releases (checksum-pinned; `UV_DOWNLOAD_URL`, `UV_BIN_DIR` and
 Ubuntu packages and a toolchain PPA, and the OpenCode installer from
 opencode.ai.
 
+To change models, permissions or build settings for yourself, see
+[docs/guide/customize.md](docs/guide/customize.md): you keep only your changes,
+in `opencode.local.json` and `proj_env.local.yaml`, and aij merges them over
+the team's configuration. People coming from compiler-agents get their local
+changes carried over on the first run.
+
 ## Get started
 
 Two directories are involved (see [ADR-008](docs/adr/ADR-008.md)):
@@ -84,6 +90,8 @@ setup and troubleshooting.
 - `aij setup [PROFILE]` - Install and configure everything the profile needs in
   one go: uv, Podman, host prerequisites (one `sudo` after one confirmation),
   the workspace, and the values the profile asks for. `aij up` runs it too.
+- `aij config [opencode|proj-env]` - Show your local overrides and the
+  effective configuration.
 - `aij init` - Install aij's Podman under `$AIJ_HOME` and verify OS requirements.
 - `aij check` - Verify the `$AIJ_HOME` installation.
 - `aij up [PROFILE]` - Make sure the profile's pods run and opencode serves

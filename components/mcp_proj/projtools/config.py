@@ -18,11 +18,21 @@ config_cache: dict[str, Any] | None = None
 
 
 def _find_config() -> Path:
-    """Discover proj_env.yaml via 3-tier lookup:
+    """Discover proj_env.yaml via 4-tier lookup:
+    0. $PROJ_ENV_FILE (set by aij: the team template merged with the user's
+       proj_env.local.yaml)
     1. $PROJ_HOME/proj_env.yaml (env var override)
     2. $HOME/work/proj_env.yaml (default workspace)
     3. bundled template at .opencode/mcp/proj-tools/proj_env.yaml.template (fallback)
     """
+    # 0. Explicit file (aij)
+    explicit = os.environ.get("PROJ_ENV_FILE", "")
+    if explicit:
+        p = Path(explicit)
+        if p.exists():
+            return p
+        raise FileNotFoundError(f"PROJ_ENV_FILE does not exist: {explicit}")
+
     # 1. PROJ_HOME env var
     proj_home = os.environ.get("PROJ_HOME", "")
     if proj_home:

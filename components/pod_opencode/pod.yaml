@@ -27,6 +27,8 @@ spec:
           value: /root/.cache/aij/venv
         - name: PROJ_HOME
           value: ${PROJ_HOME}
+        - name: PROJ_ENV_FILE
+          value: ${PROJ_HOME}/.aij/rendered/proj_env.yaml
         - name: AIJ_HOME
           value: ${AIJ_HOME}
         - name: LLM_BASE_URL
