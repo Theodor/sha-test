@@ -19,6 +19,7 @@ from __future__ import annotations
 import contextlib
 import os
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
 
@@ -30,6 +31,9 @@ from aij.core.telemetry import get_telemetry, init_telemetry
 
 if TYPE_CHECKING:
     from collections.abc import Generator
+
+    from aij.catalog.selection import Selection
+    from aij.podman.env import Podman
 
 app = typer.Typer(
     name="aij",
@@ -147,52 +151,129 @@ def ls(
             logger.warning("%s: %s", err.identity, err.message)
 
 
+def _ask(question: str) -> bool:
+    """Yes/no prompt; ``AIJ_ASSUME_YES`` answers yes, no tty answers no."""
+    if os.getenv("AIJ_ASSUME_YES"):
+        logger.info("%s [auto-yes] (AIJ_ASSUME_YES)", question)
+        return True
+    if not sys.stdin.isatty():
+        logger.info("%s [auto-no] (no tty)", question)
+        return False
+    return typer.confirm(question, default=True)
+
+
+_SECRET_WORDS = ("KEY", "PASSWORD", "TOKEN", "SECRET")
+
+
+@dataclass(frozen=True)
+class _Ready:
+    podman: Podman
+    proj_home: Path
+    selection: Selection
+    env: dict[str, str]
+
+
+def _setup(profile_name: str) -> _Ready:
+    """Everything ``up`` needs, installing and asking for what is missing.
+
+    Downloads Podman, fixes host prerequisites with sudo after one
+    confirmation, creates the workspace, and asks once for each unset variable
+    the profile declares (saved under ``$PROJ_HOME/.aij/secrets``).
+    """
+    from aij.catalog.catalog import Catalog
+    from aij.catalog.resolver import CycleError, ResolutionError
+    from aij.catalog.selection import resolve_profile
+    from aij.podman.env import Podman
+
+    podman = Podman()
+    try:
+        podman.ensure()
+    except (FileNotFoundError, RuntimeError, OSError) as exc:
+        logger.error("%s", exc)
+        logger.error("see docs/guide/install.md for setup instructions")
+        raise typer.Exit(code=1) from exc
+    if not podman.setup_host(_ask):
+        logger.error("the host is not ready for rootless podman (see above)")
+        logger.error("see docs/guide/install.md for setup instructions")
+        raise typer.Exit(code=1)
+
+    proj_home = Path(os.getenv("PROJ_HOME") or Path.home() / "proj")
+    if not proj_home.is_dir():
+        if not _ask(f"Create the workspace {proj_home}?"):
+            logger.error("workspace %s does not exist (set PROJ_HOME)", proj_home)
+            raise typer.Exit(code=1)
+        proj_home.mkdir(parents=True)
+
+    catalog = Catalog.load(podman.aij_home / "components")
+    try:
+        selection = resolve_profile(catalog, profile_name)
+    except (ResolutionError, CycleError) as exc:
+        logger.error("%s", exc)
+        raise typer.Exit(code=1) from exc
+    if selection.errors:
+        for err in selection.errors:
+            logger.error("%s", err)
+        raise typer.Exit(code=1)
+
+    env = _resolve_env(selection, proj_home / ".aij")
+    return _Ready(podman, proj_home, selection, env)
+
+
+def _resolve_env(selection: Selection, state: Path) -> dict[str, str]:
+    """Resolve declared variables, asking once for each unset one (tty only)."""
+    from aij.catalog.env import declared_env, resolve_env, store_value
+
+    declared = declared_env(selection)
+    env, missing = resolve_env(declared, os.environ, state)
+    if missing and sys.stdin.isatty():
+        for var in missing:
+            hide = any(w in var.name for w in _SECRET_WORDS)
+            hint = f" ({var.obtain})" if var.obtain else ""
+            value = typer.prompt(f"{var.name}{hint}", hide_input=hide).strip()
+            if value:
+                store_value(state, var.name, value)
+        env, missing = resolve_env(declared, os.environ, state)
+    if missing:
+        for var in missing:
+            logger.error("%s is not set: %s", var.name, var.obtain or "set it")
+        raise typer.Exit(code=1)
+    return env
+
+
+@app.command()
+def setup(
+    profile: Annotated[str | None, typer.Argument(help="Profile name")] = None,
+) -> None:
+    """Install and configure everything a profile needs (asks once for sudo)."""
+    with _command_span("setup", profile=profile or ""):
+        ready = _setup(profile or "proj")
+        logger.log(
+            SUCCESS_LEVEL,
+            "ready: workspace %s; next: aij up, then aij opencode",
+            ready.proj_home,
+        )
+
+
 @app.command()
 def up(
     profile: Annotated[str | None, typer.Argument(help="Profile name")] = None,
 ) -> None:
-    """Spin up podman containers."""
+    """Spin up podman containers (runs setup first when anything is missing)."""
     with _command_span("up", profile=profile or ""):
-        from aij.catalog.catalog import Catalog
-        from aij.catalog.env import declared_env, resolve_env
-        from aij.catalog.resolver import CycleError, ResolutionError
-        from aij.catalog.selection import resolve_profile
         from aij.opencode.render import render_opencode
-        from aij.podman.env import Podman
         from aij.podman.kube import ImageBuildSpec, build_images, play, render_kube_yaml
 
         profile_name = profile or "proj"
-        podman = Podman()
-        try:
-            podman.ensure()
-        except (FileNotFoundError, RuntimeError) as exc:
-            logger.error("%s", exc)
-            logger.error("see docs/guide/install.md for setup instructions")
-            raise typer.Exit(code=1) from exc
-        proj_home = _proj_home()
+        ready = _setup(profile_name)
+        podman, proj_home, selection = ready.podman, ready.proj_home, ready.selection
         state = proj_home / ".aij"
-        catalog = Catalog.load(podman.aij_home / "components")
-        try:
-            selection = resolve_profile(catalog, profile_name)
-        except (ResolutionError, CycleError) as exc:
-            logger.error("%s", exc)
-            raise typer.Exit(code=1) from exc
-        if selection.errors:
-            for err in selection.errors:
-                logger.error("%s", err)
-            raise typer.Exit(code=1)
-        env, missing = resolve_env(declared_env(selection), os.environ, state)
-        if missing:
-            for var in missing:
-                logger.error("%s is not set: %s", var.name, var.obtain or "set it")
-            raise typer.Exit(code=1)
         rendered = state / "rendered"
         render_opencode(selection, rendered)
         render_kube_yaml(
             selection.native_k8s_manifest_paths,
             proj_home,
             rendered / "kube.yaml",
-            {"AIJ_HOME": str(podman.aij_home), **env},
+            {"AIJ_HOME": str(podman.aij_home), **ready.env},
         )
         build_images(
             podman,

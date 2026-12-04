@@ -2,7 +2,8 @@
 
 :func:`declared_env` reads each selected ``aij_$name`` object.
 :func:`resolve_env` turns the declarations into values: from the caller's
-environment first; a ``generate: true`` variable that is unset gets a random
+environment first, then a value saved earlier under ``<state dir>/secrets/``
+(see :func:`store_value`); a ``generate: true`` variable that is unset gets a random
 value, stored under ``<state dir>/secrets/`` (mode 0600; the state dir is
 ``$PROJ_HOME/.aij``) so it stays the same across runs; an ``optional: true``
 variable that is unset becomes empty. Every other unset variable is reported as
@@ -56,7 +57,7 @@ def resolve_env(
     values: dict[str, str] = {}
     missing: list[MissingEnv] = []
     for name, spec in declared.items():
-        value = environ.get(name)
+        value = environ.get(name) or _stored(state_dir, name)
         if value:
             values[name] = value
         elif spec.generate:
@@ -68,14 +69,26 @@ def resolve_env(
     return values, missing
 
 
-def _stored_secret(state_dir: Path, name: str) -> str:
+def store_value(state_dir: Path, name: str, value: str) -> None:
+    """Save ``value`` for ``name`` under ``<state dir>/secrets/`` (mode 0600)."""
     path = state_dir / "secrets" / name
-    if path.is_file():
-        return path.read_text().strip()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.parent.chmod(0o700)
-    value = secrets.token_urlsafe(24)
+    path.unlink(missing_ok=True)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w") as f:
         f.write(value + "\n")
+
+
+def _stored(state_dir: Path, name: str) -> str | None:
+    path = state_dir / "secrets" / name
+    return path.read_text().strip() if path.is_file() else None
+
+
+def _stored_secret(state_dir: Path, name: str) -> str:
+    value = _stored(state_dir, name)
+    if value:
+        return value
+    value = secrets.token_urlsafe(24)
+    store_value(state_dir, name, value)
     return value

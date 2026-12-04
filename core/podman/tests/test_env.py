@@ -8,9 +8,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from aij.podman import fetch
 from aij.podman.env import CheckResult, Podman, Runner
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 
@@ -440,3 +442,138 @@ def test_runtime_dir_follows_xdg_runtime_dir(
 def test_env_overlay_path_includes_sbin(tmp_path: Path) -> None:
     env = Podman(aij_home=tmp_path).env_overlay()
     assert "/usr/sbin" in env["PATH"].split(":")
+
+
+# ---------------------------------------------------------------------------
+# Host setup (one confirmation, one sudo run).
+# ---------------------------------------------------------------------------
+
+
+def _fake_check(results: list[CheckResult]) -> Callable[[Podman], list[CheckResult]]:
+    def _check(_self: Podman) -> list[CheckResult]:
+        return results
+
+    return _check
+
+
+def test_setup_host_nothing_to_fix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(Podman, "check_host", _fake_check([]))
+    calls: list[object] = []
+    podman = Podman(aij_home=tmp_path, runner=unittest.mock.Mock())
+    assert podman.setup_host(lambda q: calls.append(q) or True)
+    assert calls == []
+
+
+def test_setup_host_declined_runs_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    failed = CheckResult(label="x", ok=False, detail="d", fix=("apt-get install -y x",))
+    monkeypatch.setattr(Podman, "check_host", _fake_check([failed]))
+    runner = unittest.mock.Mock()
+    podman = Podman(aij_home=tmp_path, runner=runner)
+    assert not podman.setup_host(lambda _q: False)
+    runner.assert_not_called()
+
+
+def test_setup_host_runs_all_fixes_in_one_sudo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pending = [
+        CheckResult(
+            label="a", ok=False, detail="d", fix=("apt-get install -y uidmap",)
+        ),
+        CheckResult(
+            label="b", ok=False, detail="d", fix=("apt-get install -y uidmap",)
+        ),
+        CheckResult(
+            label="c", ok=False, detail="d", fix=("apt-get install -y iptables",)
+        ),
+    ]
+    state = {"fixed": False}
+
+    def _check(_self: Podman) -> list[CheckResult]:
+        return [] if state["fixed"] else pending
+
+    def _run(cmd: list[str], **_kw: object) -> subprocess.CompletedProcess[str]:
+        state["fixed"] = True
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    runner = unittest.mock.Mock(side_effect=_run)
+    monkeypatch.setattr(Podman, "check_host", _check)
+    podman = Podman(aij_home=tmp_path, runner=runner)
+    assert podman.setup_host(lambda _q: True)
+    runner.assert_called_once()
+    cmd = runner.call_args.args[0]
+    assert cmd[:3] == ["sudo", "sh", "-c"]
+    assert cmd[3].count("apt-get install -y uidmap") == 1
+    assert "apt-get install -y iptables" in cmd[3]
+
+
+def test_setup_host_unknown_fix_fails_without_asking(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    failed = CheckResult(label="x", ok=False, detail="d")
+    monkeypatch.setattr(Podman, "check_host", _fake_check([failed]))
+    asked: list[str] = []
+    podman = Podman(aij_home=tmp_path, runner=unittest.mock.Mock())
+    assert not podman.setup_host(lambda q: asked.append(q) or True)
+    assert asked == []
+
+
+def test_apparmor_profile_required_when_restricted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    flag = tmp_path / "restrict"
+    flag.write_text("1\n")
+    monkeypatch.setattr("aij.podman.env._APPARMOR_USERNS", flag)
+    monkeypatch.setattr("aij.podman.env._APPARMOR_DIR", tmp_path / "apparmor.d")
+    podman = Podman(aij_home=tmp_path)
+    results = [r for r in podman.check_host() if r.label == "apparmor"]
+    assert len(results) == 1
+    assert not results[0].ok
+    assert str(podman.bin) in results[0].fix[0]
+    assert results[0].fix[1].startswith("apparmor_parser -r ")
+
+    (tmp_path / "apparmor.d").mkdir()
+    podman.apparmor_profile.write_text(f"profile x {podman.bin} {{}}\n")
+    results = [r for r in podman.check_host() if r.label == "apparmor"]
+    assert results[0].ok
+
+
+def test_apparmor_not_checked_when_unrestricted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    flag = tmp_path / "restrict"
+    flag.write_text("0\n")
+    monkeypatch.setattr("aij.podman.env._APPARMOR_USERNS", flag)
+    results = Podman(aij_home=tmp_path).check_host()
+    assert [r for r in results if r.label == "apparmor"] == []
+
+
+def test_install_upstream_layout(tmp_path: Path) -> None:
+    src = tmp_path / "src" / "podman-linux-amd64"
+    for rel in (
+        "usr/local/bin/podman",
+        "usr/local/lib/podman/conmon",
+        "etc/containers/policy.json",
+        "usr/local/share/zsh/site-functions/_podman",
+    ):
+        (src / rel).parent.mkdir(parents=True, exist_ok=True)
+        (src / rel).write_text(rel)
+    tarball = tmp_path / "up.tar.gz"
+    with tarfile.open(tarball, "w:gz") as tf:
+        tf.add(src, arcname="podman-linux-amd64")
+    prefix = tmp_path / "home" / "podman"
+    prefix.parent.mkdir()
+    fetch.install_upstream(tarball, prefix)
+    assert (prefix / "bin/podman").read_text() == "usr/local/bin/podman"
+    assert (prefix / "lib/podman/conmon").is_file()
+    assert (prefix / "share/containers/policy.json").is_file()
+    assert not (prefix / "share/zsh").exists()
+
+
+def test_download_rejects_unpinned_version(tmp_path: Path) -> None:
+    with pytest.raises(RuntimeError, match="no pinned checksum"):
+        fetch.download("0.0.0", tmp_path)

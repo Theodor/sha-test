@@ -37,6 +37,9 @@ setup and troubleshooting.
 
 ## Commands
 
+- `aij setup [PROFILE]` - Install and configure everything the profile needs in
+  one go: uv, Podman, host prerequisites (one `sudo` after one confirmation),
+  the workspace, and the values the profile asks for. `aij up` runs it too.
 - `aij init` - Install aij's Podman under `$AIJ_HOME` and verify OS requirements.
 - `aij check` - Verify the `$AIJ_HOME` installation.
 - `aij up [PROFILE]` - Spin up podman containers.
@@ -85,8 +88,9 @@ The directory structure:
 from the system, always installed independently), passes its configuration, and
 runs python code. All things are implemented in python.
 
-The pinned uv binary is copied from the shared tools directory
-(`UV_BIN_DIR`, default `/opt/aij-tools/uv`) into
-`$AIJ_HOME/.local/bin/uv`. The `aij` script pins a specific `UV_VERSION`; bump
-it (and update the share) to upgrade. See `docs/adr/ADR-001.md` for the
+The pinned uv binary is copied from a shared tools directory
+(`UV_BIN_DIR`, default `/opt/aij-tools/uv`) when there is one, otherwise
+downloaded from `UV_DOWNLOAD_URL` and checked against `UV_SHA256`, into
+`$AIJ_HOME/.local/bin/uv`. The `aij` script pins `UV_VERSION` and its checksum;
+bump both to upgrade. See `docs/adr/ADR-001.md` for the
 architecture.

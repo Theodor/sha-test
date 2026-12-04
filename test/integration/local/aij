@@ -322,10 +322,11 @@ mkdir -p "$WORK/empty-uvbin"
 git clone -q "$WORK/remote/aij.git" "$WORK/proj-14"
 out=$(env -u AIJ_HOME HOME="$WORK/home" AIJ_HOME="$WORK/proj-14" \
   AIJ_REMOTE_URL="$WORK/remote/aij.git" UV_BIN_DIR="$WORK/empty-uvbin" \
+  UV_DOWNLOAD_URL="file://$WORK/no-such-uv.tar.gz" \
   UV_VERSION=0.12.7 UV_LATEST=0.12.7 AIJ_ASSUME_YES=1 \
   "$AIJ_SCRIPT" --help 2>&1) || true
 assert_grep_stdin "stub printed" "configures and runs opencode" <<<"$out"
-assert_grep_stdin "missing-uv error after stub" "Pinned uv binary not found" <<<"$out"
+assert_grep_stdin "missing-uv error after stub" "uv download failed" <<<"$out"
 
 # 15. --help with full env -> python CLI gets --help (no stub).
 echo "## 15. --help with full env forwards to python cli"
@@ -349,15 +350,26 @@ assert "trailing slash works" \
   UV_VERSION=0.12.7 UV_LATEST=0.12.7 AIJ_ASSUME_YES=1 "$AIJ_SCRIPT" up
 assert_grep "cli ran with stripped path" "ALL_ARGS=run --project $WORK/proj-16 aij" "$WORK/rec-16.txt"
 
-# 17. UV_BIN_DIR nonexistent -> clean error mentioning the shared tools directory.
-echo "## 17. missing shared tools directory errors out"
+# 17. No shared tools directory -> uv is downloaded and checksum-verified.
+echo "## 17. without shared tools uv is downloaded"
 setup_remote
 git clone -q "$WORK/remote/aij.git" "$WORK/proj-17"
-out="$(env -u AIJ_HOME HOME="$WORK/home" AIJ_HOME="$WORK/proj-17" \
+mkdir -p "$WORK/uvdl/uv-x86_64-unknown-linux-gnu"
+make_uv_stub "$WORK/uvdl/uv-x86_64-unknown-linux-gnu/uv" "0.12.7" "$WORK/rec-17.txt"
+tar czf "$WORK/uvdl.tar.gz" -C "$WORK/uvdl" uv-x86_64-unknown-linux-gnu
+sum17="$(sha256sum "$WORK/uvdl.tar.gz" | awk '{print $1}')"
+assert "download path exits 0" \
+  env -u AIJ_HOME HOME="$WORK/home" AIJ_HOME="$WORK/proj-17" \
   AIJ_REMOTE_URL="$WORK/remote/aij.git" UV_BIN_DIR="$WORK/nonexistent-tools" \
-  UV_VERSION=0.12.7 UV_LATEST=0.12.7 AIJ_ASSUME_YES=1 \
-  "$AIJ_SCRIPT" up 2>&1)" || true
-assert_grep_stdin "shared-tools error printed" "shared tools" <<<"$out"
+  UV_DOWNLOAD_URL="file://$WORK/uvdl.tar.gz" UV_SHA256="$sum17" \
+  UV_VERSION=0.12.7 UV_LATEST=0.12.7 AIJ_ASSUME_YES=1 "$AIJ_SCRIPT" up
+assert "downloaded uv installed" test -x "$WORK/proj-17/.local/bin/uv"
+assert_grep "cli ran via downloaded uv" "ALL_ARGS=run --project" "$WORK/rec-17.txt"
+out="$(env -u AIJ_HOME HOME="$WORK/home" AIJ_HOME="$WORK/proj-17b" \
+  AIJ_REMOTE_URL="$WORK/remote/aij.git" UV_BIN_DIR="$WORK/nonexistent-tools" \
+  UV_DOWNLOAD_URL="file://$WORK/uvdl.tar.gz" UV_SHA256=0000 \
+  UV_VERSION=0.12.7 UV_LATEST=0.12.7 AIJ_ASSUME_YES=1 "$AIJ_SCRIPT" up 2>&1)" || true
+assert_grep_stdin "bad checksum refused" "does not match pinned" <<<"$out"
 
 # 18. git not on PATH -> clean error.
 echo "## 18. git missing errors out"

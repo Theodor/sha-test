@@ -66,8 +66,8 @@ directory of repositories, with aij's per-workspace state in `$PROJ_HOME/.aij/`
 `aij` (repo root) is a thin bash bootstrap. It ensures `$AIJ_HOME` is a clone
 of the remote, re-execs the in-repo copy when invoked from elsewhere (e.g. a
 launcher copy on a shared tools directory), bootstraps a pinned uv copied
-from the shared tools directory at `$UV_BIN_DIR/<version>/uv` (default
-`/opt/aij-tools/uv`)
+from `$UV_BIN_DIR/<version>/uv` (default `/opt/aij-tools/uv`) when present,
+otherwise downloaded from `$UV_DOWNLOAD_URL` and verified against `$UV_SHA256`
 (never system uv/python), and runs the python CLI with
 `UV_SYSTEM_CERTS=1 UV_MANAGED_PYTHON=1`. See `docs/adr/ADR-001.md`. The
 bootstrap is covered by `test/integration/local/aij` (fake git remote + fake uv
@@ -81,13 +81,21 @@ regardless of the host's glibc version. See `docs/adr/ADR-005.md`.
 
 Podman isolation: all aij podman state lives under `$AIJ_HOME/.local/podman/`
 via `CONTAINERS_*` env vars, a separate `XDG_RUNTIME_DIR`
-(`/run/user/$UID/aij`), and rendered config files; the podman binary is
+(`$XDG_RUNTIME_DIR/aij`, else `/run/user/$UID/aij`), and rendered config files; the podman binary is
 off-PATH (invoked by absolute path through `aij.podman.env.Podman.cmd`).
-Unavoidable host prereqs (cannot be bundled): git, the shared tools
-directory (checked by the bash bootstrap),
+Without a staged tarball under `$PODMAN_BIN_DIR`, `aij.podman.fetch` downloads
+the pinned upstream release (checksum in `UPSTREAM_SHA256`) and lays it out the
+same way. `aij setup` (also run by `aij up`) is the one-step install:
+`Podman.setup_host(ask)` gathers the `fix` commands of failed host checks and
+runs them in one `sudo sh -c` after one confirmation; then the workspace is
+created if missing and unset profile variables are prompted for and saved under
+`$PROJ_HOME/.aij/secrets/` (`aij.catalog.env.store_value`).
+Unavoidable host prereqs (cannot be bundled): git,
 `unprivileged_userns_clone=1`, `newuidmap`/`newgidmap`,
-`/etc/subuid`+`/etc/subgid` entries, and `iptables` or `nftables` (for
-netavark network setup) (checked by `Podman.check_host()`).
+`/etc/subuid`+`/etc/subgid` entries, `iptables` or `nft` (for netavark
+network setup; also searched in the sbin dirs), and, where
+`apparmor_restrict_unprivileged_userns=1`, an AppArmor profile for aij's
+podman binary (checked by `Podman.check_host()`).
 `Podman.check_host()` returns `list[CheckResult]` (label, ok, detail,
 severity); `check()` logs each with ✅ (SUCCESS level) or ❌ (ERROR level)
 and fails on error-severity failures; `ensure()` only warns. `aij check`
@@ -111,7 +119,7 @@ tarball once with `tools/build-podman` and stages it on the shared tools directo
   INFO (plain), WARNING (yellow ⚠️), ERROR (red ❌). OTel export is OTLP/HTTP
   only when an endpoint is set (no console/stdout fallback). See
   `docs/adr/ADR-002.md`.
-- The CLI is a Typer app. `init`, `check`, `podman`, `ls`, `up` and
+- The CLI is a Typer app. `setup`, `init`, `check`, `podman`, `ls`, `up` and
   `opencode` are implemented (they bootstrap and run the isolated Podman via `aij-podman`,
   list the component catalog via `aij-catalog`, or render+build+run a profile);
   the remaining README subcommands (`down`, `sync`, `checkout`) are

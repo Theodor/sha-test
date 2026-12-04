@@ -17,9 +17,11 @@ vars.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import pwd
 import re
+import shlex
 import shutil
 import subprocess
 import tarfile
@@ -28,6 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from aij.core.logging import SUCCESS_LEVEL, get_logger
+from aij.podman import fetch
 
 logger = get_logger("aij.podman")
 
@@ -44,6 +47,8 @@ class CheckResult:
     ok: bool
     detail: str
     severity: str = "error"
+    fix: tuple[str, ...] = ()
+    """Shell commands, run as root, that fix this failure (empty: none known)."""
 
 
 def _env_version() -> str:
@@ -76,6 +81,22 @@ def _host_which(name: str) -> str | None:
 
 
 _SBIN_DIRS = ("/usr/local/sbin", "/usr/sbin", "/sbin")
+
+
+_APPARMOR_USERNS = Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns")
+_APPARMOR_DIR = Path("/etc/apparmor.d")
+_APPARMOR_TEMPLATE = """abi <abi/4.0>,
+include <tunables/global>
+
+# Written by aij: lets aij's bundled podman create user namespaces.
+profile {name} {binary} flags=(unconfined) {{
+  userns,
+}}
+"""
+
+
+def _path_tag(path: Path) -> str:
+    return hashlib.sha256(str(path).encode()).hexdigest()[:8]
 
 
 def _env_aij_home() -> Path:
@@ -161,8 +182,10 @@ class Podman:
     def _extract(self) -> None:
         tarball = self.tarball
         if not tarball.is_file():
-            msg = f"podman tarball not found: {tarball}"
-            raise FileNotFoundError(msg)
+            self.prefix.parent.mkdir(parents=True, exist_ok=True)
+            upstream = fetch.download(self.version, self.aij_home / ".local" / "cache")
+            fetch.install_upstream(upstream, self.prefix)
+            return
         parent = self.prefix.parent
         parent.mkdir(parents=True, exist_ok=True)
         with tarfile.open(tarball, "r:gz") as tf:
@@ -282,6 +305,7 @@ class Podman:
         self._check_helper("newgidmap", "uidmap", results)
         self._check_subid(results)
         self._check_firewall(results)
+        self._check_apparmor(results)
         return results
 
     def _log_result(self, r: CheckResult) -> None:
@@ -333,6 +357,7 @@ class Podman:
                     label=name,
                     ok=False,
                     detail=f"not found (install: sudo apt install {pkg})",
+                    fix=(f"apt-get install -y {pkg}",),
                 )
             )
 
@@ -365,6 +390,10 @@ class Podman:
                             "(add: sudo usermod --add-subuids 100000-165535 "
                             f"--add-subgids 100000-165535 {user})"
                         ),
+                        fix=(
+                            "usermod --add-subuids 100000-165535 "
+                            f"--add-subgids 100000-165535 {user}",
+                        ),
                     )
                 )
 
@@ -383,8 +412,77 @@ class Podman:
                         "neither iptables nor nft found "
                         "(install: sudo apt install iptables)"
                     ),
+                    fix=("apt-get install -y iptables",),
                 )
             )
+
+    @property
+    def apparmor_profile(self) -> Path:
+        """AppArmor profile that lets this install's podman create user namespaces."""
+        return _APPARMOR_DIR / f"aij-podman-{_path_tag(self.bin)}"
+
+    def _check_apparmor(self, results: list[CheckResult]) -> None:
+        try:
+            restricted = _APPARMOR_USERNS.read_text().strip() == "1"
+        except OSError:
+            return
+        if not restricted:
+            return
+        profile = self.apparmor_profile
+        if profile.is_file() and str(self.bin) in profile.read_text():
+            results.append(
+                CheckResult(label="apparmor", ok=True, detail=f"profile {profile}")
+            )
+            return
+        text = _APPARMOR_TEMPLATE.format(name=profile.name, binary=self.bin)
+        results.append(
+            CheckResult(
+                label="apparmor",
+                ok=False,
+                detail=(
+                    "the host restricts unprivileged user namespaces; "
+                    f"aij's podman ({self.bin}) needs an AppArmor profile"
+                ),
+                fix=(
+                    f"printf '%s' {shlex.quote(text)} > {profile}",
+                    f"apparmor_parser -r {profile}",
+                ),
+            )
+        )
+
+    def setup_host(self, ask: Callable[[str], bool]) -> bool:
+        """Fix failed host prerequisites with sudo, after one confirmation.
+
+        Returns ``True`` when nothing is left to fix. Failures without a known
+        fix are logged and make the result ``False``.
+        """
+        failed = [r for r in self.check_host() if not r.ok and r.severity == "error"]
+        if not failed:
+            return True
+        commands: list[str] = []
+        for r in failed:
+            logger.warning("%s: %s", r.label, r.detail)
+            for c in r.fix:
+                if c not in commands:
+                    commands.append(c)
+        if len(commands) == 0 or any(not r.fix for r in failed):
+            return False
+        logger.info("aij will run as root (sudo):")
+        for c in commands:
+            logger.info("  %s", c.splitlines()[0] + (" ..." if "\n" in c else ""))
+        if not ask("Set up the host now?"):
+            return False
+        script = "set -e\n" + "\n".join(commands) + "\n"
+        result = self.runner(
+            ["sudo", "sh", "-c", script], check=False, capture_output=False, text=True
+        )
+        if result.returncode != 0:
+            logger.error("host setup failed (exit %d)", result.returncode)
+            return False
+        remaining = [r for r in self.check_host() if not r.ok and r.severity == "error"]
+        for r in remaining:
+            logger.error("%s: %s", r.label, r.detail)
+        return not remaining
 
     def _warn_host_prereqs(self) -> None:
         """Log host prerequisite problems as warnings (non-blocking)."""
