@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# check: lint and type-check the aij workspace.
+#
+# Usage:
+#   tools/check           # check only; exit non-zero on any issue
+#   tools/check --fix     # apply all auto-fixable fixes, then re-check
+set -euo pipefail
+
+export UV_SYSTEM_CERTS=1
+
+cd "$(dirname "$0")/.."
+
+fix=0
+for arg in "$@"; do
+  case "$arg" in
+    --fix) fix=1 ;;
+    *) echo "tools/check: unknown argument: $arg" >&2; exit 2 ;;
+  esac
+done
+
+if [ "$fix" -eq 1 ]; then
+  uv run ruff check --fix --unsafe-fixes .
+  uv run ruff format .
+else
+  uv run ruff check .
+  uv run ruff format --check .
+fi
+
+uv run pyright

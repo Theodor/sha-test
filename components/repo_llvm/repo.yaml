@@ -1,0 +1,27 @@
+apiVersion: aij/v1
+kind: Repository
+metadata:
+  name: llvm
+spec:
+  default_branch: master
+  dependencies: []
+  build:
+    flavors:
+      debug:
+        build_dir: build-debug
+        install_dir: build-debug/install
+        build_type: Debug
+        assertions: true
+        targets: X86;RISCV
+      fastdebug:
+        build_dir: build-fastdebug
+        install_dir: build-fastdebug/install
+        build_type: RelWithDebInfo
+        assertions: true
+        targets: X86;RISCV
+      release:
+        build_dir: build-release
+        install_dir: build-release/install
+        build_type: Release
+        assertions: false
+        targets: X86

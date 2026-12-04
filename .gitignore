@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Virtual environments
+.venv/
+
+# Local tool installs (e.g. uv bootstrapped by the `aij` script)
+.local/
+
+# Sandbox for local builds/staging during development (never committed)
+.sandbox/
+
+# Build artifacts
+build/
+dist/
+
+# Tool caches
+.ruff_cache/
+.pyright/
+
+# repos
+llvm
+jcomp
+openjdk
+
+.proj
+proj-env.yaml
+tasks

@@ -1,0 +1,248 @@
+"""Command-line interface for aij.
+
+``init``, ``check``, ``podman``, and ``ls`` are implemented (they bootstrap
+and run the isolated Podman from :mod:`aij.podman`, or list the component
+catalog via :mod:`aij.catalog`). The remaining subcommands (``up``, ``down``,
+``sync``, ``checkout``, ``opencode``) are empty stubs that log ``not
+implemented yet`` (error) and exit with code 1. Telemetry (traces, metrics,
+logs) and the stdout logging handler are initialised once per run in the Typer
+callback so every command invocation is wired identically.
+
+Each command is wrapped in an OTel span (see :func:`_command_span`) so an
+``aij`` invocation is observable end-to-end when a collector is configured;
+with no endpoint the spans are no-ops at near-zero cost.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import os
+from typing import TYPE_CHECKING, Annotated
+
+import typer
+from opentelemetry.trace import Span, Status, StatusCode
+
+from aij.core.logging import SUCCESS_LEVEL, get_logger
+from aij.core.telemetry import get_telemetry, init_telemetry
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
+
+app = typer.Typer(
+    name="aij",
+    help="Configure and run opencode and other development services in Podman.",
+    no_args_is_help=True,
+)
+
+logger = get_logger("aij.cli")
+
+_NOT_IMPLEMENTED = "not implemented yet"
+
+
+def _not_implemented() -> None:
+    logger.error(_NOT_IMPLEMENTED)
+    raise typer.Exit(code=1)
+
+
+@contextlib.contextmanager
+def _command_span(
+    name: str,
+    **attributes: str | int | bool,
+) -> Generator[Span]:
+    """Wrap a command body in an OTel span.
+
+    ``typer.Exit`` with a non-zero code is a control-flow exit, not a bug: the
+    span is marked ERROR but no exception is recorded, keeping the trace
+    clean. A zero-code exit is success. Any other exception is a real bug: the
+    span is marked ERROR and the exception propagates. With no OTel endpoint
+    configured the span is a no-op (see :mod:`aij.core.telemetry`).
+    """
+    with get_telemetry().tracer.start_as_current_span(name) as span:
+        for key, value in attributes.items():
+            span.set_attribute(f"aij.{key}", value)
+        try:
+            yield span
+        except typer.Exit as exc:
+            if exc.exit_code != 0:
+                span.set_status(Status(StatusCode.ERROR, f"exit {exc.exit_code}"))
+            raise
+        except Exception:
+            span.set_status(Status(StatusCode.ERROR))
+            raise
+
+
+@app.callback()
+def bootstrap() -> None:
+    """Initialise telemetry and logging for the run."""
+    init_telemetry("aij-cli", log_level=os.getenv("AIJ_LOG_LEVEL"))
+
+
+@app.command()
+def init() -> None:
+    """Set up the $PROJ_HOME directory and verify OS requirements."""
+    with _command_span("init"):
+        from aij.podman.env import Podman
+
+        try:
+            Podman().ensure()
+        except (FileNotFoundError, RuntimeError) as exc:
+            logger.error("%s", exc)
+            logger.error("see docs/guide/install.md for setup instructions")
+            raise typer.Exit(code=1) from exc
+        logger.log(SUCCESS_LEVEL, "podman installed and configured")
+
+
+@app.command()
+def check() -> None:
+    """Verify the $PROJ_HOME configuration."""
+    with _command_span("check") as span:
+        from aij.podman.env import Podman
+
+        if not Podman().check():
+            span.set_status(Status(StatusCode.ERROR, "check failed"))
+            logger.error("see docs/guide/install.md for setup instructions")
+            raise typer.Exit(code=1)
+        logger.log(SUCCESS_LEVEL, "all checks passed")
+
+
+@app.command()
+def ls(
+    path: Annotated[
+        str | None,
+        typer.Option("--path", help="Path to the components directory"),
+    ] = None,
+) -> None:
+    """List all components and their direct dependencies (pods first)."""
+    with _command_span("ls", path=path or ""):
+        from pathlib import Path
+
+        from aij.catalog.catalog import Catalog
+
+        catalog = Catalog.load(Path(path) if path else None)
+        if not catalog.components:
+            logger.error("no components found in %s", catalog.components_dir)
+            raise typer.Exit(code=1)
+        for comp in [*catalog.pods(), *catalog.others()]:
+            typer.echo(comp.identity)
+            for dep in sorted(comp.dependencies):
+                typer.echo(f"  \u2192 {dep}")
+        for err in catalog.errors:
+            logger.warning("%s: %s", err.identity, err.message)
+
+
+@app.command()
+def up(
+    profile: Annotated[str | None, typer.Argument(help="Profile name")] = None,
+) -> None:
+    """Spin up podman containers."""
+    with _command_span("up", profile=profile or ""):
+        from aij.catalog.catalog import Catalog
+        from aij.catalog.resolver import CycleError, ResolutionError
+        from aij.catalog.selection import resolve_profile
+        from aij.opencode.render import render_opencode
+        from aij.podman.env import Podman
+        from aij.podman.kube import ImageBuildSpec, build_images, play, render_kube_yaml
+
+        profile_name = profile or "proj"
+        podman = Podman()
+        try:
+            podman.ensure()
+        except (FileNotFoundError, RuntimeError) as exc:
+            logger.error("%s", exc)
+            logger.error("see docs/guide/install.md for setup instructions")
+            raise typer.Exit(code=1) from exc
+        catalog = Catalog.load(podman.proj_home / "components")
+        try:
+            selection = resolve_profile(catalog, profile_name)
+        except (ResolutionError, CycleError) as exc:
+            logger.error("%s", exc)
+            raise typer.Exit(code=1) from exc
+        if selection.errors:
+            for err in selection.errors:
+                logger.error("%s", err)
+            raise typer.Exit(code=1)
+        rendered = podman.proj_home / ".local" / "rendered"
+        render_opencode(selection, rendered)
+        render_kube_yaml(
+            selection.native_k8s_manifest_paths, podman.proj_home, rendered / "kube.yaml"
+        )
+        build_images(
+            podman,
+            [ImageBuildSpec(f"localhost/{c.name}", c.path) for c in selection.images],
+        )
+        play(podman, rendered / "kube.yaml")
+        logger.log(SUCCESS_LEVEL, "profile %s is up", profile_name)
+
+
+@app.command()
+def down() -> None:
+    """Tear down podman containers."""
+    with _command_span("down"):
+        _not_implemented()
+
+
+@app.command()
+def sync() -> None:
+    """Check for outdated services and prompt to restart them."""
+    with _command_span("sync"):
+        _not_implemented()
+
+
+@app.command()
+def checkout() -> None:
+    """Populate working-directory git submodules."""
+    with _command_span("checkout"):
+        _not_implemented()
+
+
+@app.command(
+    context_settings={
+        "ignore_unknown_options": True,
+        "allow_extra_args": True,
+    },
+)
+def opencode(
+    args: Annotated[
+        list[str] | None,
+        typer.Argument(help="Arguments forwarded to opencode"),
+    ] = None,
+) -> None:
+    """Execute an opencode command."""
+    with _command_span("opencode", args_count=len(args or [])):
+        _not_implemented()
+
+
+@app.command(
+    context_settings={
+        "ignore_unknown_options": True,
+        "allow_extra_args": True,
+    },
+)
+def podman(
+    args: Annotated[
+        list[str] | None,
+        typer.Argument(help="Arguments forwarded to the isolated podman"),
+    ] = None,
+) -> None:
+    """Run an isolated podman command (auto-installs podman first)."""
+    forwarded = args or []
+    with _command_span("podman", args=" ".join(forwarded)):
+        from aij.podman.env import Podman
+
+        podman = Podman()
+        try:
+            with _command_span("podman.ensure"):
+                podman.ensure()
+        except (FileNotFoundError, RuntimeError) as exc:
+            logger.error("%s", exc)
+            logger.error("see docs/guide/install.md for setup instructions")
+            raise typer.Exit(code=1) from exc
+        with _command_span("podman.cmd"):
+            result = podman.cmd(*forwarded)
+        if result.returncode != 0:
+            raise typer.Exit(code=result.returncode)
+
+
+def main() -> None:
+    """Run the aij CLI."""
+    app()

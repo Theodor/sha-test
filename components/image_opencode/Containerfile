@@ -1,0 +1,61 @@
+FROM ubuntu:20.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# ---------------------------------------------------------------------------
+# Section 1: System base — packages and gcc-11 alternatives
+# ---------------------------------------------------------------------------
+
+# Ubuntu 20.04 (focal) does not ship gcc-11/g++-11 in its default
+# repositories, so add the ubuntu-toolchain-r/test PPA first.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        software-properties-common \
+ && add-apt-repository -y ppa:ubuntu-toolchain-r/test \
+ && apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        curl \
+        git \
+        jq \
+        build-essential \
+        gcc-11 \
+        g++-11 \
+        cmake \
+        ninja-build \
+        make \
+        clangd \
+        zip \
+        unzip \
+        pkg-config \
+        libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Make gcc-11 / g++-11 the default compilers (matches CI linter setup).
+RUN update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-11 100 \
+ && update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-11 100
+
+# TLS root CA (optional).
+#
+# If your environment requires a root CA, place the certificate
+# file(s) under docker/ca-certificates/*.crt and uncomment the lines below.
+# Without this, uv sync may fail with a certificate verification error when
+# connecting through a TLS-intercepting proxy.
+#
+# COPY docker/ca-certificates/*.crt /usr/local/share/ca-certificates/
+# RUN update-ca-certificates
+
+# ---------------------------------------------------------------------------
+# Section 2: uv + Python
+# ---------------------------------------------------------------------------
+
+# uv manages Python 3.14 (downloaded on first uv sync).  Installed to
+# /root/.local/bin/uv.
+RUN curl -LsSf https://astral.sh/uv/install.sh | sh
+
+ENV PATH=/root/.local/bin:$PATH
+
+# ---------------------------------------------------------------------------
+# Section 3: opencode
+# ---------------------------------------------------------------------------
+
+# Install opencode CLI (latest release via official installer).
+RUN curl -fsSL https://opencode.ai/install | bash

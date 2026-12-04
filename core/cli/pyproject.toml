@@ -1,0 +1,28 @@
+[project]
+name = "aij-cli"
+version = "0.1.0"
+description = "Command-line interface for aij"
+requires-python = ">=3.14"
+dependencies = [
+    "aij-catalog",
+    "aij-core",
+    "aij-opencode",
+    "aij-podman",
+    "typer",
+]
+
+[project.scripts]
+aij = "aij.cli:main"
+
+[tool.uv.sources]
+aij-catalog = { workspace = true }
+aij-core = { workspace = true }
+aij-opencode = { workspace = true }
+aij-podman = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.12.6,<0.13"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "aij.cli"

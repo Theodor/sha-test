@@ -1,0 +1,319 @@
+#!/usr/bin/env bash
+# aij — thin shell bootstrap.
+#
+# Ensures $PROJ_HOME is a clone of this repository, bootstraps a pinned uv
+# (copied from a shared tools directory, never from the system), and runs the
+# python CLI entrypoint. All real logic lives in python.
+#
+# See docs/adr/ADR-001.md for the rationale behind keeping this script thin.
+set -euo pipefail
+
+# ---------------------------------------------------------------------------
+# Configuration (overridable via environment for testing/CI).
+# ---------------------------------------------------------------------------
+AIJ_REMOTE_URL="${AIJ_REMOTE_URL:-https://example.com/aij.git}"
+# Pinned uv version to install. The binary is sourced from
+# $UV_BIN_DIR/$UV_VERSION/uv (a shared tools copy), never from the system.
+UV_VERSION="${UV_VERSION:-0.12.7}"
+# Latest known uv version. When UV_VERSION differs from this, the script warns
+# that the pinned version is behind latest and offers to update.
+UV_LATEST="${UV_LATEST:-0.12.7}"
+# Directory holding per-version uv binaries: $UV_BIN_DIR/<version>/uv .
+UV_BIN_DIR="${UV_BIN_DIR:-/opt/aij-tools/uv}"
+# When non-empty, prompts are auto-accepted (non-interactive; for CI/tests).
+AIJ_ASSUME_YES="${AIJ_ASSUME_YES:-}"
+
+# ---------------------------------------------------------------------------
+# Helpers.
+# ---------------------------------------------------------------------------
+
+# Print to stderr.
+err() { echo "aij: $*" >&2; }
+
+# Check that git is installed (needed to clone the repo and manage submodules).
+check_git() {
+  if ! command -v git >/dev/null 2>&1; then
+    err "git not found (install: sudo apt install git)"
+    return 1
+  fi
+}
+
+# Check that the shared tools directory is accessible (uv binary + podman tarball).
+check_shared_tools() {
+  if [ ! -d "$UV_BIN_DIR" ]; then
+    err "shared tools directory not accessible: $UV_BIN_DIR"
+    err "ensure the shared tools directory is mounted (default: /opt/aij-tools/uv)"
+    return 1
+  fi
+}
+
+# Ask a yes/no question. Honours AIJ_ASSUME_YES. Returns 0 on yes, 1 on no.
+# In a non-interactive session without AIJ_ASSUME_YES, the question is refused
+# (returns 1) so that an unexpected prompt never hangs a pipeline.
+confirm() {
+  local prompt="$1"
+  if [ -n "$AIJ_ASSUME_YES" ]; then
+    echo "$prompt [auto-yes] (AIJ_ASSUME_YES)" >&2
+    return 0
+  fi
+  if [ ! -t 0 ]; then
+    echo "$prompt [auto-no] (no tty)" >&2
+    return 1
+  fi
+  local reply
+  read -r -p "$prompt [y/N] " reply >&2
+  case "$reply" in
+    y | Y | yes | YES) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# Resolve the PROJ_HOME directory: the value of $PROJ_HOME, or ~/proj by default.
+# A single trailing slash (if present) is stripped.
+resolve_proj_home() {
+  local home="${PROJ_HOME:-$HOME/proj}"
+  printf '%s\n' "${home%/}"
+}
+
+# Return the trailing path component of a git URL, normalised across ssh and
+# https forms. e.g. "git@h:o/r/foo.git" and "https://h/o/r/foo.git" both yield
+# "foo.git"; a ".git" suffix is stripped from the comparison target only.
+url_tail() {
+  local url="$1"
+  # Strip everything up to and including the last '/' or ':' path separator.
+  local tail="${url##*/}"
+  if [ "$tail" = "$url" ]; then
+    # No '/' present: handle ssh "host:path" -> take after ':'.
+    tail="${url##*:}"
+  fi
+  printf '%s\n' "$tail"
+}
+
+# Test whether $1 is a git clone of a remote whose url tail matches $2's tail.
+# Comparing only the tail makes ssh <-> https forms of the same repo match.
+# Uses `git config --get-regexp` so it works across git versions.
+is_clone_of() {
+  local dir="$1" want_url="$2"
+  [ -d "$dir/.git" ] || return 1
+  local want tail_remote
+  want="$(url_tail "$want_url")"
+  while IFS= read -r remote; do
+    [ -n "$remote" ] || continue
+    tail_remote="$(url_tail "$remote")"
+    if [ "$tail_remote" = "$want" ]; then
+      return 0
+    fi
+  done < <(git -C "$dir" config --get-regexp '^remote\..*\.url$' 2>/dev/null \
+    | sed 's/^remote\.[^.]*\.url //')
+  return 1
+}
+
+# Ensure $PROJ_HOME is a valid clone of $AIJ_REMOTE_URL.
+#   - missing dir -> ask to clone into it
+#   - exists but not a clone of the remote -> error
+# Exports PROJ_HOME on success.
+ensure_proj_home() {
+  local home
+  home="$(resolve_proj_home)"
+  export PROJ_HOME="$home"
+  if [ ! -d "$home" ]; then
+    err "\$PROJ_HOME ($home) does not exist."
+    if ! confirm "Clone $AIJ_REMOTE_URL into $home?"; then
+      err "Refused to clone. Set PROJ_HOME to an existing clone or run 'aij init'."
+      return 1
+    fi
+    if ! git clone "$AIJ_REMOTE_URL" "$home"; then
+      err "Clone of $AIJ_REMOTE_URL failed."
+      return 1
+    fi
+    return 0
+  fi
+  if ! is_clone_of "$home" "$AIJ_REMOTE_URL"; then
+    err "\$PROJ_HOME ($home) is not a clone of $AIJ_REMOTE_URL."
+    err "Point PROJ_HOME at the right clone or remove the directory and re-run."
+    return 1
+  fi
+}
+
+# True when this script is being executed from $PROJ_HOME/aij (by resolved path).
+is_run_from_home() {
+  local self target
+  self="$(readlink -f "$0")"
+  target="$(readlink -f "$PROJ_HOME/aij")"
+  [ "$self" = "$target" ]
+}
+
+# Re-exec the script from $PROJ_HOME/aij, forwarding all arguments. Used when the
+# script is invoked from elsewhere (e.g. a launcher copy) so that the rest of the
+# bootstrap runs against the in-repo copy.
+reexec_from_home() {
+  exec "$PROJ_HOME/aij" "$@"
+}
+
+# Version string printed by the installed uv at $1, e.g. "0.12.7".
+installed_uv_version() {
+  local uv_bin="$1"
+  [ -x "$uv_bin" ] || return 1
+  "$uv_bin" --version | awk '{print $2}'
+}
+
+# Ensure the pinned uv is installed at $PROJ_HOME/.local/bin/uv.
+# The binary is sourced from $UV_BIN_DIR/$UV_VERSION/uv (shared tools copy); the
+# system uv/python are never used. On a version mismatch, warn and (on confirm)
+# reinstall. If the pinned version is behind $UV_LATEST, warn about that too.
+ensure_uv() {
+  local src_bin="$UV_BIN_DIR/$UV_VERSION/uv"
+  local dest_dir="$PROJ_HOME/.local/bin"
+  local dest_bin="$dest_dir/uv"
+
+  if [ ! -f "$src_bin" ]; then
+    err "Pinned uv binary not found: $src_bin"
+    err "The shared uv copy at $UV_BIN_DIR must provide version $UV_VERSION."
+    return 1
+  fi
+  if [ ! -x "$src_bin" ]; then
+    err "Pinned uv binary is not executable: $src_bin"
+    return 1
+  fi
+
+  mkdir -p "$dest_dir" || { err "Cannot create $dest_dir."; return 1; }
+
+  if [ ! -x "$dest_bin" ]; then
+    err "Installing uv $UV_VERSION -> $dest_bin"
+    cp "$src_bin" "$dest_bin" && chmod 755 "$dest_bin" \
+      || { err "Failed to install uv."; return 1; }
+    return 0
+  fi
+
+  local current
+  current="$(installed_uv_version "$dest_bin")" || {
+    err "Existing uv at $dest_bin is broken; reinstalling."
+    cp "$src_bin" "$dest_bin" && chmod 755 "$dest_bin" \
+      || { err "Failed to install uv."; return 1; }
+    return 0
+  }
+
+  if [ "$current" = "$UV_VERSION" ]; then
+    return 0
+  fi
+
+  err "Installed uv ($current) does not match pinned version ($UV_VERSION)."
+  if [ "$UV_VERSION" != "$UV_LATEST" ]; then
+    err "Warning: pinned uv $UV_VERSION is behind the latest known ($UV_LATEST)."
+    err "Consider updating UV_VERSION in the aij script."
+  fi
+  if confirm "Reinstall uv $UV_VERSION over $current?"; then
+    cp "$src_bin" "$dest_bin" && chmod 755 "$dest_bin" \
+      || { err "Failed to install uv."; return 1; }
+    err "uv $UV_VERSION installed."
+  else
+    err "Keeping uv $current. The CLI may behave unexpectedly."
+  fi
+}
+
+# Run the python CLI entrypoint via the local uv. Never uses system python:
+# UV_MANAGED_PYTHON=1 forces uv to use only its own downloaded interpreters, and
+# UV_SYSTEM_CERTS=1 uses the native TLS certificate store.
+run_cli() {
+  cd "$PROJ_HOME"
+  exec env \
+    UV_SYSTEM_CERTS=1 \
+    UV_MANAGED_PYTHON=1 \
+    "$PROJ_HOME/.local/bin/uv" run aij "$@"
+}
+
+# ---------------------------------------------------------------------------
+# Help (before the environment is configured).
+# ---------------------------------------------------------------------------
+
+# True when --help / -h appears anywhere in the arguments.
+has_help() {
+  local arg
+  for arg in "$@"; do
+    case "$arg" in
+      --help | -h) return 0 ;;
+    esac
+  done
+  return 1
+}
+
+# Short tool description printed for --help when the environment is not yet
+# configured. The full help is served by the python CLI once bootstrapped.
+print_short_help() {
+  cat >&2 <<'EOF'
+aij - configures and runs opencode and other development services in Podman.
+
+Usage: aij [command] [args...]
+
+The full help is provided by the python CLI, which requires the environment
+($PROJ_HOME and uv) to be configured first. That environment is not ready yet.
+EOF
+}
+
+# ---------------------------------------------------------------------------
+# Entry point.
+# ---------------------------------------------------------------------------
+
+# Run the full bootstrap (check prereqs, ensure clone, re-exec if needed,
+# ensure uv, run cli).
+bootstrap() {
+  check_git || return 1
+  check_shared_tools || return 1
+  ensure_proj_home || return 1
+
+  # If invoked from outside the repo clone (e.g. a launcher copy), re-exec the
+  # in-repo script so the rest of bootstrap runs against the real source.
+  if ! is_run_from_home; then
+    reexec_from_home "$@"
+  fi
+
+  ensure_uv || return 1
+  run_cli "$@"
+}
+
+main() {
+  if ! has_help "$@"; then
+    bootstrap "$@"
+    return $?
+  fi
+
+  # With --help, attempt the full setup. On failure at each step, print the
+  # short help stub followed by the captured errors. Re-exec happens outside
+  # the capture so the re-exec'd process inherits clean file descriptors and
+  # handles --help on its own.
+  local err_file
+  err_file="$(mktemp)"
+  if ! check_git 2>"$err_file" || ! check_shared_tools 2>"$err_file"; then
+    print_short_help
+    cat "$err_file" >&2
+    rm -f "$err_file"
+    return 1
+  fi
+  rm -f "$err_file"
+
+  err_file="$(mktemp)"
+  if ! ensure_proj_home 2>"$err_file"; then
+    print_short_help
+    cat "$err_file" >&2
+    rm -f "$err_file"
+    return 1
+  fi
+  rm -f "$err_file"
+
+  if ! is_run_from_home; then
+    reexec_from_home "$@"
+  fi
+
+  err_file="$(mktemp)"
+  if ! ensure_uv 2>"$err_file"; then
+    print_short_help
+    cat "$err_file" >&2
+    rm -f "$err_file"
+    return 1
+  fi
+  rm -f "$err_file"
+
+  run_cli "$@"
+}
+
+main "$@"
