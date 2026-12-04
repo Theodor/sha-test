@@ -65,15 +65,16 @@ def _mock_check_host_ok(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _mock_no_firewall(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Mock ``shutil.which`` so neither iptables nor nftables is found."""
+    """Hide iptables and nft from PATH and the sbin dirs."""
     real_which = __import__("shutil").which
 
     def _which(cmd: str, /, *_a: object, **_kw: object) -> str | None:
-        if cmd in ("iptables", "nftables"):
+        if cmd in ("iptables", "nft"):
             return None
         return real_which(cmd)
 
     monkeypatch.setattr("shutil.which", _which)
+    monkeypatch.setattr("aij.podman.env._SBIN_DIRS", ())
 
 
 # ---------------------------------------------------------------------------
@@ -86,8 +87,7 @@ def test_env_overlay_paths(tmp_path: Path) -> None:
     env = podman.env_overlay()
     prefix = tmp_path / ".local/podman"
     etc = prefix / "etc/containers"
-    uid = os.getuid()
-    assert env["XDG_RUNTIME_DIR"] == f"/run/user/{uid}/aij"
+    assert env["XDG_RUNTIME_DIR"] == str(podman.runtime_dir)
     assert env["XDG_CONFIG_HOME"] == str(prefix / "etc")
     assert env["CONTAINERS_CONF"] == str(etc / "containers.conf")
     assert env["CONTAINERS_STORAGE_CONF"] == str(etc / "storage.conf")
@@ -131,14 +131,13 @@ def test_render_configs_writes_paths_and_sections(tmp_path: Path) -> None:
     podman.render_configs()
 
     etc = prefix / "etc/containers"
-    uid = os.getuid()
     storage = (etc / "storage.conf").read_text()
     assert "[storage]" in storage
     assert 'driver = "overlay"' in storage
     assert f'graphroot = "{prefix}/data/storage"' in storage
     assert "[storage.options.overlay]" in storage
     assert f'mount_program = "{prefix}/bin/fuse-overlayfs"' in storage
-    assert f"/run/user/{uid}/aij/runroot" in storage
+    assert f"{podman.runtime_dir}/runroot" in storage
 
     containers = (etc / "containers.conf").read_text()
     assert "[engine]" in containers
@@ -209,7 +208,7 @@ def test_cmd_invokes_binary_with_overlay(tmp_path: Path) -> None:
     assert cmd[1:] == ["ps", "-a"]
     env = captured["env"]
     assert isinstance(env, dict)
-    assert env["XDG_RUNTIME_DIR"] == f"/run/user/{os.getuid()}/aij"
+    assert env["XDG_RUNTIME_DIR"] == str(podman.runtime_dir)
     assert "CONTAINERS_CONF" in env
     kwargs = captured["kwargs"]
     assert isinstance(kwargs, dict)
@@ -416,7 +415,7 @@ def test_check_host_newuidmap_missing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
 
-    def _which(_cmd: str) -> str | None:
+    def _which(_cmd: str, _path: str | None = None) -> str | None:
         return None
 
     monkeypatch.setattr("shutil.which", _which)
@@ -426,3 +425,18 @@ def test_check_host_newuidmap_missing(
     assert len(newuid) == 1
     assert not newuid[0].ok
     assert newuid[0].severity == "error"
+
+
+def test_runtime_dir_follows_xdg_runtime_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "rt"))
+    assert Podman(aij_home=tmp_path).runtime_dir == tmp_path / "rt" / "aij"
+    monkeypatch.delenv("XDG_RUNTIME_DIR")
+    runtime_dir = Podman(aij_home=tmp_path).runtime_dir
+    assert str(runtime_dir) == f"/run/user/{os.getuid()}/aij"
+
+
+def test_env_overlay_path_includes_sbin(tmp_path: Path) -> None:
+    env = Podman(aij_home=tmp_path).env_overlay()
+    assert "/usr/sbin" in env["PATH"].split(":")

@@ -58,6 +58,26 @@ def _env_bin_dir() -> Path:
     return Path(os.getenv("PODMAN_BIN_DIR", "/opt/aij-tools/podman"))
 
 
+def _env_runtime_base() -> Path:
+    base = os.getenv("XDG_RUNTIME_DIR")
+    return Path(base) if base else Path(f"/run/user/{os.getuid()}")
+
+
+def _host_which(name: str) -> str | None:
+    """Find a host tool on PATH or in the sbin dirs a user PATH often lacks."""
+    found = shutil.which(name)
+    if found:
+        return found
+    for d in _SBIN_DIRS:
+        candidate = Path(d) / name
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    return None
+
+
+_SBIN_DIRS = ("/usr/local/sbin", "/usr/sbin", "/sbin")
+
+
 def _env_aij_home() -> Path:
     home = os.getenv("AIJ_HOME")
     return Path(home) if home else Path.home() / ".local" / "share" / "aij"
@@ -78,6 +98,7 @@ class Podman:
     latest: str = field(default_factory=_env_latest)
     bin_dir: Path = field(default_factory=_env_bin_dir)
     aij_home: Path = field(default_factory=_env_aij_home)
+    runtime_base: Path = field(default_factory=_env_runtime_base)
     runner: Runner = field(default=subprocess.run)
 
     @property
@@ -98,8 +119,12 @@ class Podman:
 
     @property
     def runtime_dir(self) -> Path:
-        """Isolated podman runtime dir (``XDG_RUNTIME_DIR``)."""
-        return Path(f"/run/user/{os.getuid()}/aij")
+        """Isolated podman runtime dir: ``aij`` under the caller's runtime dir.
+
+        The caller's ``$XDG_RUNTIME_DIR`` when set (not every login creates
+        ``/run/user/$UID``), else ``/run/user/$UID``.
+        """
+        return self.runtime_base / "aij"
 
     def installed_version(self) -> str | None:
         """Return the version reported by the podman binary, or ``None``."""
@@ -344,12 +369,10 @@ class Podman:
                 )
 
     def _check_firewall(self, results: list[CheckResult]) -> None:
-        if shutil.which("iptables") or shutil.which("nftables"):
-            detail = "found"
-            if shutil.which("iptables"):
-                detail = f"iptables at {shutil.which('iptables')}"
-            else:
-                detail = f"nftables at {shutil.which('nftables')}"
+        iptables = _host_which("iptables")
+        nft = _host_which("nft")
+        if iptables or nft:
+            detail = f"iptables at {iptables}" if iptables else f"nft at {nft}"
             results.append(CheckResult(label="firewall", ok=True, detail=detail))
         else:
             results.append(
@@ -357,7 +380,7 @@ class Podman:
                     label="firewall",
                     ok=False,
                     detail=(
-                        "neither iptables nor nftables found "
+                        "neither iptables nor nft found "
                         "(install: sudo apt install iptables)"
                     ),
                 )
@@ -386,12 +409,14 @@ class Podman:
             "CONTAINERS_STORAGE_CONF": str(etc / "storage.conf"),
             "CONTAINERS_REGISTRIES_CONF": str(etc / "registries.conf"),
         }
-        bin_dir = str(prefix / "bin")
+        # sbin dirs last: netavark needs iptables/nft, which a user PATH
+        # often lacks.
+        parts = [str(prefix / "bin")]
         existing_path = os.environ.get("PATH", "")
         if existing_path:
-            env["PATH"] = f"{bin_dir}:{existing_path}"
-        else:
-            env["PATH"] = bin_dir
+            parts.append(existing_path)
+        parts += [d for d in _SBIN_DIRS if d not in existing_path.split(":")]
+        env["PATH"] = ":".join(parts)
         return env
 
     def render_configs(self, prefix: Path | None = None) -> None:
