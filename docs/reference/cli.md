@@ -25,7 +25,7 @@ exits non-zero.
 | Variable | Default | Description |
 |---|---|---|
 | `AIJ_HOME` | the clone the script runs from, else `$HOME/.local/share/aij` | Path to the aij repo clone. A single trailing slash, if present, is stripped. |
-| `PROJ_HOME` | `$HOME/proj` | The workspace: any directory of repositories (not required to be a clone). Per-workspace state goes to `$PROJ_HOME/.aij/`. A trailing slash is stripped. |
+| `PROJ_HOME` | `$HOME/work` | The workspace: any directory of repositories (not required to be a clone). Per-workspace state goes to `$PROJ_HOME/.aij/`. A trailing slash is stripped. |
 | `AIJ_REMOTE_URL` | `https://example.com/aij.git` | Git remote that `$AIJ_HOME` must be a clone of. Cloned into `$AIJ_HOME` when absent; a directory that is a clone of a different remote is rejected. Identity is compared by URL tail, so ssh and https forms of the same repo match. |
 | `UV_VERSION` | `0.12.7` | Pinned `uv` version to install. The binary is sourced from `$UV_BIN_DIR/$UV_VERSION/uv`. |
 | `UV_LATEST` | `0.12.7` | Latest known `uv` version. When `UV_VERSION` differs from this, the bootstrap warns that the pinned version is behind latest. |

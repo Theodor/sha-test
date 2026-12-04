@@ -8,6 +8,9 @@ ENV DEBIAN_FRONTEND=noninteractive
 
 # Ubuntu 20.04 (focal) does not ship gcc-11/g++-11 in its default
 # repositories, so add the ubuntu-toolchain-r/test PPA first.
+# Besides the compilers: python3 and zlib for LLVM/jcomp builds and lit;
+# autoconf, file and the X11/CUPS/fontconfig/ALSA headers for OpenJDK's
+# configure; ripgrep, gdb and less for the agents.
 RUN apt-get update && apt-get install -y --no-install-recommends \
         software-properties-common \
  && add-apt-repository -y ppa:ubuntu-toolchain-r/test \
@@ -27,6 +30,23 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         unzip \
         pkg-config \
         libssl-dev \
+        python3 \
+        python3-pip \
+        zlib1g-dev \
+        autoconf \
+        file \
+        libasound2-dev \
+        libcups2-dev \
+        libfontconfig1-dev \
+        libx11-dev \
+        libxext-dev \
+        libxrandr-dev \
+        libxrender-dev \
+        libxt-dev \
+        libxtst-dev \
+        ripgrep \
+        gdb \
+        less \
     && rm -rf /var/lib/apt/lists/*
 
 # Make gcc-11 / g++-11 the default compilers (matches CI linter setup).

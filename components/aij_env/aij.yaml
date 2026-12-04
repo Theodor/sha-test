@@ -17,3 +17,8 @@ spec:
       obtain: "Set it, or let aij generate one"
       pods: [pod_opencode]
       generate: true
+    OPENCODE_EXPERIMENTAL_LSP_TOOL:
+      description: Set to true to give agents the LSP tool (clangd is in the image)
+      obtain: "Optional: export OPENCODE_EXPERIMENTAL_LSP_TOOL=true"
+      pods: [pod_opencode]
+      optional: true

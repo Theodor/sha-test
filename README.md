@@ -13,7 +13,7 @@ git clone <aij repository URL> ~/aij
 ln -s ~/aij/aij ~/.local/bin/aij     # optional: `aij` on your PATH
 
 # 2. Go to your workspace: the directory holding your repositories.
-mkdir -p ~/proj && cd ~/proj
+mkdir -p ~/work && cd ~/work
 
 # 3. Start. The first run installs and configures everything (see below).
 aij up                               # server only, for a browser
@@ -29,13 +29,13 @@ The first run asks three things, once:
 2. `LLM_BASE_URL`, the model endpoint;
 3. `LLM_API_KEY`, its key (not shown while typing).
 
-Answers are saved under `~/proj/.aij/secrets/`; environment variables with the
+Answers are saved under `~/work/.aij/secrets/`; environment variables with the
 same names take precedence. The first run also downloads uv, Podman and the
 container's base image, and builds the image, which takes a few minutes. Later
 runs start in seconds.
 
 Then open http://127.0.0.1:4096 (user `opencode`, password in
-`~/proj/.aij/secrets/OPENCODE_SERVER_PASSWORD`) or run `aij opencode`.
+`~/work/.aij/secrets/OPENCODE_SERVER_PASSWORD`) or run `aij opencode`.
 
 What the first run fetches, for networks with restricted access: uv and Podman
 from GitHub releases (checksum-pinned; `UV_DOWNLOAD_URL`, `UV_BIN_DIR` and
@@ -57,7 +57,7 @@ Two directories are involved (see [ADR-008](docs/adr/ADR-008.md)):
   clone uses that clone; the launcher on a shared tools directory (default
   `/opt/aij-tools/aij`) uses `~/.local/share/aij`, cloning it on request.
 - `$PROJ_HOME` — your workspace: any directory holding your repositories
-  (default `~/proj`). It is not required to be a git clone. aij keeps its
+  (default `~/work`, as in compiler-agents). It is not required to be a git clone. aij keeps its
   per-workspace state in `$PROJ_HOME/.aij/`.
 
 Then, from your workspace, run `aij up` to start opencode's server (for a

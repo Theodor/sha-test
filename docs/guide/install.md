@@ -5,7 +5,7 @@
 One command sets everything up:
 
 ```sh
-cd ~/proj            # your workspace: any directory of repositories
+cd ~/work            # your workspace: any directory of repositories
 /path/to/aij setup   # or straight to `aij up`, which runs setup when needed
 ```
 

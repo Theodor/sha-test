@@ -664,3 +664,16 @@ def test_config_reports_invalid_local_file(fake_podman: FakePodman) -> None:
     result = runner.invoke(app, ["config"])
     assert result.exit_code == 1
     assert "invalid JSON" in result.stdout
+
+
+def test_default_workspace_is_home_work(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    home = tmp_path / "userhome"
+    (home / "work").mkdir(parents=True)
+    monkeypatch.delenv("PROJ_HOME", raising=False)
+    monkeypatch.setenv("HOME", str(home))
+    result = runner.invoke(app, ["config"])
+    assert result.exit_code == 0
+    assert str(home / "work" / "opencode.local.json") in result.stdout

@@ -53,12 +53,12 @@ LOCAL_PROJ_ENV = "proj_env.local.yaml"
 
 
 def _proj_home() -> Path:
-    """Return the workspace (``$PROJ_HOME``, default ``~/proj``); exit if absent.
+    """Return the workspace (``$PROJ_HOME``, default ``~/work``); exit if absent.
 
     The workspace is any directory holding the project's repositories. aij's
     own clone is ``$AIJ_HOME``; per-workspace state lives in ``$PROJ_HOME/.aij``.
     """
-    home = Path(os.getenv("PROJ_HOME") or Path.home() / "proj")
+    home = Path(os.getenv("PROJ_HOME") or Path.home() / "work")
     if not home.is_dir():
         logger.error("workspace %s does not exist (set PROJ_HOME)", home)
         raise typer.Exit(code=1)
@@ -200,7 +200,7 @@ def _setup(profile_name: str) -> _Ready:
         logger.error("see docs/guide/install.md for setup instructions")
         raise typer.Exit(code=1)
 
-    proj_home = Path(os.getenv("PROJ_HOME") or Path.home() / "proj")
+    proj_home = Path(os.getenv("PROJ_HOME") or Path.home() / "work")
     if not proj_home.is_dir():
         if not _ask(f"Create the workspace {proj_home}?"):
             logger.error("workspace %s does not exist (set PROJ_HOME)", proj_home)

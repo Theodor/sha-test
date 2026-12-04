@@ -7,15 +7,12 @@ spec:
     # Opencode config
     - opencode-config_compiler
 
-    # Pods
+    # Pods (one image for agents and builds; code-server and the separate
+    # build pod are available as components but not started by default)
     - pod_opencode
-    - pod_code-server
-    - pod_proj
 
     # Images (pulled in by the pods implicitly, but list for clarity)
     - image_opencode
-    - image_code-server
-    - image_proj-build-env
 
     # Compiler team agents
     - agent_taskmaster

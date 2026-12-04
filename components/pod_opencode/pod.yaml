@@ -37,6 +37,8 @@ spec:
           value: ${LLM_API_KEY}
         - name: OPENCODE_SERVER_PASSWORD
           value: ${OPENCODE_SERVER_PASSWORD}
+        - name: OPENCODE_EXPERIMENTAL_LSP_TOOL
+          value: ${OPENCODE_EXPERIMENTAL_LSP_TOOL}
       volumeMounts:
         - name: home
           mountPath: ${PROJ_HOME}

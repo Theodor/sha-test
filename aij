@@ -7,7 +7,7 @@
 # python CLI entrypoint. All real logic lives in python.
 #
 # $AIJ_HOME is aij itself; $PROJ_HOME is the user's workspace (any directory of
-# repositories, default ~/proj), which aij never requires to be a clone.
+# repositories, default ~/work), which aij never requires to be a clone.
 #
 # See docs/adr/ADR-001.md for the rationale behind keeping this script thin,
 # and docs/adr/ADR-008.md for the AIJ_HOME / PROJ_HOME split.
@@ -132,10 +132,10 @@ resolve_aij_home() {
   printf '%s\n' "${home%/}"
 }
 
-# Export PROJ_HOME: the value of $PROJ_HOME, or ~/proj by default. A trailing
+# Export PROJ_HOME: the value of $PROJ_HOME, or ~/work by default. A trailing
 # slash is stripped. The CLI commands that need the workspace check it exists.
 export_proj_home() {
-  local home="${PROJ_HOME:-$HOME/proj}"
+  local home="${PROJ_HOME:-$HOME/work}"
   export PROJ_HOME="${home%/}"
 }
 

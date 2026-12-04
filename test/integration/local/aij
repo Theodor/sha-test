@@ -390,7 +390,7 @@ out="$(env -u AIJ_HOME HOME="$WORK/home" AIJ_HOME="$WORK/proj-18" \
 assert_grep_stdin "git error printed" "git not found" <<<"$out"
 
 # 19. ./aij run from a clone with components/ -> that clone is AIJ_HOME (no
-#     remote check), PROJ_HOME defaults to ~/proj and need not be a clone.
+#     remote check), PROJ_HOME defaults to ~/work and need not be a clone.
 echo "## 19. running a clone's own aij uses that clone"
 mkdir -p "$WORK/own-19/components"
 git init -q "$WORK/own-19"
