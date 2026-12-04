@@ -9,6 +9,10 @@ cd ~/proj            # your workspace: any directory of repositories
 /path/to/aij setup   # or straight to `aij up`, which runs setup when needed
 ```
 
+After that, `aij up` or `aij opencode` alone gets you into opencode: `aij up`
+starts the pods and opens the TUI (`aij up -d` only starts them), and
+`aij opencode` starts the pods first when they are not running.
+
 `aij setup`:
 
 - installs uv (from a shared tools copy at `$UV_BIN_DIR` if there is one,

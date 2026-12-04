@@ -254,39 +254,104 @@ def setup(
         )
 
 
-@app.command()
-def up(
-    profile: Annotated[str | None, typer.Argument(help="Profile name")] = None,
-) -> None:
-    """Spin up podman containers (runs setup first when anything is missing)."""
-    with _command_span("up", profile=profile or ""):
-        from aij.opencode.render import render_opencode
-        from aij.podman.kube import ImageBuildSpec, build_images, play, render_kube_yaml
+def _up(profile_name: str) -> _Ready:
+    """Render, build and start a profile's pods (after setup); return the setup."""
+    from aij.opencode.render import render_opencode
+    from aij.podman.kube import ImageBuildSpec, build_images, play, render_kube_yaml
 
-        profile_name = profile or "proj"
-        ready = _setup(profile_name)
-        podman, proj_home, selection = ready.podman, ready.proj_home, ready.selection
-        state = proj_home / ".aij"
-        rendered = state / "rendered"
-        render_opencode(selection, rendered)
-        render_kube_yaml(
-            selection.native_k8s_manifest_paths,
-            proj_home,
-            rendered / "kube.yaml",
-            {"AIJ_HOME": str(podman.aij_home), **ready.env},
-        )
+    ready = _setup(profile_name)
+    podman, proj_home, selection = ready.podman, ready.proj_home, ready.selection
+    rendered = proj_home / ".aij" / "rendered"
+    render_opencode(selection, rendered)
+    render_kube_yaml(
+        selection.native_k8s_manifest_paths,
+        proj_home,
+        rendered / "kube.yaml",
+        {"AIJ_HOME": str(podman.aij_home), **ready.env},
+    )
+    try:
         build_images(
             podman,
             [ImageBuildSpec(f"localhost/{c.name}", c.path) for c in selection.images],
         )
         play(podman, rendered / "kube.yaml")
-        logger.log(SUCCESS_LEVEL, "profile %s is up", profile_name)
-        if any(c.name == "opencode" for c in selection.pods):
+    except RuntimeError as exc:
+        logger.error("%s", exc)
+        raise typer.Exit(code=1) from exc
+    logger.log(SUCCESS_LEVEL, "profile %s is up", profile_name)
+    return ready
+
+
+def _opencode_running(podman: Podman) -> bool:
+    result = podman.cmd(
+        "container",
+        "inspect",
+        "--format",
+        "{{.State.Running}}",
+        OPENCODE_CONTAINER,
+        capture_output=True,
+    )
+    return result.returncode == 0 and result.stdout.strip() == "true"
+
+
+def _wait_for_server(timeout: float = 60.0) -> None:
+    """Wait until the opencode server answers (any HTTP status counts)."""
+    import time
+    import urllib.error
+    import urllib.request
+
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            urllib.request.urlopen(OPENCODE_URL, timeout=2).close()
+        except urllib.error.HTTPError:
+            return
+        except OSError:
+            if time.monotonic() > deadline:
+                logger.warning("opencode server not answering at %s yet", OPENCODE_URL)
+                return
+            time.sleep(0.5)
+        else:
+            return
+
+
+def _attach(podman: Podman, proj_home: Path, args: list[str]) -> None:
+    tty = ["-t"] if sys.stdin.isatty() and sys.stdout.isatty() else []
+    result = podman.cmd(
+        "exec", "-i", *tty, "-w", str(proj_home), OPENCODE_CONTAINER, "opencode", *args
+    )
+    if result.returncode != 0:
+        raise typer.Exit(code=result.returncode)
+
+
+def _interactive() -> bool:
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+@app.command()
+def up(
+    profile: Annotated[str | None, typer.Argument(help="Profile name")] = None,
+    *,
+    detach: Annotated[
+        bool,
+        typer.Option(
+            "--detach", "-d", help="Start the pods only; do not open opencode"
+        ),
+    ] = False,
+) -> None:
+    """Start the profile's pods, then open opencode (setup runs when needed)."""
+    with _command_span("up", profile=profile or ""):
+        ready = _up(profile or "proj")
+        has_opencode = any(c.name == "opencode" for c in ready.selection.pods)
+        if has_opencode and not detach and _interactive():
+            _wait_for_server()
+            _attach(ready.podman, ready.proj_home, ["--server", OPENCODE_URL])
+        elif has_opencode:
             logger.info(
                 "opencode: %s (user opencode, password $OPENCODE_SERVER_PASSWORD"
                 " or, when aij generated it, %s), or `aij opencode`",
                 OPENCODE_URL,
-                state / "secrets" / "OPENCODE_SERVER_PASSWORD",
+                ready.proj_home / ".aij" / "secrets" / "OPENCODE_SERVER_PASSWORD",
             )
 
 
@@ -323,7 +388,10 @@ def opencode(
         typer.Argument(help="Arguments forwarded to opencode"),
     ] = None,
 ) -> None:
-    """Run opencode in the opencode pod; with no arguments, open its TUI."""
+    """Run opencode in its pod (starting the pods first when they are not running).
+
+    With no arguments, open its TUI against the pod's server.
+    """
     forwarded = args or ["--server", OPENCODE_URL]
     with _command_span("opencode", args_count=len(args or [])):
         from aij.podman.env import Podman
@@ -331,23 +399,17 @@ def opencode(
         podman = Podman()
         try:
             podman.ensure()
-        except (FileNotFoundError, RuntimeError) as exc:
+        except (FileNotFoundError, RuntimeError, OSError) as exc:
             logger.error("%s", exc)
             logger.error("see docs/guide/install.md for setup instructions")
             raise typer.Exit(code=1) from exc
-        tty = ["-t"] if sys.stdin.isatty() and sys.stdout.isatty() else []
-        result = podman.cmd(
-            "exec",
-            "-i",
-            *tty,
-            "-w",
-            str(_proj_home()),
-            OPENCODE_CONTAINER,
-            "opencode",
-            *forwarded,
-        )
-        if result.returncode != 0:
-            raise typer.Exit(code=result.returncode)
+        if _opencode_running(podman):
+            proj_home = _proj_home()
+        else:
+            logger.info("opencode is not running; starting profile proj")
+            proj_home = _up("proj").proj_home
+            _wait_for_server()
+        _attach(podman, proj_home, forwarded)
 
 
 @app.command(

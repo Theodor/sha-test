@@ -25,6 +25,7 @@ case "$1" in
   --version) echo "podman version 5.8.4"; exit 0 ;;
 esac
 printf '%s\\n' "$*" >> "$AIJ_HOME/.local/podman-calls.log"
+if [ "$1" = container ]; then echo "${FAKE_OPENCODE_RUNNING:-true}"; exit 0; fi
 exit "${FAKE_PODMAN_EXIT:-0}"
 """
 
@@ -122,6 +123,34 @@ def test_opencode_forwards_extra_args(fake_podman: FakePodman) -> None:
     assert fake_podman.calls()[-1].endswith(
         "opencode-opencode opencode run --agent taskmaster hi"
     )
+
+
+def test_opencode_starts_pods_when_not_running(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    monkeypatch.setenv("FAKE_OPENCODE_RUNNING", "false")
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: None)
+    result = runner.invoke(app, ["opencode"])
+    assert result.exit_code == 0
+    calls = fake_podman.calls()
+    assert any(c.startswith("kube play") for c in calls)
+    assert calls[-1].endswith(
+        "opencode-opencode opencode --server http://127.0.0.1:4096"
+    )
+
+
+def test_opencode_running_skips_up(fake_podman: FakePodman) -> None:
+    result = runner.invoke(app, ["opencode"])
+    assert result.exit_code == 0
+    assert not any(c.startswith("kube play") for c in fake_podman.calls())
+
+
+def test_up_detach_does_not_attach(fake_podman: FakePodman) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    result = runner.invoke(app, ["up", "-d"])
+    assert result.exit_code == 0
+    assert not any(c.startswith("exec") for c in fake_podman.calls())
 
 
 def test_no_args_shows_help() -> None:
