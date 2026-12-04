@@ -10,14 +10,6 @@ in profiles. When implemented, each gets an `mcp.json` fragment (and a
 `pyproject.toml` for Python FastMCP servers) merged into the rendered
 `opencode.json`.
 
-### From kdco-workspace
-
-| Component       | Source     | Notes                                                    |
-| --------------- | ---------- | -------------------------------------------------------- |
-| `mcp_context7`  | context7   | External remote server (`https://mcp.context7.com/mcp`). `mcp.json` only. |
-| `mcp_exa`       | exa        | External remote server (`https://mcp.exa.ai/mcp`). `mcp.json` only. |
-| `mcp_gh-grep`   | gh_grep    | External remote server (`https://mcp.grep.app`). `mcp.json` only. |
-
 ## Implemented — aij rendering pipeline
 
 The following features from `docs/concepts.md`, ADR-004, ADR-006 are now
@@ -80,21 +72,3 @@ The `aij_env` component declares required env vars but the
 `aij_` kind is not yet a registered aij-custom kind in the pydantic
 discriminated union. It will be rejected by `aij check` until the kind
 is registered.
-
-### Plugin `kdco-primitives` duplication
-
-Each `opencode-plugin_*` component includes a copy of the
-`kdco-primitives/` shared TypeScript modules. This is intentional —
-each aij component is self-contained — but means updates to
-kdco-primitives must be applied to all four copies. A future
-`opencode-plugin_kdco-primitives` component with adjusted import paths
-could eliminate the duplication.
-
-### Agent `plan` and `build`
-
-These agents are built-in opencode primary agents. The `agent_plan`
-and `agent_build` components were created from the kdco-workspace
-`opencode.jsonc` configuration (permission overrides + inline prompt
-for `build`), not from standalone `.md` files. The actual kdco-workspace
-source configures these agents inline in the opencode config rather
-than as separate agent definition files.

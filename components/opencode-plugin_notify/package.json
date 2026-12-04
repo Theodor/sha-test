@@ -1,6 +1,0 @@
-{
-  "name": "notify",
-  "exports": {
-    "./server": "./server.ts"
-  }
-}

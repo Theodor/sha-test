@@ -44,7 +44,6 @@ setup and troubleshooting.
 
 - proj (opencode and code-server pods, build environment, the
   OpenJDK/jcomp/llvm repos, project skills and commands)
-- ws (kdco-workspace agent team, plugins and skills)
 
 ## Services
 
