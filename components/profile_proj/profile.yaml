@@ -31,7 +31,7 @@ spec:
     - opencode-plugin_proj-session-state
 
     # proj_env() and other project tools
-    - mcp_proj-tools
+    - mcp_proj
 
     # Project commands
     - command_build

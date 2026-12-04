@@ -667,7 +667,7 @@ wheels = [
 [[package]]
 name = "proj-tools"
 version = "0.1.0"
-source = { virtual = "components/mcp_proj-tools" }
+source = { virtual = "components/mcp_proj" }
 dependencies = [
     { name = "mcp" },
     { name = "pydantic" },

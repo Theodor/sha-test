@@ -57,5 +57,9 @@ ENV PATH=/root/.local/bin:$PATH
 # Section 3: opencode
 # ---------------------------------------------------------------------------
 
-# Install opencode CLI (latest release via official installer).
-RUN curl -fsSL https://opencode.ai/install | bash
+# OpenCode 2.x, pinned: the agent set, its plugin API and its config format
+# are tested against this version. Bump it together with a re-test.
+ARG OPENCODE_VERSION=2.4.3
+RUN curl -fsSL https://opencode.ai/v2/install | bash -s -- --version "${OPENCODE_VERSION}" --no-modify-path
+
+ENV PATH=/root/.opencode/bin:$PATH

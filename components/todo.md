@@ -3,12 +3,16 @@
 Status of components in the catalog. Items here are either skipped,
 partially implemented, or have open questions.
 
-## MCP services — skipped (per request)
+## MCP services
 
-All `mcp_$name` components are skipped for now. They are commented out
-in profiles. When implemented, each gets an `mcp.json` fragment (and a
-`pyproject.toml` for Python FastMCP servers) merged into the rendered
-`opencode.json`.
+`mcp_proj` is the compiler team's proj-tools server (`proj_env()` and
+friends), a uv workspace member. Its `mcp.json` fragment starts it with
+`uv run --project`; in the opencode pod `UV_PROJECT_ENVIRONMENT` keeps its
+venv inside the container, apart from the host's `.venv`.
+
+Open: `proj_env()` reads `proj_env.yaml` (or its bundled template), not
+the `repo_$name` components, so the two can disagree (today jcomp's
+fastdebug flavor is only in `repo_jcomp`).
 
 ## Implemented — aij rendering pipeline
 
@@ -54,11 +58,12 @@ ADR-006, ADR-007) but not yet implemented in the Python CLI:
 
 ### `pod_opencode`
 
-The pod manifest is a real k8s Pod YAML, but the opencode image
-(`image_opencode`) does not install opencode from a pinned version —
-it uses `curl -fsSL https://opencode.ai/install | bash` which fetches
-the latest release at build time. A pinned version should be specified
-for reproducibility.
+The pod points opencode at the rendered config file and directory
+(`OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR`) and runs in `/proj`. It has no
+command and no published port yet, so nothing starts opencode in it.
+
+`image_opencode` pins OpenCode (`OPENCODE_VERSION`, 2.4.3), the version
+the agent set is tested against.
 
 ### `image_opencode` / `image_proj-build-env`
 
