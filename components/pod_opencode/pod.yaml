@@ -6,19 +6,19 @@ spec:
   containers:
     - name: opencode
       image: localhost/opencode
-      workingDir: /proj
+      workingDir: ${PROJ_HOME}
       env:
         - name: OPENCODE_CONFIG
-          value: /proj/.local/rendered/opencode.json
+          value: ${PROJ_HOME}/.local/rendered/opencode.json
         - name: OPENCODE_CONFIG_DIR
-          value: /proj/.local/rendered/.opencode
+          value: ${PROJ_HOME}/.local/rendered/.opencode
         - name: UV_PROJECT_ENVIRONMENT
           value: /root/.cache/aij/venv
         - name: PROJ_HOME
-          value: /proj
+          value: ${PROJ_HOME}
       volumeMounts:
         - name: home
-          mountPath: /proj
+          mountPath: ${PROJ_HOME}
   volumes:
     - name: home
       hostPath:

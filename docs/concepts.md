@@ -273,7 +273,7 @@ layout change. `aij check` verifies every symlink resolves (see §Symlink
 integrity).
 
 ```
-$PROJ_HOME/                              ← mounted at /proj in the container
+$PROJ_HOME/                              ← mounted at the same path in the container
 ├── components/
 │   ├── agent_coder/
 │   │   └── agent.md                    ← real source file
@@ -303,10 +303,10 @@ spec:
       image: ghcr.io/opencode-ai/opencode:latest
       env:
         - name: OPENCODE_CONFIG
-          value: /proj/.local/rendered/opencode.json
+          value: ${PROJ_HOME}/.local/rendered/opencode.json
       volumeMounts:
         - name: home
-          mountPath: /proj
+          mountPath: ${PROJ_HOME}
   volumes:
     - name: home
       hostPath:

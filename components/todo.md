@@ -59,7 +59,9 @@ ADR-006, ADR-007) but not yet implemented in the Python CLI:
 ### `pod_opencode`
 
 The pod points opencode at the rendered config file and directory
-(`OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR`) and runs in `/proj`. It has no
+(`OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR`). Every pod mounts `$PROJ_HOME` at
+the same path as on the host, so build outputs that record absolute paths
+stay usable outside the containers (or copied to the same path elsewhere). It has no
 command and no published port yet, so nothing starts opencode in it.
 
 `image_opencode` pins OpenCode (`OPENCODE_VERSION`, 2.4.3), the version

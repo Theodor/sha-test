@@ -6,13 +6,13 @@ spec:
   containers:
     - name: proj-build
       image: localhost/proj-build-env
-      workingDir: /proj
+      workingDir: ${PROJ_HOME}
       env:
         - name: PROJ_HOME
-          value: /proj
+          value: ${PROJ_HOME}
       volumeMounts:
         - name: home
-          mountPath: /proj
+          mountPath: ${PROJ_HOME}
   volumes:
     - name: home
       hostPath:
