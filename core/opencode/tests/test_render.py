@@ -81,6 +81,49 @@ def test_mcp_fragment_merged_under_name(
     assert data["mcp"]["build"] == {"type": "stdio", "command": "aij-mcp-build"}
 
 
+def test_mcp_fragment_merged_into_v2_servers(
+    write_component: Callable[..., Path],
+    profile_yaml: Callable[[str, list[str]], str],
+    tmp_path: Path,
+) -> None:
+    base = tmp_path / "catalog"
+    timeout = {"catalog": 600000, "execution": 600000}
+    write_component(
+        base,
+        "opencode-config_base",
+        {
+            "opencode.json": json.dumps(
+                {
+                    "mcp": {
+                        "timeout": timeout,
+                        "servers": {"existing": {"type": "remote"}},
+                    }
+                }
+            )
+        },
+    )
+    write_component(
+        base,
+        "mcp_build",
+        {"mcp.json": json.dumps({"type": "local", "command": ["aij-mcp-build"]})},
+    )
+    _, selection = _select(
+        write_component, profile_yaml, base, ["opencode-config_base", "mcp_build"]
+    )
+
+    out = tmp_path / "rendered"
+    render_opencode(selection, out)
+
+    data = json.loads((out / "opencode.json").read_text())
+    assert data["mcp"] == {
+        "timeout": timeout,
+        "servers": {
+            "existing": {"type": "remote"},
+            "build": {"type": "local", "command": ["aij-mcp-build"]},
+        },
+    }
+
+
 def test_mcp_without_base_writes_minimal_config(
     write_component: Callable[..., Path],
     profile_yaml: Callable[[str, list[str]], str],

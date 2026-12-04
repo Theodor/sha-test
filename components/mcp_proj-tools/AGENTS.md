@@ -1,0 +1,101 @@
+# proj MCP Server
+
+This subproject is the `proj-tools` MCP server: the small, self-contained
+Python package that exposes project environment navigation to opencode
+agents as the MCP tool `proj_env`.
+
+## Toolchain
+
+- **Python**: managed by **uv** (`.python-version` pins 3.14). Do not invoke
+  `python`/`pip`/`pytest` directly — use `uv run <cmd>` so the project venv
+  (`.venv/`) is used.
+- **Linter**: `ruff` (config in `pyproject.toml` `[tool.ruff]`).
+- **Type checker**: `pyright` in strict mode (config in `pyproject.toml`
+  `[tool.pyright]`, uses the `.venv` via `venvPath`/`venv`).
+- **Tests**: `pytest` with `pytest-asyncio` (unit tests under `tests/`).
+  Async tests run automatically via `asyncio_mode = "auto"` (config in
+  `pyproject.toml` `[tool.pytest.ini_options]`) — no `@pytest.mark.asyncio`
+  decorator needed.
+
+## Setup & Checks
+
+```bash
+# One-shot: sync venv, run ruff, pyright, pytest.
+./check.sh
+
+# Or step by step:
+uv sync                # create/sync .venv
+uv run ruff check .    # lint
+uv run pyright --warnings  # type check (strict, warnings fatal)
+uv run pytest -q       # unit tests (warnings fatal)
+```
+
+`check.sh` is the canonical verification script — run it before claiming a
+task is done. It exits non-zero if any step fails or emits warnings.
+
+## Layout
+
+```
+server.py                 # MCP entry point: imports projtools.tools, runs FastMCP on stdio
+pyproject.toml            # project + ruff + pyright config (uv-managed, package=false)
+check.sh                  # sync + lint + typecheck + test
+proj_env.yaml.template    # bundled fallback config (real config lives at PROJ_HOME/proj_env.yaml)
+projtools/                # the server package
+  config.py               # config discovery/loading/caching, path expansion (proj_env.yaml)
+  mcp_server.py           # shared FastMCP instance, ToolCtx type alias
+  worktrees.py            # git-worktree detection + branch resolution
+  tools/
+    env.py                # proj_env() — environment navigation
+tests/                    # pytest unit tests
+```
+
+## Before Every Commit
+
+Any change must pass all gates below before committing. No exceptions.
+
+1. **Fix all `check.sh` issues** — run `./check.sh` and ensure it exits 0
+   (uv sync → ruff → pyright → pytest). Fix every reported issue; do not
+   skip or suppress. If a check is genuinely a false positive, suppress it
+   with the narrowest possible noqa/pyright pragma + a comment explaining
+   why, not by disabling the rule globally.
+2. **Ensure tests cover new functionality** — every new tool, helper, or
+   behavior change gets corresponding unit tests in `tests/`.
+3. **Update relevant docs** — keep this `AGENTS.md` and the
+   `proj_env.yaml.template` comments in sync with the code.
+
+## Conventions
+
+- **Internal API**: cross-module helpers (e.g. `config.load_config`) are
+  public (no underscore prefix) but excluded from each module's `__all__`,
+  so they don't leak via `import *` while remaining accessible to sibling
+  modules without pyright false positives.
+- **Config is dynamic**: `proj_env.yaml` is loaded as `dict[str, Any]`; the
+  schema is user-configurable.
+- **No comments** in source unless asked (project convention).
+
+## Worktree (branch) selector
+
+A repo can be built/tested in a **git worktree** checkout rather than the
+maindir. When a tool is given a `branch: str | None = None` keyword arg, the
+repo's home path resolves to the worktree checked out on that branch instead
+of the maindir.
+
+- Detection: `projtools/worktrees.py` runs a synchronous, low-level
+  `git -C <home> worktree list --porcelain` read (the only subprocess not
+  routed through a build runner — it is a fast, non-user-facing read).
+- No cache: every branch-aware query re-reads `git worktree list`, so a
+  long-running server never selects a stale checkout.
+- No match (no worktree or maindir on that branch): `config.repo_home` raises
+  `ValueError` — a silent maindir fallback would silently use the wrong
+  checkout.
+- `proj_env(repo="<repo>", kind="worktrees")` returns the detected worktrees
+  as JSON (`[{path, head, branch}, ...]`).
+
+## Adding a New MCP Tool
+
+1. Create `projtools/tools/<area>.py` with `@mcp.tool()` functions (import
+   `mcp` from `projtools.mcp_server`).
+2. Add `from . import <area> as <area>` to `projtools/tools/__init__.py` so the
+   decorator runs at import time.
+3. Add unit tests under `tests/`.
+4. Run `./check.sh`.

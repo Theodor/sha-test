@@ -1,65 +1,123 @@
 ---
 name: proj-bug-investigation
-description: "Methodology for investigating bugs and issues: reproduction, hypothesis, confirmation, and documentation. Use when investigating a bug root cause, an issue, or a test failure."
+description: "Methodology for investigating bugs: reproduction, hypothesis, confirmation, and documentation. Use when investigating a bug root cause, a test failure, or a miscompilation. Also covers the reproducer strategy for known compilations (offline replay, in-VM reproduction, local build chain, pass instrumentation)."
 ---
 
 # Bug Investigation Methodology
 
 ## Process
 
-0. **Understand** — Make sure the bug description is clear, then classify based on the issue info and the codebase:
-   - **Test failure**: failing test path in description or comments
+1. **Understand** — Make sure the bug description is clear; classify it against the codebase:
+   - **Test failure**: failing test path in the description
    - **Product bug**: crash, wrong behavior, regression
    - **Build failure**: compilation or configure error
    - **Feature request**: skip deep investigation, just summarize for subsequent planning
-1. **Check existing work** - check for earlier investigations of the same problem in `PROJ_HOME/tasks`; don't redo completed investigations
-2. **Reproduce** — Confirm the bug exists and symptoms match the description
-3. **Study** — Read the failing code and related context
-4. **Hypothesize** — Form a hypothesis about the root cause
-5. **Confirm** — Insert debug prints, additional asserts, or targeted changes to verify
-6. **Document** — If confirmed, write `investigation.md` with full explanation
-7. **Iterate** — If hypothesis is wrong, return to step 4
+2. **Check existing work** — check for earlier investigations of the same problem under `PROJ_HOME/tasks`; don't redo completed investigations
+3. **Reproduce** — Confirm the bug exists and symptoms match the description
+4. **Study** — Read the failing code and related context
+5. **Hypothesize** — Form a hypothesis about the root cause
+6. **Confirm** — Insert debug prints, additional asserts, or targeted changes to verify
+7. **Document** — If confirmed, write `investigation.md` with full explanation
+8. **Iterate** — If hypothesis is wrong, return to step 5
 
-After investigation is complete, report findings for subsequent delegation.
+After investigation is complete, report findings to @taskmaster for subsequent delegation.
+
+## Reproducer strategy for known compilations
+
+For bugs tied to a particular known compilation (compiler miscompiles etc.),
+work through these approaches in order, cheapest first:
+
+1. **Offline replay of the compilation — ALWAYS the first step.**
+   - Replaying a recorded single compilation is usually very close to the
+     real in-VM compilation; in the vast majority of cases it reproduces the
+     misbehavior. Do not skip it or assume it is unfaithful.
+   - Make sure a replay does not overwrite the original recording (replay
+     from a copy).
+   - Verify the replay actually reproduces the bad behavior before relying on
+     it.
+   - Rare caveat: a delicate bug may not reproduce offline. That is an
+     exception, not the norm — escalate to the in-VM approach. NEVER state or
+     imply that VM-query/profile state is "lost" offline; that claim is wrong.
+2. **In-VM reproduction on the existing build.**
+   - Capture the compilation's debug/protocol output for later replay.
+   - Use the VM's debug-options injection to toggle suspected flags in the
+     real pipeline.
+   - Gate on a stable wrong-vs-correct runtime delta (e.g. interpreted result
+     vs compiled result).
+3. **Local build chain + in-VM reproduction.**
+   - Build the dependency chain locally (llvm → jcomp → OpenJDK) when the
+     toolchain itself must be modified or instrumented.
+4. **Instrument the suspect pass.**
+   - Targeted debug prints/asserts at the exact decision path; commit as a
+     clearly marked diagnostic; revert before the real fix.
+
+The investigation plan should state the current approach, its gate (what
+proves reproduction), and the next candidate approach. When an approach
+fails, report to @taskmaster with evidence and the proposed next approach —
+do not stall.
 
 ## Investigation Tips
 
 For all types:
-- Search the issue tracker for related issues (parents, duplicates, similar failures)
-- Check if upstream has already fixed this (search OpenJDK bug tracker references in comment/commits)
-- **If upstream already has a fix** — reference the upstream bug ID and corresponding commit; recommend waiting for backport over writing a custom fix.
+- Search the issue tracker for related issues (parent epic, duplicates,
+  similar failures)
+- Check if upstream has already fixed this (search upstream bug tracker
+  references in comments/commits)
+- **If upstream already has a fix** — reference the upstream bug ID and
+  corresponding commit; recommend waiting for a backport over writing a
+  custom fix.
 - Assess blast radius — are other tests/features affected?
 
 ## Documentation
 
-### `investigation_log.md` (written during the process)
+There are two modes for investigation artifacts. Both write under
+`PROJ_HOME/tasks/`. All working notes are written DURING the process, NOT
+after the fact.
 
-All intermediate steps, hypotheses, and verification attempts — written as you go, NOT after the fact.
+### Subtask flow (via @taskmaster)
 
-### `investigation.md` (final report)
+Write ALL artifacts in the subtask directory that @taskmaster provided
+(under `PROJ_HOME/tasks/<task>/<NNN>_<Name>/`) — never at the repo root.
+If @taskmaster did not provide a subtask directory, STOP and report that
+the subtask directory is missing.
 
-Structured root-cause report. The report goes to:
-- **Subtask directory** during normal task flow
-- **`PROJ_HOME/tasks/<KEY>-investigation/investigation.md`** for standalone tracker investigations
+- `subtask_worklog.md` — append a brief summary of findings for
+  @taskmaster coordination (shared with other agents in the subtask)
+- `investigation_log.md` — detailed working notes: hypotheses, verification
+  attempts
+- `investigation.md` — final root cause report, written at the Document step
 
-For tracker issues, use the report template from `references/report-template.md`
+For reduction / test-authoring subtasks, the agent may produce ADDITIONAL
+deliverables in the same subtask directory beyond the three core files
+above. These are allowed and expected.
+
+Instruction-friction lessons are NOT written as a separate file here —
+capture them as `[FRICTION-NOTE]` entries in the worklog (per
+`proj-workflow`); @taskmaster distills them into `lessons_learned.md` later.
+
+### Standalone investigation
+
+Write artifacts to `PROJ_HOME/tasks/<KEY>-investigation/`. No
+`subtask_worklog.md` is used in this mode — `investigation_log.md` serves
+as the sole progress log.
+
+- `investigation_log.md` — detailed working notes written during the process
+- `investigation.md` — final root cause report
+
+Use the report template from `references/report-template.md`.
 
 ## Rules
 
-- **ALWAYS** delegate bug fixing rather than fixing it here
+- **ALWAYS** delegate bug fixing to the appropriate agent
 - You MAY modify code for investigation purposes (debug prints, extra asserts)
-
-## Stop Conditions
-
-- If the bug cannot be reproduced after reasonable effort, STOP and
-  document what was tried — do not keep guessing at root causes
-- If the investigation reveals the issue is an upstream bug already fixed
-  in a later version, STOP and recommend backporting the upstream fix
-  rather than investigating further
-- If the root cause requires expertise outside the investigation's scope
-  (e.g., a compiler bug requiring runtime expertise), STOP and report back
-  for reassignment
-- If you have confirmed the root cause and documented it, STOP — do not
-  attempt to fix it. Fixing is not part of the investigation.
-- If the investigation exceeds the time budget without convergence,
-  document partial findings and STOP
+- A flag bisect proves necessity, not culpability: a flag whose disabling
+  removes the bug is only shown to be *required* — it may be an upstream
+  enabler or an indirect effect (e.g. changed global state). Accuse a
+  specific pass only after pinpointing it via pass-sequence dumps
+  (before/after IR diff across the sequence numbering).
+- Instrument instead of reduce: if a reduction cannot preserve the semantic
+  property of interest after ~2-3 honest attempts, stop reducing and
+  instrument the suspect pass to capture the exact decision path.
+- Diagnostic instrumentation lifecycle: commit instrumentation as a clearly
+  marked diagnostic change and revert it before the real fix lands so the fix
+  commit is clean.

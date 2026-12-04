@@ -1,0 +1,42 @@
+# proj_env.yaml — project environment configuration.
+#
+# Copy this file to $PROJ_HOME/proj_env.yaml and edit the paths for your
+# checkout. It is the single source of truth for repo locations, build
+# flavors and pre-built tool paths, consumed by the proj MCP server via
+# proj_env().
+
+defaults:
+  # Number of parallel build jobs (overridable with $BUILD_CONCURRENCY).
+  build_concurrency: 8
+
+repos:
+  llvm:
+    home: ${PROJ_HOME}/llvm
+    source_dir: llvm
+    default_branch: main
+    dependencies: []
+    flavors:
+      debug:     { build_dir: build-debug,     install_dir: build-debug/install,     build_type: Debug }
+      fastdebug: { build_dir: build-fastdebug, install_dir: build-fastdebug/install, build_type: RelWithDebInfo }
+      release:   { build_dir: build-release,   install_dir: build-release/install,   build_type: Release }
+
+  jcomp:
+    home: ${PROJ_HOME}/jcomp
+    source_dir: .
+    default_branch: main
+    dependencies: [llvm]
+    flavors:
+      debug:     { build_dir: build-debug,     install_dir: build-debug/install,     build_type: Debug,   llvm_path: "${PROJ_HOME}/llvm/build-debug/install" }
+      release:   { build_dir: build-release,   install_dir: build-release/install,   build_type: Release, llvm_path: "${PROJ_HOME}/llvm/build-release/install" }
+
+  openjdk:
+    home: ${PROJ_HOME}/openjdk
+    source_dir: .
+    default_branch: master
+    dependencies: []
+    build_subdir: build
+    flavors:
+      fastdebug: { build_dir: build-fastdebug, debug_level: fastdebug }
+      release:   { build_dir: build-release,   debug_level: release }
+
+tools: {}

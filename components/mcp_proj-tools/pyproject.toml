@@ -1,0 +1,88 @@
+[project]
+name = "proj-tools"
+version = "0.1.0"
+description = "MCP server for project environment tooling"
+requires-python = ">=3.14"
+dependencies = [
+    "mcp>=1.28,<2",
+    "pydantic>=2.13",
+    "PyYAML>=6.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.23",
+    "ruff>=0.8",
+    "pyright>=1.1",
+    # pyright needs node; nodejs-wheel-binaries provides a bundled binary
+    # so pyright works without a system node (pyright[nodejs] extra).
+    "nodejs-wheel-binaries",
+]
+
+[tool.uv]
+package = false
+python-preference = "managed"
+python-downloads = "auto"
+
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+
+[tool.ruff.lint]
+select = [
+    "E",      # pycodestyle errors
+    "W",      # pycodestyle warnings
+    "F",      # pyflakes
+    "I",      # isort
+    "B",      # flake8-bugbear
+    "UP",     # pyupgrade
+    "ASYNC",  # flake8-async (catches async pitfalls)
+    "T20",    # flake8-print (prevents stdout pollution)
+    "C4",     # flake8-comprehensions
+    "SIM",    # flake8-simplify
+    "RUF",    # ruff-specific
+]
+# ASYNC240: suggests anyio.Path / trio.Path over os.path in async
+# functions. Our async tools use os.path for quick stat() checks
+# (isdir/isfile/exists) that don't block meaningfully; converting to
+# anyio.Path would add await churn across the entire tool layer for no
+# real cancellation benefit.
+# ASYNC109: flags a `timeout` parameter on async functions, suggesting
+# the caller wrap the call in asyncio.timeout() instead. Our run/run_captured
+# intentionally encapsulate the timeout (passed to asyncio.timeout()
+# internally) to preserve the historical subprocess.run(timeout=) API.
+ignore = ["ASYNC240", "ASYNC109"]
+
+[tool.pyright]
+typeCheckingMode = "strict"
+pythonVersion = "3.14"
+venvPath = "."
+venv = ".venv"
+# Internal cross-module helpers are public (no underscore prefix) but
+# excluded from each module's __all__, so they don't leak via import *
+# while remaining accessible to sibling modules without false positives.
+reportUnusedFunction = "none"
+
+# Tests use pytest fixtures (monkeypatch) and duck-typed fakes whose types
+# cannot be statically typed. Per-file pragmas (`# pyright: basic`) relax
+# strictness there; pyright's [[overrides]] key is not supported in
+# pyproject.toml (only in pyrightconfig.json), so pragmas are used instead.
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+# pytest-asyncio requires the default fixture loop scope to be set
+# explicitly; left unset it emits a deprecation warning that the
+# warnings-as-errors policy below promotes to a configure-time failure.
+asyncio_default_fixture_loop_scope = "function"
+# Treat all warnings as errors so CI fails on regressions.  The only
+# exception is a third-party warning from pydantic_settings about
+# FastMCP's 'lifespan' field (unresolved forward reference in the mcp
+# package) — we cannot fix that in our code.  Remove this ignore when
+# the mcp package resolves the forward reference in FastMCP's lifespan
+# field (track upstream: https://github.com/jlowin/fastmcp or the
+# mcp Python SDK).
+filterwarnings = [
+    "error",
+    "ignore::pydantic_settings.IncompleteFieldDefinitionWarning",
+]

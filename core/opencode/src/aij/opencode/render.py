@@ -76,11 +76,22 @@ def _render_config(selection: Selection, out_dir: Path) -> Path | None:
         cast("dict[str, object]", mcp_raw) if isinstance(mcp_raw, dict) else {}
     )
     mcp_section = dict(mcp_section)
+    servers_raw = mcp_section.get("servers")
+    servers: dict[str, object] | None = (
+        dict(cast("dict[str, object]", servers_raw))
+        if isinstance(servers_raw, dict)
+        else None
+    )
     for mcp in selection.mcp_servers:
         fragment_path = mcp.path / "mcp.json"
         fragment = _load_json(fragment_path, mcp.identity)
-        mcp_section[mcp.name] = fragment
+        if servers is not None:
+            servers[mcp.name] = fragment
+        else:
+            mcp_section[mcp.name] = fragment
         logger.info("merged mcp server %s", mcp.identity)
+    if servers is not None:
+        mcp_section["servers"] = servers
     if selection.opencode_config is None and not mcp_section:
         return None
     if mcp_section:

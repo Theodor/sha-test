@@ -5,7 +5,7 @@ metadata:
 spec:
   dependencies:
     # Opencode config
-    - opencode-config_proj-agents
+    - opencode-config_compiler
 
     # Pods
     - pod_opencode
@@ -17,18 +17,43 @@ spec:
     - image_code-server
     - image_proj-build-env
 
+    # Compiler team agents
+    - agent_taskmaster
+    - agent_architect
+    - agent_censor
+    - agent_developer
+    - agent_reviewer
+    - agent_tester
+    - agent_investigator
+    - agent_perf-analyst
+
+    # Worklog tool and background-shell guard
+    - opencode-plugin_proj-session-state
+
+    # proj_env() and other project tools
+    - mcp_proj-tools
+
     # Project commands
     - command_build
     - command_format
     - command_test
+    - command_review
+    - command_investigate
 
     # Project skills
+    - skill_proj-workflow
+    - skill_project-map
     - skill_proj-build
     - skill_proj-test
     - skill_proj-clang-format
     - skill_proj-code-conventions
+    - skill_proj-comment-writing
     - skill_proj-commit-conventions
+    - skill_proj-commit-messages
     - skill_proj-bug-investigation
+    - skill_proj-issue-ranking
+    - skill_proj-perf-analysis
+    - skill_proj-review-checklist
 
     # Repo skills
     - skill_repo-llvm

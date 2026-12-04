@@ -1,0 +1,321 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "providers": {
+    "gpt-internal": {
+      "name": "Internal model gateway",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "{env:LLM_BASE_URL}",
+        "apiKey": "{env:LLM_API_KEY}"
+      },
+      "models": {
+        "glm-5.3": {
+          "name": "GLM 5.3",
+          "capabilities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "variants": [
+            {
+              "id": "t01",
+              "body": {
+                "temperature": 0.1
+              }
+            },
+            {
+              "id": "t02",
+              "body": {
+                "temperature": 0.2
+              }
+            },
+            {
+              "id": "t04",
+              "body": {
+                "temperature": 0.4
+              }
+            },
+            {
+              "id": "t05",
+              "body": {
+                "temperature": 0.5
+              }
+            },
+            {
+              "id": "t075",
+              "body": {
+                "temperature": 0.75
+              }
+            }
+          ]
+        },
+        "deepseek-v4.1-flash": {
+          "name": "DeepSeek V4.1 Flash",
+          "capabilities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "model": "gpt-internal/glm-5.3",
+  "default_agent": "taskmaster",
+  "agents": {
+    "title": {
+      "model": "gpt-internal/deepseek-v4.1-flash"
+    },
+    "taskmaster": {
+      "model": "gpt-internal/glm-5.3#t01"
+    },
+    "architect": {
+      "model": "gpt-internal/glm-5.3#t02"
+    },
+    "censor": {
+      "model": "gpt-internal/glm-5.3#t05"
+    },
+    "developer": {
+      "model": "gpt-internal/glm-5.3#t04"
+    },
+    "reviewer": {
+      "model": "gpt-internal/glm-5.3#t02"
+    },
+    "tester": {
+      "model": "gpt-internal/glm-5.3#t02"
+    },
+    "investigator": {
+      "model": "gpt-internal/glm-5.3#t075"
+    },
+    "perf-analyst": {
+      "model": "gpt-internal/glm-5.3#t02"
+    }
+  },
+  "update": "disable",
+  "share": "disabled",
+  "snapshots": false,
+  "mcp": {
+    "timeout": {
+      "catalog": 600000,
+      "execution": 600000
+    },
+    "servers": {}
+  },
+  "permissions": [
+    {
+      "action": "edit",
+      "resource": "**",
+      "effect": "allow"
+    },
+    {
+      "action": "lsp",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "external_directory",
+      "resource": "*",
+      "effect": "ask"
+    },
+    {
+      "action": "external_directory",
+      "resource": "/tmp/opencode/**",
+      "effect": "allow"
+    },
+    {
+      "action": "external_directory",
+      "resource": "{env:PROJ_HOME}/**",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "git *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "rm *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "grep *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "find *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "ls *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "ninja *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "opt *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "llc *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "sort *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "xargs *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "sed *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "rg *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "head *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "tail *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "update_test_checks.py *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "update_analyze_test_checks.py*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "uv *",
+      "effect": "allow"
+    },
+    {
+      "action": "webfetch",
+      "resource": "*",
+      "effect": "ask"
+    },
+    {
+      "action": "websearch",
+      "resource": "*",
+      "effect": "ask"
+    }
+  ],
+  "policies": [
+    {
+      "action": "provider.use",
+      "resource": "openai",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "anthropic",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "google",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "google-vertex",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "github-copilot",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "amazon-bedrock",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "azure",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "openrouter",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "mistral",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "gitlab",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "opencode",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "deepseek",
+      "effect": "deny"
+    }
+  ],
+  "lsp": {
+    "clangd": {
+      "command": [
+        "clangd"
+      ],
+      "extensions": [
+        ".cpp",
+        ".hpp",
+        ".c",
+        ".h",
+        ".cc"
+      ]
+    },
+    "llvm-lsp-server": {
+      "command": [
+        "llvm-lsp-server"
+      ],
+      "extensions": [
+        ".ll"
+      ]
+    }
+  }
+}

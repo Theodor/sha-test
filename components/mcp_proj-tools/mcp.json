@@ -1,0 +1,14 @@
+{
+  "type": "local",
+  "command": [
+    "uv",
+    "run",
+    "--no-dev",
+    "--project",
+    "{env:PROJ_HOME}/components/mcp_proj-tools",
+    "python",
+    "{env:PROJ_HOME}/components/mcp_proj-tools/server.py"
+  ],
+  "environment": {},
+  "codemode": false
+}
