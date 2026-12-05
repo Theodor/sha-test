@@ -9,6 +9,7 @@ time, so updates to the team's configuration reach you, and your changes stay.
 |---|---|---|
 | `opencode.local.json` | OpenCode's `opencode.json` | OpenCode 2.x JSON, same keys |
 | `proj_env.local.yaml` | `proj_env.yaml` (repos, builds) | YAML, same keys |
+| `access.local.yaml` | what the agents can see and write | YAML, path: mode ([access.md](access.md)) |
 
 Each file uses the format of the file it overrides, so snippets from OpenCode's
 documentation or from the team's files can be pasted as they are.
@@ -64,6 +65,14 @@ Hide an agent you do not use:
 ```
 
 ## proj_env.local.yaml
+
+Tools from NFS instead of the image's (the agents get read access to them):
+
+```yaml
+tools:
+  boot_jdk: /nfs/tools/jdk-27
+  jtreg: /nfs/tools/jtreg-8.3
+```
 
 More parallel build jobs, and LLVM kept outside the workspace:
 

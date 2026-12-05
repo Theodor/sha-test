@@ -39,4 +39,8 @@ repos:
       fastdebug: { build_dir: build-fastdebug, debug_level: fastdebug }
       release:   { build_dir: build-release,   debug_level: release }
 
-tools: {}
+# Pre-built tools. These paths are inside aij's opencode image; point them
+# elsewhere (e.g. NFS) in proj_env.local.yaml.
+tools:
+  boot_jdk: /opt/boot-jdk      # configure --with-boot-jdk
+  jtreg: /opt/jtreg            # configure --with-jtreg

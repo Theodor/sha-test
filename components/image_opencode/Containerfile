@@ -64,6 +64,31 @@ RUN update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-11 100 \
 # RUN update-ca-certificates
 
 # ---------------------------------------------------------------------------
+# Section 1b: boot JDK and jtreg for OpenJDK builds and tests
+# ---------------------------------------------------------------------------
+
+# Pinned and checksum-verified. The URLs are build arguments so a site can
+# point them at a mirror (e.g. Nexus). proj_env.yaml's `tools:` names these
+# paths; a local proj_env.local.yaml can point elsewhere (e.g. NFS).
+# Temurin 27: the boot JDK for OpenJDK 27/28 sources (the boot JDK is the
+# previous or the same release).
+ARG BOOT_JDK_URL=https://github.com/adoptium/temurin27-binaries/releases/download/jdk-27.0.1.1%2B4/OpenJDK27U-jdk_x64_linux_hotspot_27.0.1.1_4.tar.gz
+ARG BOOT_JDK_SHA256=005e57ee860978acfeeff1be2b30f770664fe2b941e9b803c61c76992086d107
+ARG JTREG_URL=https://builds.shipilev.net/jtreg/jtreg-8.3+1.zip
+ARG JTREG_SHA256=be022096efaf34725067ec728c43bee42cb73618ede3e71b895b3d9b0c4e6924
+RUN curl -fsSL -o /tmp/jdk.tar.gz "${BOOT_JDK_URL}" \
+ && echo "${BOOT_JDK_SHA256}  /tmp/jdk.tar.gz" | sha256sum -c - \
+ && mkdir -p /opt/boot-jdk \
+ && tar -xzf /tmp/jdk.tar.gz -C /opt/boot-jdk --strip-components=1 \
+ && rm /tmp/jdk.tar.gz \
+ && curl -fsSL -o /tmp/jtreg.zip "${JTREG_URL}" \
+ && echo "${JTREG_SHA256}  /tmp/jtreg.zip" | sha256sum -c - \
+ && unzip -q /tmp/jtreg.zip -d /opt \
+ && rm /tmp/jtreg.zip \
+ && /opt/boot-jdk/bin/java -version \
+ && test -f /opt/jtreg/lib/jtreg.jar
+
+# ---------------------------------------------------------------------------
 # Section 2: uv + Python
 # ---------------------------------------------------------------------------
 

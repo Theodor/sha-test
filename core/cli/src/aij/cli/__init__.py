@@ -33,6 +33,7 @@ from aij.core.telemetry import get_telemetry, init_telemetry
 if TYPE_CHECKING:
     from collections.abc import Generator
 
+    from aij.catalog.access import Plan
     from aij.catalog.selection import Selection
     from aij.podman.env import Podman
 
@@ -50,6 +51,7 @@ OPENCODE_CONTAINER = "opencode-opencode"
 OPENCODE_URL = "http://127.0.0.1:4096"
 LOCAL_OPENCODE = "opencode.local.json"
 LOCAL_PROJ_ENV = "proj_env.local.yaml"
+LOCAL_ACCESS = "access.local.yaml"
 
 
 def _proj_home() -> Path:
@@ -389,6 +391,7 @@ def _up(profile_name: str, *, force: bool = False) -> _Up:
         kube_yaml,
         {"AIJ_HOME": str(podman.aij_home), **ready.env},
     )
+    _apply_access(selection, proj_home, podman.aij_home, kube_yaml)
     specs = [ImageBuildSpec(f"localhost/{c.name}", c.path) for c in selection.images]
     try:
         build_images(podman, specs)
@@ -404,6 +407,7 @@ def _up(profile_name: str, *, force: bool = False) -> _Up:
         "rendered config": rendered,
         LOCAL_OPENCODE: local_config,
         LOCAL_PROJ_ENV: local_env,
+        LOCAL_ACCESS: proj_home / LOCAL_ACCESS,
     }
     inputs.update({ident: c.path for ident, c in selection.components.items()})
     digests = fingerprints(podman, inputs, [s.tag for s in specs])
@@ -427,6 +431,59 @@ def _up(profile_name: str, *, force: bool = False) -> _Up:
     now = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
     stamp.write_text(json.dumps({"time": now, "digests": digests}, indent=1) + "\n")
     return _Up(ready, restarted=True, since=now)
+
+
+def _access_plan(selection: Selection, proj_home: Path, aij_home: Path) -> Plan:
+    from aij.catalog import access
+    from aij.catalog.projenv import load_yaml_mapping
+
+    env_file = proj_home / ".aij" / "rendered" / "proj_env.yaml"
+    proj_env = load_yaml_mapping(env_file) if env_file.is_file() else {}
+    return access.plan(
+        proj_home=proj_home,
+        aij_home=aij_home,
+        proj_env=proj_env,
+        team=access.team_file(selection),
+        local=proj_home / LOCAL_ACCESS,
+    )
+
+
+def _apply_access(
+    selection: Selection, proj_home: Path, aij_home: Path, kube_yaml: Path
+) -> None:
+    """Mount what the access rules allow into the opencode container."""
+    import json
+
+    from aij.catalog import access
+    from aij.podman.kube import pod_names
+
+    if "opencode" not in pod_names(kube_yaml):
+        return
+    try:
+        the_plan = access.create_missing_dirs(
+            _access_plan(selection, proj_home, aij_home), proj_home
+        )
+    except ValueError as exc:
+        logger.error("%s", exc)
+        raise typer.Exit(code=1) from exc
+    for rule in the_plan.missing:
+        logger.info("not mounted (does not exist): %s (%s)", rule.path, rule.source)
+    access.apply_to_kube(kube_yaml, "opencode", "opencode", the_plan.mounts)
+    rendered = kube_yaml.parent
+    note = rendered / "access.md"
+    note.write_text(access.describe(the_plan))
+    config = rendered / "opencode.json"
+    if config.is_file():
+        data = cast("dict[str, object]", json.loads(config.read_text()))
+        listed = data.get("instructions")
+        instructions = (
+            [str(i) for i in cast("list[object]", listed)]
+            if isinstance(listed, list)
+            else []
+        )
+        if str(note) not in instructions:
+            data["instructions"] = [*instructions, str(note)]
+            config.write_text(json.dumps(data, indent=2) + "\n")
 
 
 def _opencode_running(podman: Podman) -> bool:
@@ -555,6 +612,72 @@ def config(
             if effective is not None:
                 typer.echo(f"  effective: {effective}")
         typer.echo("print one: aij config opencode | aij config proj-env")
+
+
+_ACCESS_MODES = ("read", "write", "hide", "reset")
+
+
+@app.command()
+def access(
+    path: Annotated[
+        str | None, typer.Argument(help="A host path: show or set its access")
+    ] = None,
+    mode: Annotated[
+        str | None,
+        typer.Argument(help="read | write | hide | reset (drop your rule)"),
+    ] = None,
+    profile: Annotated[
+        str, typer.Option("--profile", "-p", help="Profile name")
+    ] = "proj",
+) -> None:
+    """Show or change what the agents' pod can see and write."""
+    with _command_span("access", mode=mode or ""):
+        from aij.catalog import access as acc
+        from aij.catalog.catalog import Catalog
+        from aij.catalog.projenv import render_proj_env
+        from aij.catalog.selection import resolve_profile
+        from aij.podman.env import Podman
+
+        logging.getLogger("aij").setLevel(logging.WARNING)
+        proj_home = _proj_home()
+        aij_home = Podman().aij_home
+        selection = resolve_profile(Catalog.load(aij_home / "components"), profile)
+        local = proj_home / LOCAL_ACCESS
+        if mode is not None:
+            if path is None or mode not in _ACCESS_MODES:
+                typer.echo(f"mode must be one of: {', '.join(_ACCESS_MODES)}", err=True)
+                raise typer.Exit(code=2)
+            key = os.path.abspath(os.path.expanduser(path))  # noqa: PTH100, PTH111
+            acc.set_local_rule(local, key, None if mode == "reset" else mode)
+            typer.echo(
+                f"{local}: {key}: {mode}. Takes effect at the next `aij up` "
+                "(restarts the pods)."
+            )
+        rendered = proj_home / ".aij" / "rendered"
+        try:
+            render_proj_env(
+                selection, proj_home / LOCAL_PROJ_ENV, rendered / "proj_env.yaml"
+            )
+            the_plan = _access_plan(selection, proj_home, aij_home)
+        except (ValueError, TypeError) as exc:
+            logger.error("%s", exc)
+            raise typer.Exit(code=1) from exc
+        if path is not None:
+            target = os.path.abspath(os.path.expanduser(path))  # noqa: PTH100, PTH111
+            rule = the_plan.lookup(target)
+            if rule is None or rule.mode == "hide":
+                typer.echo(f"{target}: not visible to the agents")
+            else:
+                typer.echo(
+                    f"{target}: {rule.mode} (rule {rule.path}, from {rule.source})"
+                )
+            return
+        for rule in the_plan.rules:
+            note = " (does not exist: not mounted)" if rule in the_plan.missing else ""
+            typer.echo(f"{rule.mode:5}  {rule.path}  [{rule.source}]{note}")
+        typer.echo("Anything else on the host is not visible to the agents.")
+        state = "your rules" if local.is_file() else "none"
+        typer.echo(f"{local}: {state}. Change: aij access <path> read|write|hide|reset")
 
 
 @app.command()

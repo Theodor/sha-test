@@ -39,21 +39,13 @@ spec:
           value: ${OPENCODE_SERVER_PASSWORD}
         - name: OPENCODE_EXPERIMENTAL_LSP_TOOL
           value: ${OPENCODE_EXPERIMENTAL_LSP_TOOL}
+      # The workspace and other host paths are added by aij from the access
+      # rules (access.yaml here, $PROJ_HOME/access.local.yaml): see
+      # docs/guide/access.md.
       volumeMounts:
-        - name: home
-          mountPath: ${PROJ_HOME}
-        - name: aij
-          mountPath: ${AIJ_HOME}
-          readOnly: true
         - name: opencode-data
           mountPath: /root/.local/share/opencode
   volumes:
-    - name: home
-      hostPath:
-        path: ${PROJ_HOME}
-    - name: aij
-      hostPath:
-        path: ${AIJ_HOME}
     - name: opencode-data
       hostPath:
         path: ${PROJ_HOME}/.aij/opencode-data

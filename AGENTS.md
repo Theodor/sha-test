@@ -126,7 +126,15 @@ tarball once with `tools/build-podman` and stages it on the shared tools directo
   into overrides once (`.aij/legacy-checked`). The pod sets
   `OPENCODE_DISABLE_PROJECT_CONFIG=1` and `PROJ_ENV_FILE`. See
   `docs/guide/customize.md`.
-- The CLI is a Typer app. `setup`, `config`, `init`, `check`, `podman`, `ls`, `up` and
+- Access rules (`aij.catalog.access`): the opencode pod mounts no host path of
+  its own besides its session data; `aij up` adds bind mounts from rules
+  (path: read|write|hide) derived from `proj_env.yaml` (repo homes and
+  worktrees write, existing tools paths read), the team's
+  `pod_opencode/access.yaml` merged with `$PROJ_HOME/access.local.yaml`, and
+  aij's own (`$AIJ_HOME` read, `.aij` hidden, `.aij/rendered` read). It writes
+  `.aij/rendered/access.md` and adds it to `instructions`. `aij access` shows
+  and edits the rules. See `docs/guide/access.md`.
+- The CLI is a Typer app. `setup`, `config`, `access`, `init`, `check`, `podman`, `ls`, `up` and
   `opencode` are implemented (they bootstrap and run the isolated Podman via `aij-podman`,
   list the component catalog via `aij-catalog`, or render+build+run a profile);
   the remaining README subcommands (`down`, `sync`, `checkout`) are

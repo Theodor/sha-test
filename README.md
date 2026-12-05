@@ -40,14 +40,20 @@ Then open http://127.0.0.1:4096 (user `opencode`, password in
 What the first run fetches, for networks with restricted access: uv and Podman
 from GitHub releases (checksum-pinned; `UV_DOWNLOAD_URL`, `UV_BIN_DIR` and
 `PODMAN_BIN_DIR` point elsewhere), the `ubuntu:20.04` image from Docker Hub,
-Ubuntu packages and a toolchain PPA, and the OpenCode installer from
-opencode.ai.
+Ubuntu packages and a toolchain PPA, the OpenCode installer from
+opencode.ai, and for OpenJDK a Temurin 27 boot JDK (GitHub) and jtreg 8.3
+(builds.shipilev.net), both checksum-pinned (build arguments `BOOT_JDK_URL`,
+`JTREG_URL` in `components/image_opencode/Containerfile`).
 
 To change models, permissions or build settings for yourself, see
 [docs/guide/customize.md](docs/guide/customize.md): you keep only your changes,
 in `opencode.local.json` and `proj_env.local.yaml`, and aij merges them over
 the team's configuration. People coming from compiler-agents get their local
 changes carried over on the first run.
+
+The agents see only the workspace (writable) and the paths you allow, e.g. NFS
+read-only: `aij access /nfs/tools read`. See
+[docs/guide/access.md](docs/guide/access.md).
 
 ## Get started
 
@@ -92,6 +98,8 @@ setup and troubleshooting.
   the workspace, and the values the profile asks for. `aij up` runs it too.
 - `aij config [opencode|proj-env]` - Show your local overrides and the
   effective configuration.
+- `aij access [PATH [read|write|hide|reset]]` - Show or change what the
+  agents' pod can see and write (`$PROJ_HOME/access.local.yaml`).
 - `aij init` - Install aij's Podman under `$AIJ_HOME` and verify OS requirements.
 - `aij check` - Verify the `$AIJ_HOME` installation.
 - `aij up [PROFILE]` - Make sure the profile's pods run and opencode serves

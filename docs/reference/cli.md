@@ -55,6 +55,7 @@ are empty stubs that log `not implemented yet` (error) and exit with code 1.
 | `aij init` | — | Install aij's Podman under `$AIJ_HOME` and verify OS requirements. On failure, prints a clean error with a link to [install.md](../guide/install.md). |
 | `aij check` | — | Verify the `$AIJ_HOME` installation. Prints ✅ for each passing requirement and ❌ for each failure, with a copy-paste fix command. Does not install or reinstall. On failure, prints a link to [install.md](../guide/install.md). |
 | `aij up` | `[PROFILE]` | Spin up podman containers. |
+| `aij access` | `[PATH [read\|write\|hide\|reset]]` | Show the access rules for the agents' pod, what applies to `PATH`, or set your rule for `PATH` in `$PROJ_HOME/access.local.yaml`. See [access.md](../guide/access.md). |
 | `aij down` | — | Tear down podman containers. |
 | `aij sync` | — | Re-render and reconcile: show what changed and prompt to recreate affected pods. |
 | `aij checkout` | — | Populate working-directory git submodules. |

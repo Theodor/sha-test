@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+import yaml
 from typer.testing import CliRunner
 
 from aij.cli import app
@@ -677,3 +678,56 @@ def test_default_workspace_is_home_work(
     result = runner.invoke(app, ["config"])
     assert result.exit_code == 0
     assert str(home / "work" / "opencode.local.json") in result.stdout
+
+
+def _with_opencode_pod(components: Path) -> None:
+    pod = components / "pod_app" / "pod.yaml"
+    pod.write_text(pod.read_text().replace("name: app\n", "name: opencode\n", 2))
+    (components / "pod_app" / "access.yaml").write_text("${PROJ_HOME}: write\n")
+
+
+def test_up_mounts_from_access_rules(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    components = _build_up_catalog(fake_podman.aij_home)
+    _with_opencode_pod(components)
+    nfs = tmp_path / "nfs"
+    nfs.mkdir()
+    (fake_podman.proj_home / "access.local.yaml").write_text(f"{nfs}: read\n")
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    result = runner.invoke(app, ["up"])
+    assert result.exit_code == 0, result.stdout
+    rendered = fake_podman.proj_home / ".aij" / "rendered"
+    kube = yaml.safe_load((rendered / "kube.yaml").read_text())
+    mounts = {
+        m["mountPath"]: m["readOnly"]
+        for m in kube["spec"]["containers"][0]["volumeMounts"]
+        if m["name"].startswith("access-")
+    }
+    assert mounts[str(nfs)] is True
+    assert mounts[str(fake_podman.proj_home)] is False
+    config = json.loads((rendered / "opencode.json").read_text())
+    assert config["instructions"] == [str(rendered / "access.md")]
+    assert str(nfs) in (rendered / "access.md").read_text()
+
+
+def test_access_command_sets_and_shows_rules(
+    fake_podman: FakePodman, tmp_path: Path
+) -> None:
+    components = _build_up_catalog(fake_podman.aij_home)
+    _with_opencode_pod(components)
+    nfs = tmp_path / "nfs"
+    nfs.mkdir()
+    result = runner.invoke(app, ["access", str(nfs), "read"])
+    assert result.exit_code == 0, result.stdout
+    local = fake_podman.proj_home / "access.local.yaml"
+    assert yaml.safe_load(local.read_text()) == {str(nfs): "read"}
+    shown = runner.invoke(app, ["access", str(nfs / "x")])
+    assert f"{nfs / 'x'}: read (rule {nfs}" in shown.stdout
+    listing = runner.invoke(app, ["access"])
+    assert f"write  {fake_podman.proj_home}  [team]" in listing.stdout
+    assert "hide " in listing.stdout
+    assert "/etc: not visible" in runner.invoke(app, ["access", "/etc"]).stdout
+    runner.invoke(app, ["access", str(nfs), "reset"])
+    assert yaml.safe_load(local.read_text()) is None
+    assert runner.invoke(app, ["access", str(nfs), "rw"]).exit_code == 2
