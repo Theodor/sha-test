@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 from typing import TYPE_CHECKING
 
@@ -204,3 +205,44 @@ def test_describe_lists_writable_and_readonly(tmp_path: Path) -> None:
     note = access.describe(the_plan)
     assert f"- `{proj}`" in note.split("Read-only:")[0]
     assert "aij access <path> write" in note
+
+
+def test_running_mounts_and_differences() -> None:
+    inspect = json.dumps(
+        [
+            {"Type": "bind", "Destination": "/w", "RW": True},
+            {"Type": "bind", "Destination": "/n/", "RW": False},
+            {"Type": "tmpfs", "Destination": "/w/.aij"},
+            {"Type": "bind", "Destination": "/data", "RW": True},
+        ]
+    )
+    running = access.running_mounts(inspect, ignore=("/data",))
+    assert running == {"/w": "write", "/n": "read", "/w/.aij": "hide"}
+    planned = access.Plan(
+        rules=(),
+        mounts=(
+            Rule("/w", "read", "t"),
+            Rule("/w/.aij", "hide", "aij"),
+            Rule("/x", "read", "t"),
+        ),
+        missing=(),
+    )
+    assert access.differences(planned, running) == [
+        "- read /n",
+        "~ /w: write -> read",
+        "+ read /x",
+    ]
+    with pytest.raises(ValueError, match="Expecting"):
+        access.running_mounts("not json")
+
+
+def test_own_mounts_skips_access_mounts(tmp_path: Path) -> None:
+    kube = tmp_path / "kube.yaml"
+    kube.write_text(
+        "apiVersion: v1\nkind: Pod\nmetadata: {name: opencode}\n"
+        "spec:\n  containers:\n    - name: opencode\n      image: x\n"
+        "      volumeMounts:\n        - {name: data, mountPath: /root/data}\n"
+    )
+    access.apply_to_kube(kube, "opencode", "opencode", [Rule("/w", "write", "t")])
+    assert access.own_mounts(kube, "opencode", "opencode") == {"/root/data"}
+    assert access.own_mounts(tmp_path / "none.yaml", "opencode", "opencode") == set()

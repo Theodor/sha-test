@@ -105,7 +105,8 @@ setup and troubleshooting.
 - `aij up [PROFILE]` - Make sure the profile's pods run and opencode serves
   (for a browser or other clients). Pods are restarted only when something they
   depend on changed (rendered config, selected components, image IDs; tracked in
-  `$PROJ_HOME/.aij/up.json`), one is not running, or with `--force`. It ends
+  `$PROJ_HOME/.aij/up.json`), one is not running, the running opencode's
+  mounts differ from the access rules, or with `--force`. It ends
   with one of: up and unchanged since a given time; (re)started, with the
   reason (first start, what changed, which pod was down, forced); or failed,
   naming the step (image build, pod start, opencode server) with the last

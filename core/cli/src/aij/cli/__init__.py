@@ -52,6 +52,7 @@ OPENCODE_URL = "http://127.0.0.1:4096"
 LOCAL_OPENCODE = "opencode.local.json"
 LOCAL_PROJ_ENV = "proj_env.local.yaml"
 LOCAL_ACCESS = "access.local.yaml"
+_OPENCODE = ("opencode", "opencode")  # the agents' pod and its container
 
 
 def _proj_home() -> Path:
@@ -323,6 +324,7 @@ def _restart_reason(
     old: dict[str, object] | None,
     digests: dict[str, str],
     states: dict[str, str],
+    drift: list[str] | None = None,
 ) -> str | None:
     """Why the pods must be (re)started, or ``None`` when they need not be."""
     from aij.podman.kube import changed
@@ -342,6 +344,8 @@ def _restart_reason(
     down = [f"{n} {st}" for n, st in states.items() if st != "Running"]
     if down:
         return "not running: " + ", ".join(down)
+    if drift:
+        return "the running opencode's file access differs from the rules"
     return None
 
 
@@ -391,7 +395,7 @@ def _up(profile_name: str, *, force: bool = False) -> _Up:
         kube_yaml,
         {"AIJ_HOME": str(podman.aij_home), **ready.env},
     )
-    _apply_access(selection, proj_home, podman.aij_home, kube_yaml)
+    the_plan = _apply_access(selection, proj_home, podman.aij_home, kube_yaml)
     specs = [ImageBuildSpec(f"localhost/{c.name}", c.path) for c in selection.images]
     try:
         build_images(podman, specs)
@@ -412,13 +416,18 @@ def _up(profile_name: str, *, force: bool = False) -> _Up:
     inputs.update({ident: c.path for ident, c in selection.components.items()})
     digests = fingerprints(podman, inputs, [s.tag for s in specs])
     names = pod_names(kube_yaml)
+    drift = _access_drift(podman, the_plan, kube_yaml)
     reason = (
-        "forced" if force else _restart_reason(old, digests, pod_states(podman, names))
+        "forced"
+        if force
+        else _restart_reason(old, digests, pod_states(podman, names), drift)
     )
     if reason is None and old is not None:
         return _Up(ready, restarted=False, since=str(old.get("time", "?")))
 
     logger.info("starting pods (%s)", reason)
+    for line in drift:
+        logger.info("  access %s", line)
     stamp.unlink(missing_ok=True)
     try:
         play(podman, kube_yaml)
@@ -433,11 +442,12 @@ def _up(profile_name: str, *, force: bool = False) -> _Up:
     return _Up(ready, restarted=True, since=now)
 
 
-def _access_plan(selection: Selection, proj_home: Path, aij_home: Path) -> Plan:
+def _access_plan(
+    selection: Selection, proj_home: Path, aij_home: Path, env_file: Path
+) -> Plan:
     from aij.catalog import access
     from aij.catalog.projenv import load_yaml_mapping
 
-    env_file = proj_home / ".aij" / "rendered" / "proj_env.yaml"
     proj_env = load_yaml_mapping(env_file) if env_file.is_file() else {}
     return access.plan(
         proj_home=proj_home,
@@ -450,7 +460,7 @@ def _access_plan(selection: Selection, proj_home: Path, aij_home: Path) -> Plan:
 
 def _apply_access(
     selection: Selection, proj_home: Path, aij_home: Path, kube_yaml: Path
-) -> None:
+) -> Plan | None:
     """Mount what the access rules allow into the opencode container."""
     import json
 
@@ -458,18 +468,19 @@ def _apply_access(
     from aij.podman.kube import pod_names
 
     if "opencode" not in pod_names(kube_yaml):
-        return
+        return None
+    rendered = kube_yaml.parent
     try:
         the_plan = access.create_missing_dirs(
-            _access_plan(selection, proj_home, aij_home), proj_home
+            _access_plan(selection, proj_home, aij_home, rendered / "proj_env.yaml"),
+            proj_home,
         )
     except ValueError as exc:
         logger.error("%s", exc)
         raise typer.Exit(code=1) from exc
     for rule in the_plan.missing:
         logger.info("not mounted (does not exist): %s (%s)", rule.path, rule.source)
-    access.apply_to_kube(kube_yaml, "opencode", "opencode", the_plan.mounts)
-    rendered = kube_yaml.parent
+    access.apply_to_kube(kube_yaml, *_OPENCODE, the_plan.mounts)
     note = rendered / "access.md"
     note.write_text(access.describe(the_plan))
     config = rendered / "opencode.json"
@@ -484,6 +495,37 @@ def _apply_access(
         if str(note) not in instructions:
             data["instructions"] = [*instructions, str(note)]
             config.write_text(json.dumps(data, indent=2) + "\n")
+    return the_plan
+
+
+def _running_access(podman: Podman, kube_yaml: Path) -> dict[str, str] | None:
+    """Return the opencode container's mounts as modes (``None``: no container)."""
+    from aij.catalog.access import own_mounts, running_mounts
+
+    result = podman.cmd(
+        "container",
+        "inspect",
+        "--format",
+        "{{json .Mounts}}",
+        OPENCODE_CONTAINER,
+        capture_output=True,
+    )
+    if result.returncode != 0:
+        return None
+    try:
+        return running_mounts(result.stdout, ignore=own_mounts(kube_yaml, *_OPENCODE))
+    except ValueError:
+        return None
+
+
+def _access_drift(podman: Podman, the_plan: Plan | None, kube_yaml: Path) -> list[str]:
+    """How the running opencode's mounts differ from ``the_plan``."""
+    from aij.catalog.access import differences
+
+    if the_plan is None:
+        return []
+    running = _running_access(podman, kube_yaml)
+    return [] if running is None else differences(the_plan, running)
 
 
 def _opencode_running(podman: Podman) -> bool:
@@ -577,6 +619,8 @@ def config(
 ) -> None:
     """Show the effective configuration and your local overrides."""
     with _command_span("config", what=what or ""):
+        import tempfile
+
         from aij.catalog.catalog import Catalog
         from aij.catalog.projenv import render_proj_env
         from aij.catalog.selection import resolve_profile
@@ -590,31 +634,72 @@ def config(
         selection = resolve_profile(
             Catalog.load(Podman().aij_home / "components"), profile
         )
-        rendered = proj_home / ".aij" / "rendered"
         local_oc, local_env = proj_home / LOCAL_OPENCODE, proj_home / LOCAL_PROJ_ENV
-        try:
-            oc = render_opencode(selection, rendered, local_oc).opencode_json
-            env = render_proj_env(selection, local_env, rendered / "proj_env.yaml")
-        except (ValueError, TypeError) as exc:
-            logger.error("%s", exc)
-            raise typer.Exit(code=1) from exc
-        files = {"opencode": oc, "proj-env": env}
-        if what is not None:
-            path = files.get(what)
-            if path is None:
-                logger.error("unknown or missing: %s (opencode | proj-env)", what)
-                raise typer.Exit(code=1)
-            typer.echo(path.read_text(), nl=False)
-            return
-        for local, effective in ((local_oc, oc), (local_env, env)):
+        # Render into a scratch directory: the live one is the running pod's.
+        with tempfile.TemporaryDirectory(prefix="aij-preview-") as tmp:
+            try:
+                oc = render_opencode(selection, Path(tmp), local_oc).opencode_json
+                env = render_proj_env(selection, local_env, Path(tmp) / "proj_env.yaml")
+            except (ValueError, TypeError) as exc:
+                logger.error("%s", exc)
+                raise typer.Exit(code=1) from exc
+            files = {"opencode": oc, "proj-env": env}
+            if what is not None:
+                path = files.get(what)
+                if path is None:
+                    logger.error("unknown or missing: %s (opencode | proj-env)", what)
+                    raise typer.Exit(code=1)
+                typer.echo(path.read_text(), nl=False)
+                return
+        for local in (local_oc, local_env):
             state = "your overrides" if local.is_file() else "none (team defaults)"
             typer.echo(f"{local}: {state}")
-            if effective is not None:
-                typer.echo(f"  effective: {effective}")
-        typer.echo("print one: aij config opencode | aij config proj-env")
+        typer.echo(
+            "print the effective file: aij config opencode | aij config proj-env"
+        )
 
 
 _ACCESS_MODES = ("read", "write", "hide", "reset")
+
+
+def _preview_access(profile: str) -> tuple[Path, Podman, Plan]:
+    """Compute the access plan from the current files, not touching the live pod."""
+    import tempfile
+
+    from aij.catalog.catalog import Catalog
+    from aij.catalog.projenv import render_proj_env
+    from aij.catalog.selection import resolve_profile
+    from aij.podman.env import Podman
+
+    proj_home = _proj_home()
+    podman = Podman()
+    selection = resolve_profile(Catalog.load(podman.aij_home / "components"), profile)
+    with tempfile.TemporaryDirectory(prefix="aij-preview-") as tmp:
+        env_file = Path(tmp) / "proj_env.yaml"
+        try:
+            render_proj_env(selection, proj_home / LOCAL_PROJ_ENV, env_file)
+            the_plan = _access_plan(selection, proj_home, podman.aij_home, env_file)
+        except (ValueError, TypeError) as exc:
+            logger.error("%s", exc)
+            raise typer.Exit(code=1) from exc
+    return proj_home, podman, the_plan
+
+
+def _live_kube(proj_home: Path) -> Path:
+    return proj_home / ".aij" / "rendered" / "kube.yaml"
+
+
+def _running_drift(podman: Podman, the_plan: Plan, proj_home: Path) -> list[str] | None:
+    """Drift of the running opencode from ``the_plan``; ``None``: not running."""
+    if not podman.bin.is_file():
+        return None
+    try:
+        podman.ensure()
+    except FileNotFoundError, RuntimeError, OSError:
+        return None
+    if not _opencode_running(podman):
+        return None
+    return _access_drift(podman, the_plan, _live_kube(proj_home))
 
 
 @app.command()
@@ -633,36 +718,18 @@ def access(
     """Show or change what the agents' pod can see and write."""
     with _command_span("access", mode=mode or ""):
         from aij.catalog import access as acc
-        from aij.catalog.catalog import Catalog
-        from aij.catalog.projenv import render_proj_env
-        from aij.catalog.selection import resolve_profile
-        from aij.podman.env import Podman
 
         logging.getLogger("aij").setLevel(logging.WARNING)
-        proj_home = _proj_home()
-        aij_home = Podman().aij_home
-        selection = resolve_profile(Catalog.load(aij_home / "components"), profile)
-        local = proj_home / LOCAL_ACCESS
         if mode is not None:
             if path is None or mode not in _ACCESS_MODES:
                 typer.echo(f"mode must be one of: {', '.join(_ACCESS_MODES)}", err=True)
                 raise typer.Exit(code=2)
+            local = _proj_home() / LOCAL_ACCESS
             key = os.path.abspath(os.path.expanduser(path))  # noqa: PTH100, PTH111
             acc.set_local_rule(local, key, None if mode == "reset" else mode)
-            typer.echo(
-                f"{local}: {key}: {mode}. Takes effect at the next `aij up` "
-                "(restarts the pods)."
-            )
-        rendered = proj_home / ".aij" / "rendered"
-        try:
-            render_proj_env(
-                selection, proj_home / LOCAL_PROJ_ENV, rendered / "proj_env.yaml"
-            )
-            the_plan = _access_plan(selection, proj_home, aij_home)
-        except (ValueError, TypeError) as exc:
-            logger.error("%s", exc)
-            raise typer.Exit(code=1) from exc
-        if path is not None:
+            typer.echo(f"{local}: {key}: {mode}")
+        proj_home, podman, the_plan = _preview_access(profile)
+        if path is not None and mode is None:
             target = os.path.abspath(os.path.expanduser(path))  # noqa: PTH100, PTH111
             rule = the_plan.lookup(target)
             if rule is None or rule.mode == "hide":
@@ -671,13 +738,45 @@ def access(
                 typer.echo(
                     f"{target}: {rule.mode} (rule {rule.path}, from {rule.source})"
                 )
-            return
-        for rule in the_plan.rules:
-            note = " (does not exist: not mounted)" if rule in the_plan.missing else ""
-            typer.echo(f"{rule.mode:5}  {rule.path}  [{rule.source}]{note}")
-        typer.echo("Anything else on the host is not visible to the agents.")
-        state = "your rules" if local.is_file() else "none"
-        typer.echo(f"{local}: {state}. Change: aij access <path> read|write|hide|reset")
+        elif mode is None:
+            for rule in the_plan.rules:
+                note = (
+                    " (does not exist: not mounted)" if rule in the_plan.missing else ""
+                )
+                typer.echo(f"{rule.mode:5}  {rule.path}  [{rule.source}]{note}")
+            typer.echo("Anything else on the host is not visible to the agents.")
+            local = proj_home / LOCAL_ACCESS
+            state = "your rules" if local.is_file() else "none"
+            typer.echo(
+                f"{local}: {state}. Change: aij access <path> read|write|hide|reset"
+            )
+        _report_drift(_running_drift(podman, the_plan, proj_home))
+
+
+def _opencode_drift(podman: Podman) -> list[str]:
+    """Access drift of the running opencode; empty when it cannot be told."""
+    from aij.catalog.resolver import CycleError, ResolutionError
+
+    try:
+        proj_home, _, the_plan = _preview_access("proj")
+    except (typer.Exit, ResolutionError, CycleError, OSError) as exc:
+        logger.debug("access rules not checked: %s", exc)
+        return []
+    return _access_drift(podman, the_plan, _live_kube(proj_home))
+
+
+def _report_drift(drift: list[str] | None) -> None:
+    if drift is None:
+        typer.echo("opencode is not running: the rules apply when it starts.")
+    elif not drift:
+        typer.echo("The running opencode has these rules in effect.")
+    else:
+        typer.echo("The running opencode does not have these rules yet:")
+        for line in drift:
+            typer.echo(f"  {line}")
+        typer.echo(
+            "Apply them: aij up (restarts opencode; runs in progress are interrupted)."
+        )
 
 
 @app.command()
@@ -730,6 +829,19 @@ def opencode(
             raise typer.Exit(code=1) from exc
         if _opencode_running(podman):
             proj_home = _proj_home()
+            drift = _opencode_drift(podman)
+            if drift:
+                logger.warning(
+                    "the running opencode does not have the current access rules:"
+                )
+                for line in drift:
+                    logger.warning("  %s", line)
+                if _ask(
+                    "Restart opencode to apply them (runs in progress are interrupted)?"
+                ):
+                    _up("proj")
+                    if not _wait_for_server():
+                        _fail(podman, "opencode server", f"no answer at {OPENCODE_URL}")
         else:
             logger.info("opencode is not running; starting profile proj")
             proj_home = _up("proj").ready.proj_home

@@ -23,6 +23,7 @@ Keys may start with ``~`` or use ``${PROJ_HOME}`` / ``${HOME}``.
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 from dataclasses import dataclass
@@ -41,6 +42,7 @@ if TYPE_CHECKING:
 TEAM_FILE = "access.yaml"
 LOCAL_FILE = "access.local.yaml"
 MODES = ("read", "write", "hide")
+_VOLUME_PREFIX = "access-"
 
 
 @dataclass(frozen=True)
@@ -292,7 +294,7 @@ def apply_to_kube(
     volumes = spec.setdefault("volumes", [])
     volume_mounts = cont.setdefault("volumeMounts", [])
     for index, rule in enumerate(mounts):
-        name = f"access-{index}"
+        name = f"{_VOLUME_PREFIX}{index}"
         if rule.mode == "hide":
             volumes.append({"name": name, "emptyDir": {"medium": "Memory"}})
         else:
@@ -348,6 +350,90 @@ def set_local_rule(local: Path, key: str, mode: str | None) -> None:
             kept.append(LOCAL_HEADER.rstrip("\n"))
         kept.append(f"{key}: {mode}")
     local.write_text("\n".join(kept) + "\n")
+
+
+def own_mounts(kube_yaml: Path, pod: str, container: str) -> set[str]:
+    """Return the destinations a container mounts by its pod definition.
+
+    These are not access rules (e.g. opencode's session data), so a
+    comparison with the running container leaves them out.
+    """
+    if not kube_yaml.is_file():
+        return set()
+    found: set[str] = set()
+    for doc in yaml.safe_load_all(kube_yaml.read_text()):
+        for cont in _containers(doc, pod):
+            if cont.get("name") != container:
+                continue
+            for mount in _dicts(cont.get("volumeMounts")):
+                if not str(mount.get("name", "")).startswith(_VOLUME_PREFIX):
+                    found.add(os.path.normpath(str(mount.get("mountPath"))))
+    return found
+
+
+def _dicts(value: object) -> list[dict[str, object]]:
+    items = cast("list[object]", value) if isinstance(value, list) else []
+    return [cast("dict[str, object]", i) for i in items if isinstance(i, dict)]
+
+
+def _containers(doc: object, pod: str) -> list[dict[str, object]]:
+    if not isinstance(doc, dict):
+        return []
+    data = cast("dict[str, object]", doc)
+    meta = data.get("metadata")
+    name = (
+        cast("dict[str, object]", meta).get("name") if isinstance(meta, dict) else None
+    )
+    spec = data.get("spec")
+    if data.get("kind") != "Pod" or name != pod or not isinstance(spec, dict):
+        return []
+    return _dicts(cast("dict[str, object]", spec).get("containers"))
+
+
+def running_mounts(inspect_json: str, ignore: Iterable[str] = ()) -> dict[str, str]:
+    """Map a container's mounts (``podman inspect`` ``.Mounts`` JSON) to modes.
+
+    A bind mount is ``read`` or ``write``; any other mount (aij's ``hide``
+    empty directories) is ``hide``. Destinations in ``ignore`` are left out.
+    Raises ``ValueError`` on unreadable JSON.
+    """
+    data: object = json.loads(inspect_json or "[]")
+    skipped = {os.path.normpath(p) for p in ignore}
+    found: dict[str, str] = {}
+    for item in cast("list[object]", data) if isinstance(data, list) else []:
+        if not isinstance(item, dict):
+            continue
+        mount = cast("dict[str, object]", item)
+        dest = mount.get("Destination")
+        if not isinstance(dest, str) or os.path.normpath(dest) in skipped:
+            continue
+        if mount.get("Type") == "bind":
+            mode = "write" if mount.get("RW") else "read"
+        else:
+            mode = "hide"
+        found[os.path.normpath(dest)] = mode
+    return found
+
+
+def differences(the_plan: Plan, running: Mapping[str, str]) -> list[str]:
+    """List how the running mounts differ from the plan, one line each.
+
+    ``+ read /p``: planned, not in effect; ``- write /p``: in effect, no longer
+    planned; ``~ /p: read -> write``: in effect with another mode.
+    """
+    planned = {r.path: r.mode for r in the_plan.mounts}
+    lines: list[str] = []
+    for path in sorted(set(planned) | set(running)):
+        new, old = planned.get(path), running.get(path)
+        if new == old:
+            continue
+        if old is None:
+            lines.append(f"+ {new} {path}")
+        elif new is None:
+            lines.append(f"- {old} {path}")
+        else:
+            lines.append(f"~ {path}: {old} -> {new}")
+    return lines
 
 
 LOCAL_HEADER = """\

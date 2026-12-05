@@ -24,6 +24,7 @@ case "$1" in
   --version) echo "podman version 5.8.4"; exit 0 ;;
 esac
 printf '%s\\n' "$*" >> "$AIJ_HOME/.local/podman-calls.log"
+case "$*" in *Mounts*) echo "${FAKE_MOUNTS:-[]}"; exit 0 ;; esac
 if [ "$1" = container ]; then echo "${FAKE_OPENCODE_RUNNING:-true}"; exit 0; fi
 if [ "$1" = kube ] && [ -n "$FAKE_POD_STATE_FILE" ]; then
   rm -f "$FAKE_POD_STATE_FILE"
@@ -731,3 +732,82 @@ def test_access_command_sets_and_shows_rules(
     runner.invoke(app, ["access", str(nfs), "reset"])
     assert yaml.safe_load(local.read_text()) is None
     assert runner.invoke(app, ["access", str(nfs), "rw"]).exit_code == 2
+
+
+def _running_mounts_json(proj_home: Path) -> str:
+    kube = yaml.safe_load((proj_home / ".aij" / "rendered" / "kube.yaml").read_text())
+    volumes = {v["name"]: v for v in kube["spec"]["volumes"]}
+    return json.dumps(
+        [
+            {
+                "Type": "bind" if "hostPath" in volumes[m["name"]] else "tmpfs",
+                "Destination": m["mountPath"],
+                "RW": not m.get("readOnly", False),
+            }
+            for m in kube["spec"]["containers"][0]["volumeMounts"]
+        ]
+    )
+
+
+def test_up_restarts_when_running_access_differs(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    components = _build_up_catalog(fake_podman.aij_home)
+    _with_opencode_pod(components)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    monkeypatch.setenv("FAKE_MOUNTS", _running_mounts_json(fake_podman.proj_home))
+    same = runner.invoke(app, ["up"])
+    assert "unchanged since" in same.stdout
+
+    nfs = tmp_path / "nfs"
+    nfs.mkdir()
+    stale = json.loads(_running_mounts_json(fake_podman.proj_home))
+    stale.append({"Type": "bind", "Destination": str(nfs), "RW": True})
+    monkeypatch.setenv("FAKE_MOUNTS", json.dumps(stale))
+    result = runner.invoke(app, ["up"])
+    assert "file access differs" in result.stdout
+    assert f"access - write {nfs}" in result.stdout
+    assert "(re)started" in result.stdout
+
+
+def test_access_reports_running_drift(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    components = _build_up_catalog(fake_podman.aij_home)
+    _with_opencode_pod(components)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    monkeypatch.setenv("FAKE_MOUNTS", _running_mounts_json(fake_podman.proj_home))
+    assert "has these rules in effect" in runner.invoke(app, ["access"]).stdout
+
+    nfs = tmp_path / "nfs"
+    nfs.mkdir()
+    result = runner.invoke(app, ["access", str(nfs), "read"])
+    assert "does not have these rules yet" in result.stdout
+    assert f"+ read {nfs}" in result.stdout
+    assert "aij up" in result.stdout
+
+    monkeypatch.setenv("FAKE_OPENCODE_RUNNING", "false")
+    assert "not running" in runner.invoke(app, ["access"]).stdout
+
+
+def test_opencode_warns_about_access_drift_without_restart(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    components = _build_up_catalog(fake_podman.aij_home)
+    _with_opencode_pod(components)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    monkeypatch.setenv("FAKE_MOUNTS", _running_mounts_json(fake_podman.proj_home))
+    nfs = tmp_path / "nfs"
+    nfs.mkdir()
+    (fake_podman.proj_home / "access.local.yaml").write_text(f"{nfs}: read\n")
+    before = len(fake_podman.calls())
+    result = runner.invoke(app, ["opencode"])
+    assert result.exit_code == 0
+    assert f"+ read {nfs}" in result.stdout
+    assert "[auto-no]" in result.stdout
+    calls = fake_podman.calls()[before:]
+    assert not any("kube play" in c for c in calls)
+    assert calls[-1].endswith("opencode --server http://127.0.0.1:4096")

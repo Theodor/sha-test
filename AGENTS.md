@@ -133,7 +133,12 @@ tarball once with `tools/build-podman` and stages it on the shared tools directo
   `pod_opencode/access.yaml` merged with `$PROJ_HOME/access.local.yaml`, and
   aij's own (`$AIJ_HOME` read, `.aij` hidden, `.aij/rendered` read). It writes
   `.aij/rendered/access.md` and adds it to `instructions`. `aij access` shows
-  and edits the rules. See `docs/guide/access.md`.
+  and edits the rules. The running container's mounts (`podman container
+  inspect`, minus the pod's own mounts) are compared with the plan
+  (`access.differences`): `aij up` restarts on a difference, `aij access`
+  reports it, `aij opencode` warns and offers a restart. `aij config` and
+  `aij access` render into a scratch directory, never the live
+  `.aij/rendered`. See `docs/guide/access.md`.
 - The CLI is a Typer app. `setup`, `config`, `access`, `init`, `check`, `podman`, `ls`, `up` and
   `opencode` are implemented (they bootstrap and run the isolated Podman via `aij-podman`,
   list the component catalog via `aij-catalog`, or render+build+run a profile);

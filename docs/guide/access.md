@@ -52,8 +52,32 @@ ${PROJ_HOME}/notes: hide
 /nfs/team/shared: null     # drop a team rule
 ```
 
-Paths are absolute, or start with `~`, `${HOME}` or `${PROJ_HOME}`. Changes
-take effect at the next `aij up`, which restarts the pods because of them.
+Paths are absolute, or start with `~`, `${HOME}` or `${PROJ_HOME}`.
+
+## Is the running opencode up to date?
+
+The pod gets its mounts when it starts, so a changed rule needs a restart.
+aij compares the rules with the mounts the running opencode container
+actually has (as Podman reports them), not with a record of what it started:
+
+- `aij access` ends by saying whether the running opencode has these rules,
+  and if not, lists the differences:
+
+  ```
+  The running opencode does not have these rules yet:
+    + read /nfs/tools            (allowed, not mounted yet)
+    - write /nfs/old             (mounted, no longer allowed)
+    ~ /home/me/work/llvm: write -> read
+  Apply them: aij up (restarts opencode; runs in progress are interrupted).
+  ```
+
+- `aij up` restarts opencode when they differ, even if nothing else changed,
+  and prints the same lines with the reason. When they match and nothing else
+  changed, it leaves opencode running.
+- `aij opencode` warns when they differ and asks whether to restart before
+  opening the TUI (without a terminal it only warns).
+
+Restarting interrupts runs in progress; saved sessions stay.
 
 A rule for a path that does not exist is not mounted (`aij access` marks it),
 except that a missing `write` directory inside the workspace named in a rules
