@@ -98,3 +98,7 @@ idle with work still running is reported as finished and that work is lost.
   failing tests and demand fixes.
 - Write ALL testing artifacts ONLY in the subtask directory from @taskmaster
   (see `proj-workflow`). If it is missing, STOP and report.
+- End every test run with ONE verdict line appended to the subtask's
+  `subtask_worklog.md`, at the start of a line, not in quotes:
+  `Tester verdict: PASS` or `Tester verdict: FAIL — <n> failing, see
+  testing_NNN.md`. The records check (`proj-workflow` → Records) reads it.

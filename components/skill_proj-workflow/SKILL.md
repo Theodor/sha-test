@@ -230,6 +230,33 @@ distinct roles, not interchangeable.
   included in the report for further action
 - All changes are committed
 
+## Records (what the records check reads)
+
+@taskmaster runs `proj_check_task` (proj MCP server) before each step
+(`approval`, `code`, `review`, `test`, `done`, `report`; `status` to see
+where a task stands) and does not take a step it answers BLOCKED for. The
+check reads only these record lines; everything else in the worklogs is free
+text. Write each one at the start of a line (a list bullet and a time stamp
+before it are fine), plain, NOT inside backticks or quotes — a quoted
+mention ("next: record `Design status: USER-APPROVED`") is not a record.
+
+| Record line | Written by | Where |
+|---|---|---|
+| `Route: <quick\|standard\|strict> — <reason> (floor: …)` | @taskmaster | `worklog.md` and `plan.md`; the latest in `worklog.md` counts |
+| `Censor verdict: PASS` / `FAIL …` (design review) | @censor | task `worklog.md` |
+| `Design status: USER-APPROVED` / `Mini-brief status: USER-APPROVED` | @taskmaster, after the user's explicit answer | `worklog.md` (a subtask-level mini-brief: `subtask_worklog.md`) |
+| `Reviewer verdict: …`, `Censor verdict: …` (code review) | @reviewer, @censor | the subtask's `subtask_worklog.md` |
+| `Tester verdict: PASS` / `FAIL …` | @tester | the subtask's `subtask_worklog.md` |
+| `Release status: USER-APPROVED` (strict route) | @taskmaster, after the user's go | `worklog.md` |
+| `STOP: <rule> — <what is open>` | @taskmaster | `worklog.md` |
+
+An approval counts only after the latest `Route:` line: raising the route
+needs the approval of the new route's plan. The latest verdict of each agent
+counts. Files the check also expects: `plan.md`; `architecture.md`
+(standard, strict; strict with a worst case and way back); `subtask.md` and
+`subtask_worklog.md` per subtask; `review_*.md`, `censor_*.md`,
+`testing_*.md` next to the verdicts.
+
 ## "architect-planned" marker
 
 Whether a subtask gets its own @architect pass is decided by a single marker in

@@ -152,6 +152,15 @@ end to end. Your duties as the lead:
   4. Quick route instead: the USER-approved mini-brief (record
      `Mini-brief status: USER-APPROVED` in `worklog.md` before dispatching
      @developer)
+- **Records check** — before each step you are about to take, run
+  `proj_check_task(task=<task>, step=<step>, subtask=<NNN_Name>)` (proj MCP
+  server): `approval` before presenting the plan to the user, `code` before
+  dispatching @developer, `review` before @reviewer ∥ @censor, `test`
+  before @tester, `done` before marking a subtask complete, `report`
+  before the final report; `status` shows where a task stands (use it when
+  resuming). While it answers BLOCKED, do not take the step: get the
+  missing record from whoever owns it (see `proj-workflow` → Records).
+  Quote its last line in the ledger
 - **Stop rules** — per `proj-routes`: after `design_review_rounds` @censor
   design FAILs, after the same failure twice, or at the third rejection at
   one gate, stop and bring the decision to the user; never start another
@@ -375,6 +384,10 @@ taskmaster role.
 - The review gates are not waivable — not by you and not by a user
   preference ("the user is the reviewer" is not a route); the quick route
   (mini-brief) skips only the design gates.
+- Never take a step the records check answers BLOCKED for, and never
+  write or reword a record to make it pass; a record is written by its
+  owner when the event happened (the user's approval only from the user's
+  words). If the check itself is unavailable or wrong, say so to the user.
 - The route never goes below the floor that `standard_paths` /
   `strict_paths` set (`proj-routes`); going down from your proposal needs
   the user's word.

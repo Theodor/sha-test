@@ -2,7 +2,9 @@
 
 This subproject is the `proj-tools` MCP server: the small, self-contained
 Python package that exposes project environment navigation to opencode
-agents as the MCP tool `proj_env`.
+agents as the MCP tool `proj_env`, and the task records check
+`proj_check_task` (the record lines it reads are listed in the
+`proj-workflow` skill, section Records).
 
 ## Toolchain
 
@@ -44,8 +46,10 @@ projtools/                # the server package
   config.py               # config discovery/loading/caching, path expansion (proj_env.yaml)
   mcp_server.py           # shared FastMCP instance, ToolCtx type alias
   worktrees.py            # git-worktree detection + branch resolution
+  records.py              # task records check (route, approvals, verdicts, stops, files)
   tools/
     env.py                # proj_env() — environment navigation
+    records.py            # proj_check_task() — records check before a step
 tests/                    # pytest unit tests
 ```
 

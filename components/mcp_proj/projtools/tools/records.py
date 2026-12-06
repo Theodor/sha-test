@@ -1,0 +1,37 @@
+"""proj_check_task — task records check before a step."""
+
+import os
+from pathlib import Path
+
+from projtools import records
+from projtools.mcp_server import mcp
+
+__all__ = ["proj_check_task"]
+
+
+@mcp.tool()
+def proj_check_task(task: str, step: str = "status", subtask: str | None = None) -> str:
+    """Check that a task folder holds the records its next step needs.
+
+    @taskmaster runs it before each step it is about to take, and does not take
+    the step while the answer is BLOCKED. It reads PROJ_HOME/tasks/<task>:
+    the route, approval, verdict and STOP lines in worklog.md and the
+    subtasks' subtask_worklog.md, and the files each step leaves.
+
+    Steps (the transition about to happen):
+    - status: where the task stands; never blocks
+    - approval: before presenting the plan (mini-brief or design) to the user
+    - code: before dispatching @developer on `subtask`
+    - review: before dispatching @reviewer and @censor on `subtask`
+    - test: before dispatching @tester on `subtask` (both reviews PASS)
+    - done: before marking `subtask` complete (tester PASS)
+    - report: before the final report (every implementation subtask done;
+      strict: the user's release go)
+
+    Examples:
+    - proj_check_task(task="FOLD-1")
+    - proj_check_task(task="FOLD-1", step="code", subtask="002_Fix_Shift_Mask")
+    - proj_check_task(task="FOLD-1", step="report")
+    """
+    home = os.environ.get("PROJ_HOME", "") or os.path.join(os.environ.get("HOME", ""), "work")
+    return records.check(Path(home), task, step, subtask).render()
