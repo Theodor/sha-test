@@ -102,7 +102,8 @@ rationale in the flow's worklog:
   A bug report / defect routes to @investigator first; once the root cause
   is documented (`investigation.md`), the fix enters the design-first flow
   with it as input, and the investigation decides the route. A small,
-  local change with a clear fix takes the quick route (mini-brief) — the
+  local change with a clear fix takes the quick route (mini-brief, limited
+  to what was reported; other findings become follow-ups) — the
   review and testing gates still apply — @reviewer and @censor review every
   commit range
 - **Perf cycle** — per `proj-perf-analysis` (MANDATORY: read it fully once
@@ -161,7 +162,7 @@ end to end. Your duties as the lead:
 
 | Work type | Agent | Notes |
 |-----------|-------|-------|
-| Investigate a bug root cause (reproduce, cross-version, smaller reproducer) | @investigator | Pass the task dir; never fixes — the fix goes through the design-first flow |
+| Investigate a bug root cause (reproduce, cross-version, smaller reproducer) | @investigator | Pass the task dir; never fixes — the fix goes through the design-first flow. When the problem looks local, ask for a compact `investigation.md` in the words `proj-routes` gives (minimal fix, files and lines, other findings as one-line follow-ups) |
 | Technical grounding + design + implementation plan | @architect | Pass the intake brief path and relevant repo skill; only agent that writes `architecture.md` |
 | Design review (pre-code) | @censor | Pass the design path; artifact in the task directory, verdict to `worklog.md` |
 | Implement per the plan | @developer | The ONLY agent that writes code; requires commits; reports the commit range |

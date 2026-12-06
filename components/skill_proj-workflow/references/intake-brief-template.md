@@ -49,6 +49,7 @@ after the investigation)
 - Exact change: <file(s), what changes, expected lines>
 - Acceptance: <which check shows it works>
 - Tests: <test added or changed>
+- Follow-ups (not in this change; the user decides): <other findings, one line each, or none>
 ```
 
 After the intake brief, `plan.md` continues with the step-by-step subtask

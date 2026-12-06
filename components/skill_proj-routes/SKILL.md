@@ -25,9 +25,14 @@ otherwise.
 
 A quick change also needs ALL of:
 
+- it fixes only what was reported or asked for. Anything more the
+  investigation found (a second defect, a hardening, a cleanup) goes into
+  the brief as a follow-up for the user to decide, not into the change; if
+  the user wants it in this task, the route is standard;
 - the change touches no path under `standard_paths` or `strict_paths`;
-- it is expected to change at most `quick_max_lines` lines of code (tests
-  not counted);
+- it is expected to change at most `quick_max_lines` lines, counting every
+  changed file except tests: sources, headers, build files, configuration.
+  State the files and lines in the route reason;
 - it has no design freedom: one obvious way to do it, no new interface, data
   structure or algorithm;
 - it is reversible by reverting its commits.
@@ -69,10 +74,13 @@ can choose a route above the floor or a stricter one than you proposed.
    `Route: <new> — <reason>` and continue on the new route from its first
    step not yet done. Going down needs the user's word.
 
-For a bug report, dispatch @investigator first as before, and ask for a
-compact `investigation.md` when the problem looks local: reproduction, root
-cause, the fix it recommends, and the files and lines that fix touches. The
-route decision depends on that last part.
+For a bug report, dispatch @investigator first as before. When the problem
+looks local, put this request in the dispatch prompt: "Keep
+`investigation.md` compact — reproduction, root cause, the minimal fix for
+the reported problem, and the files and lines it touches. List anything else
+you find as follow-ups, one line each, without investigating them further."
+The route decision depends on the files and lines; the follow-ups go to the
+user, not into the quick change.
 
 ## Stop rules (every route)
 
