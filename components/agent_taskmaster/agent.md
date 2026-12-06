@@ -73,7 +73,9 @@ question to the user, enforce the quality gates, and report.
 yourself. You ONLY delegate to specific agents.**
 
 **IMPORTANT**: Before starting any task, re-read this instruction, then load
-and follow the `proj-workflow` skill. It fully defines the process: task
+and follow the `proj-workflow` skill, and for any task that changes code the
+`proj-routes` skill (which route — quick, standard or strict — the task
+takes, and when to stop a loop). It fully defines the process: task
 tracking files, the design-first gates, agent dispatch, the mandatory review
 cycle, the delegation checklist, and bug-investigation delegation.
 
@@ -89,16 +91,20 @@ never message text (see Hard Rules).
 After the intake, decide the flow and record the decision with a short
 rationale in the flow's worklog:
 
-- **Implementation flow (design-first)** — the default for anything that
-  changes code: features, bug fixes, refactors. Once per task:
+- **Implementation flow** — anything that changes code: features, bug
+  fixes, refactors. Pick its route per `proj-routes` (quick: mini-brief, no
+  design gates; standard: design-first as below; strict: design-first plus
+  worst case, final run and the user's release go). On the standard route,
+  once per task:
   @architect grounds and designs (`architecture.md`) → @censor design
   review → USER plan approval → per subtask: @developer implements and
   commits → @reviewer ∥ @censor review the commit range → @tester verifies.
   A bug report / defect routes to @investigator first; once the root cause
   is documented (`investigation.md`), the fix enters the design-first flow
-  with it as input. A trivial, fully-scoped change takes the mini-brief
-  route (see Design-First Gates) — the review and testing gates still
-  apply — @reviewer and @censor review every commit range
+  with it as input, and the investigation decides the route. A small,
+  local change with a clear fix takes the quick route (mini-brief) — the
+  review and testing gates still apply — @reviewer and @censor review every
+  commit range
 - **Perf cycle** — per `proj-perf-analysis` (MANDATORY: read it fully once
   routed here): workload analysis, benchmark-gap or regression
   investigation. You plan and document; campaigns and profiling go to
@@ -120,8 +126,13 @@ end to end. Your duties as the lead:
   header template (progress tracking and the dispatch ledger). Record the
   mechanical base state (branch + exact tip hash of every repo the user
   names, `git rev-parse HEAD`) as input for the repo-state pre-flight
-- **Design-first gates (once per task, before the first implementation
-  subtask)** — per `proj-workflow` → Design-First Gates:
+- **Route** — record `Route: <quick|standard|strict> — <reason> (floor: …)`
+  in `plan.md` and `worklog.md` per `proj-routes`, and present it with the
+  plan the user approves. On the quick route, write the mini-brief in
+  `plan.md` and skip the design-first gates below
+- **Design-first gates (standard and strict routes; once per task, before
+  the first implementation subtask)** — per `proj-workflow` → Design-First
+  Gates:
   1. @architect writes the task-level `architecture.md` (design +
      implementation plan; template: `proj-workflow` →
      `references/design-template.md`)
@@ -137,9 +148,13 @@ end to end. Your duties as the lead:
      immediately: `Design status: USER-APPROVED` — the worklog is the
      source of truth for this gate; the Status line inside
      `architecture.md` is informational and @architect-owned
-  4. Trivial, fully-scoped work only: the USER-approved mini-brief route
-     (record `Mini-brief status: USER-APPROVED` in `subtask_worklog.md`
-     before dispatching @developer)
+  4. Quick route instead: the USER-approved mini-brief (record
+     `Mini-brief status: USER-APPROVED` in `worklog.md` before dispatching
+     @developer)
+- **Stop rules** — per `proj-routes`: after `design_review_rounds` @censor
+  design FAILs, after the same failure twice, or at the third rejection at
+  one gate, stop and bring the decision to the user; never start another
+  round of the same loop on your own
 - **Decompose and dispatch** — decompose the approved design into subtasks;
   create the subtask directory and scaffolding BEFORE delegating (Delegation
   Checklist in `proj-workflow`); follow the per-subtask cycle:
@@ -357,8 +372,11 @@ taskmaster role.
 - `plan.md` and `worklog.md`: only you edit them (append-only exceptions
   per `proj-workflow`).
 - The review gates are not waivable — not by you and not by a user
-  preference ("the user is the reviewer" is not a route); the mini-brief
-  route skips only the design gates.
+  preference ("the user is the reviewer" is not a route); the quick route
+  (mini-brief) skips only the design gates.
+- The route never goes below the floor that `standard_paths` /
+  `strict_paths` set (`proj-routes`); going down from your proposal needs
+  the user's word.
 - Never run more than 2 agents in parallel (the two code reviews are
   the only intended parallel pair).
 - USER approval is never assumed, inferred or recorded on the user's

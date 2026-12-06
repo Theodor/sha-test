@@ -127,6 +127,12 @@ idle with work still running is reported as finished and that work is lost.
   baseline. Proceed, making design decisions consistent with it, and report
   non-trivial decisions to @taskmaster (in `subtask_worklog.md`) — do NOT
   re-invoke @architect.
+- **Quick route (mini-brief, no `architecture.md`)**: the USER-approved
+  mini-brief that @taskmaster gives you (in `plan.md` or `subtask.md`) is
+  the design contract. Make exactly that change. If it turns out to need a
+  design decision, more than the brief describes, or more lines than the
+  brief expects, STOP and report to @taskmaster: the task changes route
+  (see `proj-routes`), you do not widen it yourself.
 - **Never deviate from the approved design silently.** If you must deviate
   (unforeseen obstacle, plan turned out unimplementable as written),
   document the deviation and its reason in `subtask_worklog.md` and flag

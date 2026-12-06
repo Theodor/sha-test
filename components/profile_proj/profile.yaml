@@ -39,6 +39,7 @@ spec:
 
     # Project skills
     - skill_proj-workflow
+    - skill_proj-routes
     - skill_project-map
     - skill_proj-build
     - skill_proj-test

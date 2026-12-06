@@ -147,8 +147,14 @@ an agent is explicitly granted (e.g. @architect's `explore`) are unaffected.
 
 ## Review Cycle (MANDATORY for every subtask that needs implementation)
 
-**Once per task** (before the first implementation subtask) @taskmaster
-delegates to @architect, who writes a task-level `architecture.md` in the task
+Which gates a task passes depends on its route (`proj-routes`): the quick
+route replaces the design-first gates with a USER-approved mini-brief; the
+standard and strict routes pass them as below; the strict route adds a final
+run and the user's release go. The stop rules of `proj-routes` end any loop
+here that does not converge.
+
+**Once per task** on the standard and strict routes (before the first
+implementation subtask) @taskmaster delegates to @architect, who writes a task-level `architecture.md` in the task
 directory (`PROJ_HOME/tasks/<task>/`). Per-subtask @architect runs happen only
 for subtasks marked "architect-planned" in `subtask.md`.
 
@@ -177,13 +183,14 @@ for subtasks marked "architect-planned" in `subtask.md`.
    is the source of truth for this gate; the Status line inside
    `architecture.md` is informational and @architect-owned (NEVER dispatch
    @architect just to update it).
-3. **Trivial-work route (mini-brief)** — a trivial, fully-scoped subtask
-   with no design freedom (mechanical edits, a known pattern applied) may
-   skip the @architect/@censor design gates: @taskmaster writes a
-   mini-brief (problem, exact change, acceptance, tests) in the subtask's
-   `subtask.md`, gets the USER's approval, records
-   `Mini-brief status: USER-APPROVED` in `subtask_worklog.md`, then
-   dispatches @developer. The review and testing gates STILL apply: the
+3. **Quick route (mini-brief)** — a task on the quick route (`proj-routes`),
+   or a trivial, fully-scoped subtask with no design freedom inside a larger
+   task, skips the @architect/@censor design gates: @taskmaster writes a
+   mini-brief (problem, exact change, acceptance, tests) in `plan.md` (for
+   a subtask: its `subtask.md`), gets the USER's approval, records
+   `Mini-brief status: USER-APPROVED` in `worklog.md` (for a subtask:
+   `subtask_worklog.md`), then dispatches @developer with the brief as its
+   design contract. The review and testing gates STILL apply: the
    mini-brief commit range is reviewed by BOTH @reviewer and @censor and
    tested by @tester exactly as in the full flow — a
    `Mini-brief status: USER-APPROVED` record approves the plan substitute,

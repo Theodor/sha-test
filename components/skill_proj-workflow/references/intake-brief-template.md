@@ -38,7 +38,19 @@ code reading) at the top of `plan.md`:
 ## Out of Scope
 
 - <explicitly excluded, so the design review can check against it>
+
+## Route
+
+Route: <quick | standard | strict> — <reason in one line> (floor: <none |
+standard: path | strict: path>)  (see `proj-routes`; for a bug, filled in
+after the investigation)
+
+<quick route only — the mini-brief, the plan the user approves:>
+- Exact change: <file(s), what changes, expected lines>
+- Acceptance: <which check shows it works>
+- Tests: <test added or changed>
 ```
 
 After the intake brief, `plan.md` continues with the step-by-step subtask
-breakdown (the decomposition @taskmaster derives from the approved design).
+breakdown (the decomposition @taskmaster derives from the approved design;
+on the quick route usually one subtask, the mini-brief).

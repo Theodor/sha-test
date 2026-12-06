@@ -100,7 +100,11 @@ reach the user.
 ## Design Conformance (post-implementation)
 
 In your regular post-implementation review, also verify the implementation
-against the FINAL, user-approved `architecture.md`: plan coverage,
+against the FINAL, user-approved design: `architecture.md`, or on the quick
+route (no `architecture.md`) the USER-approved mini-brief @taskmaster points
+you to. Against a mini-brief, check that the change is exactly the one it
+describes, small and with no design decision of its own; anything more is a
+MEDIUM+ issue (the task must change route). The checks: plan coverage,
 requirements coverage, component match, no unplanned functionality,
 documented deviations (checklist: `proj-review-checklist` →
 `references/conformance-checklist.md`).
