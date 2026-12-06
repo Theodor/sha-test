@@ -362,6 +362,15 @@ def test_model_swap_repoints_default_agents_and_copies_variants() -> None:
     assert glm["variants"] == [{"id": "t01"}]
 
 
+def test_model_swap_to_undefined_model_gets_the_variants() -> None:
+    merged = merge_local(_TEAM, {"model": "hosted/free-model"})
+    hosted = json.loads(json.dumps(merged))["providers"]["hosted"]
+    assert hosted == {"models": {"free-model": {"variants": [{"id": "t01"}]}}}
+    agents = merged["agents"]
+    assert isinstance(agents, dict)
+    assert agents["taskmaster"] == {"model": "hosted/free-model#t01"}
+
+
 def test_model_swap_keeps_agents_the_user_pinned() -> None:
     merged = merge_local(
         _TEAM,

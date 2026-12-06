@@ -19,6 +19,7 @@ side of ``.local/rendered/``:
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 from dataclasses import dataclass
@@ -125,7 +126,7 @@ def merge_local(base: dict[str, object], local: dict[str, object]) -> dict[str, 
     gets the old default model's variants, so the agents' temperatures carry
     over.
     """
-    merged = merge_overrides(base, local)
+    merged = copy.deepcopy(merge_overrides(base, local))
     old, new = base.get("model"), local.get("model")
     if isinstance(old, str) and isinstance(new, str) and old != new:
         _repoint_agents(merged, local, old, new)
@@ -158,18 +159,31 @@ def _repoint_agents(
 
 
 def _copy_variants(merged: dict[str, object], old: str, new: str) -> None:
-    old_def, new_def = _model_def(merged, old), _model_def(merged, new)
-    if old_def is None or new_def is None or "variants" in new_def:
+    """Give the new model the old one's variants, unless it has its own.
+
+    A model the user did not define (e.g. a provider's built-in one) gets an
+    entry holding only the variants; OpenCode merges it with the model's own
+    definition.
+    """
+    old_def = _model_def(merged, old)
+    if old_def is None or "variants" not in old_def:
         return
-    if "variants" in old_def:
+    new_def = _model_def(merged, new, create=True)
+    if new_def is not None and "variants" not in new_def:
         new_def["variants"] = old_def["variants"]
 
 
-def _model_def(config: dict[str, object], ref: str) -> dict[str, object] | None:
+def _model_def(
+    config: dict[str, object], ref: str, *, create: bool = False
+) -> dict[str, object] | None:
     provider, _, model = ref.partition("/")
+    if not provider or not model:
+        return None
     node: dict[str, object] = config
     for key in ("providers", provider, "models", model):
         child = node.get(key)
+        if child is None and create:
+            child = node[key] = {}
         if not isinstance(child, dict):
             return None
         node = cast("dict[str, object]", child)

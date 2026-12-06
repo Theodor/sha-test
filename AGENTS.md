@@ -131,7 +131,7 @@ tarball once with `tools/build-podman` and stages it on the shared tools directo
   (path: read|write|hide) derived from `proj_env.yaml` (repo homes and
   worktrees write, existing tools paths read), the team's
   `pod_opencode/access.yaml` merged with `$PROJ_HOME/access.local.yaml`, and
-  aij's own (`$AIJ_HOME` read, `.aij` hidden, `.aij/rendered` read). It writes
+  aij's own (`$AIJ_HOME` read, `.aij` hidden, `.aij/rendered` read, `.aij/rendered/.opencode` write for OpenCode's service state). It writes
   `.aij/rendered/access.md` and adds it to `instructions`. `aij access` shows
   and edits the rules. The running container's mounts (`podman container
   inspect`, minus the pod's own mounts) are compared with the plan

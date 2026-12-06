@@ -15,8 +15,9 @@ exist in the pod. Rules come from, later ones winning for the same path:
 2. the team's ``access.yaml`` (in a selected component), merged with the
    user's ``$PROJ_HOME/access.local.yaml`` (``aij.core.merge``: a key per path,
    ``null`` drops a team rule);
-3. aij's own: ``$AIJ_HOME`` read, ``$PROJ_HOME/.aij`` hidden and its
-   ``rendered`` directory read.
+3. aij's own: ``$AIJ_HOME`` read, ``$PROJ_HOME/.aij`` hidden, its
+   ``rendered`` directory read and ``rendered/.opencode`` write (OpenCode
+   writes its service state there).
 
 Keys may start with ``~`` or use ``${PROJ_HOME}`` / ``${HOME}``.
 """
@@ -131,6 +132,9 @@ def plan(  # noqa: PLR0913 (all inputs of one decision)
         (os.path.normpath(aij_home), "read"),
         (aij_state, "hide"),
         (str(proj_home / ".aij" / "rendered"), "read"),
+        # OpenCode's client commands write their service state (service.json)
+        # into the config directory; aij re-renders it at every start.
+        (str(proj_home / ".aij" / "rendered" / ".opencode"), "write"),
     ):
         rules[path] = Rule(path, mode, "aij")
     ordered = tuple(sorted(rules.values(), key=lambda r: r.path))

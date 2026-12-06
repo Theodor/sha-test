@@ -27,6 +27,7 @@ By default:
 | `$AIJ_HOME` | read | aij's MCP servers and plugins |
 | `$PROJ_HOME/.aij` | hide | aij's state: secrets, session data |
 | `$PROJ_HOME/.aij/rendered` | read | the agents' configuration |
+| `$PROJ_HOME/.aij/rendered/.opencode` | write | OpenCode writes its service state there; re-rendered at every start |
 
 aij's own three rules always apply.
 

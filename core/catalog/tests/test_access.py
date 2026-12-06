@@ -27,7 +27,7 @@ def _ws(tmp_path: Path) -> tuple[Path, Path, Path]:
     home = tmp_path / "home"
     proj = home / "work"
     aij = tmp_path / "aij"
-    for d in (proj / "llvm", proj / ".aij" / "rendered", aij):
+    for d in (proj / "llvm", proj / ".aij" / "rendered" / ".opencode", aij):
         d.mkdir(parents=True)
     return home, proj, aij
 
@@ -75,6 +75,7 @@ def test_default_mounts_workspace_writable_aij_state_hidden(tmp_path: Path) -> N
     assert mounts[str(proj)] == "write"
     assert mounts[str(proj / ".aij")] == "hide"
     assert mounts[str(proj / ".aij" / "rendered")] == "read"
+    assert mounts[str(proj / ".aij" / "rendered" / ".opencode")] == "write"
     assert mounts[str(tmp_path / "aij")] == "read"
     assert str(proj / "llvm") not in mounts  # same mode as the workspace: no mount
     assert the_plan.missing == ()  # inside the writable workspace: nothing to mount
