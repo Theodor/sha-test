@@ -15,18 +15,23 @@ def proj_check_task(task: str, step: str = "status", subtask: str | None = None)
 
     @taskmaster runs it before each step it is about to take, and does not take
     the step while the answer is BLOCKED. It reads PROJ_HOME/tasks/<task>:
-    the route, approval, verdict and STOP lines in worklog.md and the
-    subtasks' subtask_worklog.md, and the files each step leaves.
+    the route, approval (with who approved: the user's words, a standing
+    decision in PROJ_HOME/standing_decisions.md, or an assignment),
+    criterion, verdict and STOP lines in worklog.md and the subtasks'
+    subtask_worklog.md, the acceptance criteria (AC<n>) in plan.md, and the
+    files each step leaves.
 
     Steps (the transition about to happen):
     - status: where the task stands; never blocks
-    - approval: before presenting the plan (mini-brief or design) to the user
+    - approval: before presenting the plan (mini-brief or design) to the user;
+      the criteria need IDs
     - code: before dispatching @developer on `subtask`
     - review: before dispatching @reviewer and @censor on `subtask`
     - test: before dispatching @tester on `subtask` (both reviews PASS)
     - done: before marking `subtask` complete (tester PASS)
-    - report: before the final report (every implementation subtask done;
-      strict: the user's release go)
+    - report: before the final report (every implementation subtask done,
+      every criterion has a status; strict: the user's release go). When it
+      passes, the answer ends with the receipt for report.md
 
     Examples:
     - proj_check_task(task="FOLD-1")

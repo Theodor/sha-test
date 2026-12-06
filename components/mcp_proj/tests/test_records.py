@@ -1,5 +1,6 @@
 # pyright: basic
 import sys
+from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -14,10 +15,15 @@ BRIEF = (
     "Route: quick — one line\n"
     "\n"
     "- Exact change: x\n"
-    "- Acceptance: y\n"
+    "- Acceptance:\n"
+    "  - AC1: no UBSan error — check: make test\n"
     "- Tests: z\n"
     "- Follow-ups: none\n"
 )
+PLAN = "Route: standard — x\n\n## Acceptance Criteria\n\n- AC1: works — check: make test\n"
+DONE = "Reviewer verdict: PASS\nCensor verdict: PASS\nTester verdict: PASS\n"
+DONE += "Criterion AC1: passed — make test, 0 UBSan lines\n"
+REVIEWED = ("review_001.md", "censor_001.md", "testing_001.md")
 
 
 def task(home: Path, name: str = "T", worklog: str = "", plan: str = BRIEF) -> Path:
@@ -41,7 +47,11 @@ def subtask(d: Path, name: str = "002_Fix", log: str = "", files: tuple[str, ...
 def run(
     home: Path, step: str = "status", sub: str | None = None, name: str = "T"
 ) -> records.Result:
-    return records.check(home, name, step, sub)
+    return records.check(home, name, step, sub, today=date(2026, 12, 6))
+
+
+def errors(home: Path, step: str = "status", sub: str | None = None) -> str:
+    return "\n".join(run(home, step, sub).errors)
 
 
 def test_fold1_records_stop_at_the_approval_gate(tmp_path: Path) -> None:
@@ -94,7 +104,7 @@ def test_no_route_blocks(tmp_path: Path) -> None:
 
 
 def test_standard_route_needs_design_and_passed_review(tmp_path: Path) -> None:
-    d = task(tmp_path, worklog="Route: standard — x\n", plan="Route: standard — x\n")
+    d = task(tmp_path, worklog="Route: standard — x\n", plan=PLAN)
     assert any("architecture.md" in e for e in run(tmp_path, "approval").errors)
     (d / "architecture.md").write_text("# design\n")
     assert any("no design review" in e for e in run(tmp_path, "approval").errors)
@@ -115,7 +125,7 @@ def test_failed_design_review_with_a_stop_may_go_to_the_user(tmp_path: Path) -> 
             "Censor verdict: FAIL\n"
             "STOP: design review — 2 FAILs, C2 disputed\n"
         ),
-        plan="Route: standard — x\n",
+        plan=PLAN,
     )
     (d / "architecture.md").write_text("# design\n")
     r = run(tmp_path, "approval")
@@ -126,19 +136,16 @@ def test_strict_needs_worst_case_and_release_go(tmp_path: Path) -> None:
     d = task(
         tmp_path,
         worklog=(
-            "Route: strict — format change\nCensor verdict: PASS\nDesign status: USER-APPROVED\n"
+            "Route: strict — format change\nCensor verdict: PASS\n"
+            'Design status: USER-APPROVED — user: "yes"\n'
         ),
-        plan="Route: strict — x\n",
+        plan=PLAN.replace("standard", "strict"),
     )
     (d / "architecture.md").write_text("# design\n")
     assert any("worst case" in e for e in run(tmp_path, "approval").errors)
     (d / "architecture.md").write_text("## Worst case and way back\nrevert the two commits\n")
     assert run(tmp_path, "approval").ok
-    subtask(
-        d,
-        log="Reviewer verdict: PASS\nCensor verdict: PASS\nTester verdict: PASS\n",
-        files=("review_001.md", "censor_001.md", "testing_001.md"),
-    )
+    subtask(d, log=DONE, files=REVIEWED)
     assert any("Release status" in e for e in run(tmp_path, "report").errors)
     with (d / "worklog.md").open("a") as f:
         f.write('Release status: USER-APPROVED — user: "ship it"\n')
@@ -173,7 +180,7 @@ def test_test_step_needs_both_reviews_passed(tmp_path: Path) -> None:
 
 
 def test_report_needs_every_implementation_subtask_done(tmp_path: Path) -> None:
-    d = task(tmp_path, worklog="Route: quick — x\nMini-brief status: USER-APPROVED\n")
+    d = task(tmp_path, worklog='Route: quick — x\nMini-brief status: USER-APPROVED — user: "go"\n')
     inv = subtask(d, "001_Investigate")
     (inv / "investigation.md").write_text("# done\n")
     subtask(
@@ -187,7 +194,7 @@ def test_report_needs_every_implementation_subtask_done(tmp_path: Path) -> None:
         e for e in r.errors if "001_" in e
     ]
     with (d / "002_Fix" / "subtask_worklog.md").open("a") as f:
-        f.write("Tester verdict: PASS\n")
+        f.write("Tester verdict: PASS\nCriterion AC1: passed — make test clean\n")
     (d / "002_Fix" / "testing_001.md").write_text("ok\n")
     assert run(tmp_path, "report").ok
 
@@ -225,3 +232,164 @@ def test_bad_inputs(tmp_path: Path) -> None:
     assert any("tasks: T" in e for e in records.check(tmp_path, "U", "status").errors)
     assert any("about one subtask" in e for e in run(tmp_path, "code").errors)
     assert any("no subtask folder" in e for e in run(tmp_path, "code", "009_X").errors)
+
+
+def test_an_approval_names_its_authority(tmp_path: Path) -> None:
+    d = task(tmp_path, worklog="Route: quick — x\nMini-brief status: USER-APPROVED\n")
+    subtask(d)
+    assert "says nothing of who approved" in errors(tmp_path, "code", "002_Fix")
+    (d / "worklog.md").write_text(
+        HEADER + 'Route: quick — x\nMini-brief status: USER-APPROVED — user: ""\n'
+    )
+    assert "words are empty" in errors(tmp_path, "code", "002_Fix")
+    (d / "worklog.md").write_text(
+        HEADER + "Route: quick — x\n**Mini-brief status: USER-APPROVED** — user: “ok, go”\n"
+    )
+    r = run(tmp_path, "code", "002_Fix")
+    assert r.ok and any('user: "ok, go"' in f for f in r.facts), r.render()
+
+
+def test_standing_decision_must_cover_the_gate_and_route(tmp_path: Path) -> None:
+    d = task(
+        tmp_path,
+        worklog="Route: quick — x\nMini-brief status: USER-APPROVED — standing decision SD-1\n",
+    )
+    subtask(d)
+    assert "not in" in errors(tmp_path, "code", "002_Fix")
+    sd = tmp_path / "standing_decisions.md"
+    sd.write_text(
+        '- SD-1 — gates: design; routes: quick; words: "small fixes: go"; since: 2026-12-01\n'
+    )
+    assert "does not cover the mini-brief" in errors(tmp_path, "code", "002_Fix")
+    sd.write_text('SD-1 — gates: mini-brief; routes: standard; words: "go"; since: 2026-12-01\n')
+    assert "not quick" in errors(tmp_path, "code", "002_Fix")
+    sd.write_text("SD-1 — gates: mini-brief; routes: quick; since: 2026-12-01\n")
+    assert "no user's words" in errors(tmp_path, "code", "002_Fix")
+    sd.write_text(
+        'SD-1 — gates: mini-brief; routes: quick; words: "quick fixes need no word from me";'
+        " since: 2026-09-01; revisit: 2026-12-01\n"
+    )
+    r = run(tmp_path, "code", "002_Fix")
+    assert r.ok, r.render()
+    assert any("standing decision SD-1" in f for f in r.facts)
+    assert any("revisit date 2026-12-01 has passed" in w for w in r.warnings)
+
+
+def test_an_assignment_needs_its_record_with_the_users_words(tmp_path: Path) -> None:
+    d = task(tmp_path, worklog="Route: quick — x\nMini-brief status: USER-APPROVED — assignment\n")
+    subtask(d)
+    assert "no earlier" in errors(tmp_path, "code", "002_Fix")
+    (d / "worklog.md").write_text(
+        HEADER + "Route: quick — x\nAssignment: Anna approves the mini-brief\n"
+        "Mini-brief status: USER-APPROVED — assignment\n"
+    )
+    assert "no user's words" in errors(tmp_path, "code", "002_Fix")
+    (d / "worklog.md").write_text(
+        HEADER
+        + 'Route: quick — x\nAssignment: Anna approves the mini-brief — user: "Anna decides"\n'
+        "Mini-brief status: USER-APPROVED — assignment\n"
+    )
+    assert run(tmp_path, "code", "002_Fix").ok
+
+
+def test_the_plan_names_criteria_with_ids_and_checks(tmp_path: Path) -> None:
+    d = task(
+        tmp_path,
+        worklog="Route: quick — x\n",
+        plan=BRIEF.replace(
+            "  - AC1: no UBSan error — check: make test\n", "  - make test is clean\n"
+        ),
+    )
+    assert "no acceptance criteria" in errors(tmp_path, "approval")
+    (d / "plan.md").write_text(BRIEF + "- AC2: faster\n- AC2: slower\n")
+    r = run(tmp_path, "approval")
+    assert "AC2 twice" in "\n".join(r.errors)
+    assert any("AC2 names no check" in w for w in r.warnings)
+
+
+def test_every_criterion_needs_a_status_before_the_report(tmp_path: Path) -> None:
+    d = task(
+        tmp_path,
+        worklog='Route: quick — x\nMini-brief status: USER-APPROVED — user: "go"\n',
+        plan=BRIEF.replace("- Tests:", "  - AC2: test added — check: review\n- Tests:"),
+    )
+    s = subtask(
+        d,
+        log=DONE.replace("Criterion AC1: passed — make test, 0 UBSan lines\n", ""),
+        files=REVIEWED,
+    )
+    out = errors(tmp_path, "report")
+    assert "AC1: no status" in out and "AC2: no status" in out
+    log = s / "subtask_worklog.md"
+    log.write_text(DONE + "Criterion AC2: failed — no test\n")
+    assert "AC2 failed" in errors(tmp_path, "report")
+    with (d / "worklog.md").open("a") as f:
+        f.write("Criterion AC2: not applicable — waived\n")
+    assert "needs the user's words" in errors(tmp_path, "report")
+    with (d / "worklog.md").open("a") as f:
+        f.write('Criterion AC2: not applicable — waived by the user: "the old test covers it"\n')
+    assert run(tmp_path, "report").ok
+    with (d / "worklog.md").open("a") as f:
+        f.write("Criterion AC2: waiting — after the nightly run\n")
+    r = run(tmp_path, "report")
+    assert r.ok and any("AC2 is waiting" in w for w in r.warnings)
+
+
+def test_strict_route_does_not_release_with_a_waiting_criterion(tmp_path: Path) -> None:
+    d = task(
+        tmp_path,
+        worklog="Route: strict — x\nCensor verdict: PASS\n"
+        'Design status: USER-APPROVED — user: "y"\n'
+        'Release status: USER-APPROVED — user: "ship"\n',
+        plan=PLAN.replace("standard", "strict"),
+    )
+    (d / "architecture.md").write_text("## Worst case and way back\nrevert\n")
+    subtask(
+        d,
+        log=DONE.replace("passed — make test, 0 UBSan lines", "waiting — customer run"),
+        files=REVIEWED,
+    )
+    assert "route strict needs evidence" in errors(tmp_path, "report")
+
+
+def test_the_report_step_renders_the_receipt(tmp_path: Path) -> None:
+    d = task(
+        tmp_path,
+        worklog="Route: quick — one line (floor: none)\n"
+        'Mini-brief status: USER-APPROVED — user: "go"\n',
+        plan=BRIEF.replace(
+            "- Follow-ups: none\n",
+            "- Follow-ups (not in this change; the user decides):\n"
+            "  - int shifts have the same bug\n  - fold.c has no tests for `>>>`\n",
+        ),
+    )
+    subtask(d, log=DONE, files=REVIEWED)
+    out = run(tmp_path, "report").render()
+    assert ": OK" in out and "Receipt" in out, out
+    assert 'Mini-brief: user: "go"' in out
+    assert "AC1 passed — make test, 0 UBSan lines (002_Fix/subtask_worklog.md:" in out
+    assert "  - int shifts have the same bug" in out and "`>>>`" in out
+    assert "Gaps and open items:\n      - none" in out
+
+
+def test_status_lists_criteria_and_authority(tmp_path: Path) -> None:
+    d = task(tmp_path, worklog='Route: quick — x\nMini-brief status: USER-APPROVED — user: "go"\n')
+    subtask(d, log="Criterion AC1: passed — ok\n")
+    out = run(tmp_path).render()
+    assert (
+        'mini-brief approved — user: "go"' in out
+        and "AC1 passed (002_Fix/subtask_worklog.md:3)" in out
+    )
+
+
+def test_follow_ups_under_a_heading() -> None:
+    text = "## Follow-ups\n\n- one\n- two\n\n## Next\n- not this\n"
+    assert records.follow_ups(text) == ["one", "two"]
+    assert records.follow_ups("- Follow-ups: none\n") == []
+    assert records.follow_ups("- Follow-ups: a, b\n- Tests: x\n") == ["a, b"]
+
+
+def test_follow_ups_of_the_fold1_plan() -> None:
+    found = records.follow_ups((DATA / "fold1-plan.md").read_text())
+    assert len(found) >= 2 and found[0].startswith("Signed-left-shift overflow UB")
+    assert "unsigned arithmetic + cast back." in found[0]

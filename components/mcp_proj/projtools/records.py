@@ -8,6 +8,7 @@ the worklogs is free text and is ignored.
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
 __all__: list[str] = []
@@ -18,8 +19,28 @@ STEPS = ("status", "approval", "code", "review", "test", "done", "report")
 _PREFIX = r"^\s*(?:[-*]\s+)?(?:\*\*)?(?:[\w:.\-]+(?:\s+[\w:.\-]+)?\s+[\u2014\u2013-]\s+)?(?:\*\*)?"
 _ROUTE = re.compile(_PREFIX + r"Route:\s*(?:\*\*)?(quick|standard|strict)\b", re.IGNORECASE)
 _APPROVAL = re.compile(
-    _PREFIX + r"(Design|Mini-brief|Release)\s+status:\s*(?:\*\*)?USER-APPROVED\b", re.IGNORECASE
+    _PREFIX + r"(Design|Mini-brief|Release)\s+status:\s*(?:\*\*)?USER-APPROVED\b(?:\*\*)?(.*)$",
+    re.IGNORECASE,
 )
+_ASSIGNMENT = re.compile(_PREFIX + r"Assignment:\s*(.+)$")
+_CRITERION = re.compile(
+    _PREFIX + r"Criterion\s+(AC\d+):\s*(passed|failed|waiting|not applicable)\b\s*(.*)$",
+    re.IGNORECASE,
+)
+_AC = re.compile(r"^\s*(?:[-*]\s+)?(?:\*\*)?(AC\d+)(?:\*\*)?\s*[:.)]\s*(.+)$")
+_SD = re.compile(r"^\s*(?:[-*]\s+)?(?:\*\*)?(SD-\d+)(?:\*\*)?\s*[\u2014\u2013:-]+\s*(.+)$")
+_DASH = re.compile(r"^\s*[\u2014\u2013-]+\s*")
+_WORDS = re.compile(r"[\"\u201c]([^\"\u201d]*)[\"\u201d]")
+_USER = re.compile(r"^user:\s*" + _WORDS.pattern, re.IGNORECASE)
+_USER_ANY = re.compile(r"user:\s*" + _WORDS.pattern, re.IGNORECASE)
+_SD_REF = re.compile(r"^standing decision\s+(SD-\d+)\b", re.IGNORECASE)
+_ASSIGNED = re.compile(r"^assignment\b", re.IGNORECASE)
+_WAIVED = re.compile(r"waived by the user:\s*" + _WORDS.pattern, re.IGNORECASE)
+_FOLLOW_UPS = re.compile(
+    r"^\s*(?:[-*]\s+|#+\s*)?(?:\*\*)?Follow-ups?\b[^:]*:?(?:\*\*)?\s*(.*)$", re.I
+)
+_ITEM = re.compile(r"^(?:[-*]|\d+[.)])\s+(.+)$")
+GATES = {"mini-brief": "Mini-brief", "design": "Design", "release": "Release"}
 _VERDICT = re.compile(
     _PREFIX + r"(Reviewer|Censor|Tester)\s+verdict:\s*(?:\*\*)?(PASS|FAIL)\b", re.IGNORECASE
 )
@@ -36,6 +57,8 @@ class Record:
     value: str
     file: str
     line: int
+    rest: str = ""
+    status: str = ""
 
     def where(self) -> str:
         return f"{self.file}:{self.line}"
@@ -51,6 +74,7 @@ class Result:
     errors: list[str] = field(default_factory=lambda: list[str]())
     warnings: list[str] = field(default_factory=lambda: list[str]())
     facts: list[str] = field(default_factory=lambda: list[str]())
+    receipt: list[str] = field(default_factory=lambda: list[str]())
 
     @property
     def ok(self) -> bool:
@@ -71,23 +95,36 @@ class Result:
                 " (the user's approval only from the user's words); never write a record"
                 " to satisfy this check."
             )
+        elif self.receipt:
+            lines.append("  Receipt (write it to report.md; the final report shows it):")
+            lines += [f"    {x}" for x in self.receipt]
         return "\n".join(lines)
 
 
-def scan(path: Path) -> list[Record]:
+def read(path: Path) -> str:
+    return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+
+
+def scan(path: Path, name: str | None = None) -> list[Record]:
     """Record lines in one file, in order. A missing file has none."""
     if not path.is_file():
         return []
     found: list[Record] = []
-    for n, text in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+    file = name or path.name
+    for n, text in enumerate(read(path).splitlines(), 1):
         if m := _ROUTE.match(text):
-            found.append(Record("route", m.group(1).lower(), path.name, n))
+            found.append(Record("route", m.group(1).lower(), file, n))
         elif m := _APPROVAL.match(text):
-            found.append(Record("approval", m.group(1).lower(), path.name, n))
+            found.append(Record("approval", m.group(1).lower(), file, n, m.group(2).strip()))
+        elif m := _ASSIGNMENT.match(text):
+            found.append(Record("assignment", "", file, n, m.group(1).strip()))
+        elif m := _CRITERION.match(text):
+            rest = _DASH.sub("", m.group(3).strip(), count=1)
+            found.append(Record("criterion", m.group(1).upper(), file, n, rest, m.group(2).lower()))
         elif m := _VERDICT.match(text):
-            found.append(Record(m.group(1).lower(), m.group(2).upper(), path.name, n))
+            found.append(Record(m.group(1).lower(), m.group(2).upper(), file, n))
         elif m := _STOP.match(text):
-            found.append(Record("stop", m.group(1).strip(), path.name, n))
+            found.append(Record("stop", m.group(1).strip(), file, n))
     return found
 
 
@@ -106,6 +143,72 @@ def after(records: list[Record], mark: Record | None) -> list[Record]:
     return [r for r in records if r.file != mark.file or r.line > mark.line]
 
 
+def fields(text: str) -> dict[str, str]:
+    """``key: value; key: value`` pairs of a standing decision line."""
+    out: dict[str, str] = {}
+    for part in text.split(";"):
+        key, sep, value = part.partition(":")
+        if sep:
+            out[key.strip().lower()] = value.strip()
+    return out
+
+
+def standing_decisions(proj_home: Path) -> dict[str, dict[str, str]]:
+    """``SD-<n> — gates: …; routes: …; words: "…"; since: …; revisit: …`` lines."""
+    found: dict[str, dict[str, str]] = {}
+    for text in read(proj_home / "standing_decisions.md").splitlines():
+        if m := _SD.match(text):
+            found.setdefault(m.group(1).upper(), fields(m.group(2)))
+    return found
+
+
+def criteria(plan_text: str) -> tuple[dict[str, str], list[str]]:
+    """Acceptance criteria ``AC<n>: …`` of plan.md (first definition wins) and duplicate IDs."""
+    found: dict[str, str] = {}
+    dups: list[str] = []
+    for text in plan_text.splitlines():
+        if m := _AC.match(text):
+            key = m.group(1).upper()
+            if key in found:
+                if m.group(2).strip() != found[key]:
+                    dups.append(key)
+            else:
+                found[key] = m.group(2).strip()
+    return found, dups
+
+
+def follow_ups(plan_text: str) -> list[str]:
+    """Follow-ups listed in plan.md: on the Follow-ups line and the list items under it."""
+    lines = plan_text.splitlines()
+    out: list[str] = []
+    for i, text in enumerate(lines):
+        m = _FOLLOW_UPS.match(text)
+        if not m:
+            continue
+        if first := m.group(1).strip():
+            out.append(first)
+        indent = len(text) - len(text.lstrip())
+        heading = text.lstrip().startswith("#")
+        started = False
+        for nxt in lines[i + 1 :]:
+            body = nxt.strip()
+            if not body:
+                if heading and not started:
+                    continue
+                break
+            depth = len(nxt) - len(nxt.lstrip())
+            if not heading and depth <= indent:
+                break
+            if item := _ITEM.match(body):
+                out.append(item.group(1).strip())
+                started = True
+            elif started and out:
+                out[-1] += " " + body
+            else:
+                break
+    return [x for x in out if x.strip(" .").lower() not in ("none", "-", "")]
+
+
 def subtask_dirs(task_dir: Path) -> list[Path]:
     return sorted(p for p in task_dir.iterdir() if p.is_dir() and (p / "subtask.md").is_file())
 
@@ -115,11 +218,85 @@ def is_investigation(sub: Path) -> bool:
 
 
 class _Check:
-    def __init__(self, task_dir: Path, result: Result) -> None:
+    def __init__(self, proj_home: Path, task_dir: Path, result: Result, today: date) -> None:
+        self.home = proj_home
         self.dir = task_dir
         self.r = result
+        self.today = today
         self.worklog = scan(task_dir / "worklog.md")
         self.route = last(self.worklog, "route")
+        self.approvals: list[str] = []
+
+    def authority(self, a: Record) -> str | None:
+        """Who approved and on what authority; errors for a missing or unfounded one."""
+        label = f"`{GATES[a.value]} status: USER-APPROVED` ({a.where()})"
+        rest = _DASH.sub("", a.rest, count=1)
+        if m := _USER.match(rest):
+            if not m.group(1).strip():
+                self.r.errors.append(f"{label}: the user's words are empty")
+                return None
+            return f'user: "{m.group(1).strip()}"'
+        if m := _SD_REF.match(rest):
+            return self.standing(a, m.group(1).upper(), label)
+        if _ASSIGNED.match(rest):
+            given = [
+                x
+                for x in self.worklog
+                if x.kind == "assignment" and (x.file != a.file or x.line < a.line)
+            ]
+            words = _USER_ANY.search(given[-1].rest) if given else None
+            if not given:
+                self.r.errors.append(
+                    f"{label} cites an assignment, but worklog.md has no earlier"
+                    ' `Assignment: <who decides what> — user: "<words>"` line'
+                )
+                return None
+            if words is None or not words.group(1).strip():
+                self.r.errors.append(
+                    f"the assignment ({given[-1].where()}) has no user's words:"
+                    ' `— user: "<words>"`'
+                )
+                return None
+            return f"assignment ({given[-1].where()}): {given[-1].rest}"
+        self.r.errors.append(
+            f"{label} says nothing of who approved: end it with"
+            ' `— user: "<the user\'s words>"`, `— standing decision SD-<n>` or `— assignment`'
+        )
+        return None
+
+    def standing(self, a: Record, sd: str, label: str) -> str | None:
+        found = standing_decisions(self.home).get(sd)
+        if found is None:
+            self.r.errors.append(
+                f"{label} cites {sd}, which is not in {self.home / 'standing_decisions.md'}"
+            )
+            return None
+        gates = [g.strip().lower() for g in found.get("gates", "").split(",") if g.strip()]
+        routes = [x.strip().lower() for x in found.get("routes", "").split(",") if x.strip()]
+        words = _WORDS.search(found.get("words", ""))
+        ok = True
+        if a.value not in gates:
+            self.r.errors.append(
+                f"{sd} does not cover the {a.value} approval (gates: {', '.join(gates) or 'none'})"
+            )
+            ok = False
+        if routes and self.route is not None and self.route.value not in routes:
+            self.r.errors.append(f"{sd} covers routes {', '.join(routes)}, not {self.route.value}")
+            ok = False
+        if words is None or not words.group(1).strip():
+            self.r.errors.append(f'{sd} records no user\'s words (`words: "…"`)')
+            ok = False
+        if (revisit := found.get("revisit")) and (when := _date(revisit)) and when < self.today:
+            self.r.warnings.append(
+                f"{sd}: its revisit date {revisit} has passed; ask the user whether it still holds"
+            )
+        if found.get("conditions"):
+            self.r.warnings.append(
+                f"{sd} holds only if: {found['conditions']}; say so in the report"
+            )
+        if not ok:
+            return None
+        return f'standing decision {sd}: "{words.group(1).strip()}"' if words else None
 
     def plan(self) -> None:
         plan = self.dir / "plan.md"
@@ -214,9 +391,11 @@ class _Check:
                 for a in scan(sub / "subtask_worklog.md")
                 if a.kind == "approval" and a.value == want
             ]
-        label = "Mini-brief" if want == "mini-brief" else "Design"
+        label = GATES[want]
         if hits:
-            self.r.facts.append(f"{label} status: USER-APPROVED ({hits[-1].where()})")
+            if who := self.authority(hits[-1]):
+                self.r.facts.append(f"{label} approved by {who} ({hits[-1].where()})")
+                self.approvals.append(f"{label}: {who} ({hits[-1].where()})")
         else:
             self.r.errors.append(
                 f"no `{label} status: USER-APPROVED` record after the route record"
@@ -275,11 +454,94 @@ class _Check:
             if a.kind == "approval" and a.value == "release"
         ]
         if hits:
-            self.r.facts.append(f"Release status: USER-APPROVED ({hits[-1].where()})")
+            if who := self.authority(hits[-1]):
+                self.r.facts.append(f"Release approved by {who} ({hits[-1].where()})")
+                self.approvals.append(f"Release: {who} ({hits[-1].where()})")
         else:
             self.r.errors.append(
                 "route strict: no `Release status: USER-APPROVED` record before the final report"
             )
+
+    def defined(self) -> None:
+        """The plan names its acceptance criteria with IDs and a check for each."""
+        acs, dups = criteria(read(self.dir / "plan.md"))
+        if not acs:
+            self.r.errors.append(
+                "plan.md names no acceptance criteria with IDs: lines"
+                " `- AC1: <criterion> — check: <test, measurement or review>`"
+            )
+            return
+        self.r.facts.append(f"acceptance criteria: {', '.join(acs)}")
+        for key in dups:
+            self.r.errors.append(f"plan.md defines {key} twice, differently")
+        for key, text in acs.items():
+            if "check:" not in text.lower():
+                self.r.warnings.append(
+                    f"{key} names no check (`— check: <test, measurement or review>`)"
+                )
+
+    def statuses(self) -> dict[str, Record]:
+        """Latest status per criterion: subtasks in order, then the task worklog."""
+        latest: dict[str, Record] = {}
+        recs = [
+            x
+            for sub in subtask_dirs(self.dir)
+            for x in scan(sub / "subtask_worklog.md", f"{sub.name}/subtask_worklog.md")
+        ]
+        for x in recs + self.worklog:
+            if x.kind == "criterion":
+                latest[x.value] = x
+        return latest
+
+    def judged(self) -> list[str]:
+        """Every criterion has a status the final report can stand on."""
+        acs, _ = criteria(read(self.dir / "plan.md"))
+        if not acs:
+            self.r.errors.append("plan.md names no acceptance criteria with IDs (AC1, AC2, …)")
+            return []
+        latest = self.statuses()
+        strict = self.route is not None and self.route.value == "strict"
+        lines: list[str] = []
+        for key in acs:
+            x = latest.get(key)
+            if x is None:
+                self.r.errors.append(
+                    f"{key}: no status. The tester writes `Criterion {key}: passed — <evidence>`"
+                    " to subtask_worklog.md; the taskmaster, for what review or inspection shows,"
+                    " to worklog.md (failed, waiting or not applicable — <reason> likewise)"
+                )
+                continue
+            lines.append(
+                f"{key} {x.status}" + (f" — {x.rest}" if x.rest else "") + f" ({x.where()})"
+            )
+            if x.status == "failed":
+                self.r.errors.append(f"{key} failed ({x.where()}): fix it, or the user waives it")
+            elif x.status == "waiting":
+                msg = f"{key} is waiting ({x.where()}): {x.rest or 'no reason given'}"
+                if strict:
+                    self.r.errors.append(
+                        msg + "; route strict needs evidence for every criterion before release"
+                    )
+                else:
+                    self.r.warnings.append(msg + "; list it as open in the final report")
+            elif x.status == "not applicable":
+                if not x.rest:
+                    self.r.errors.append(f"{key} is not applicable without a reason ({x.where()})")
+                elif "waiv" in x.rest.lower() and not (
+                    (w := _WAIVED.search(x.rest)) and w.group(1).strip()
+                ):
+                    self.r.errors.append(
+                        f"{key}: a waiver needs the user's words ({x.where()}):"
+                        ' `not applicable — waived by the user: "<words>"`'
+                    )
+            elif not x.rest:
+                self.r.warnings.append(f"{key} passed without evidence ({x.where()})")
+        for key, x in latest.items():
+            if key not in acs:
+                self.r.warnings.append(
+                    f"a status for {key}, which plan.md does not define ({x.where()})"
+                )
+        return lines
 
     def stops(self) -> None:
         for s in (x for x in self.worklog if x.kind == "stop"):
@@ -288,7 +550,20 @@ class _Check:
             )
 
 
-def check(proj_home: Path, task: str, step: str = "status", subtask: str | None = None) -> Result:
+def _date(text: str) -> date | None:
+    try:
+        return date.fromisoformat(text.strip()[:10])
+    except ValueError:
+        return None
+
+
+def check(
+    proj_home: Path,
+    task: str,
+    step: str = "status",
+    subtask: str | None = None,
+    today: date | None = None,
+) -> Result:
     """Check the records of ``PROJ_HOME/tasks/<task>`` for the step about to be taken."""
     r = Result(task, step, subtask)
     if step not in STEPS:
@@ -305,7 +580,7 @@ def check(proj_home: Path, task: str, step: str = "status", subtask: str | None 
             f"no task folder {task_dir}" + (f"; tasks: {', '.join(known)}" if known else "")
         )
         return r
-    c = _Check(task_dir, r)
+    c = _Check(proj_home, task_dir, r, today or date.today())
     sub: Path | None = None
     if subtask is not None:
         sub = task_dir / subtask
@@ -322,6 +597,8 @@ def check(proj_home: Path, task: str, step: str = "status", subtask: str | None 
     c.plan()
     c.design()
     if step == "approval":
+        if c.route is not None:
+            c.defined()
         return r
     c.approved(sub)
     if step in ("code", "review", "test", "done") and sub is not None:
@@ -338,9 +615,27 @@ def check(proj_home: Path, task: str, step: str = "status", subtask: str | None 
         c.scaffold(s)
         c.reviewed(s)
         c.tested(s)
+    judged = c.judged()
     c.released()
     c.stops()
+    if r.ok:
+        _receipt(c, judged)
     return r
+
+
+def _receipt(c: _Check, judged: list[str]) -> None:
+    r = c.r
+    if c.route is not None:
+        r.receipt.append(f"Route: {c.route.value} ({c.route.where()})")
+    r.receipt.append("Approved:")
+    r.receipt += [f"  - {a}" for a in c.approvals] or ["  - none recorded"]
+    r.receipt.append("Acceptance criteria:")
+    r.receipt += [f"  - {j}" for j in judged]
+    found = follow_ups(read(c.dir / "plan.md"))
+    r.receipt.append("Follow-ups (the user decides):")
+    r.receipt += [f"  - {f}" for f in found] or ["  - none"]
+    r.receipt.append("Gaps and open items:")
+    r.receipt += [f"  - {w}" for w in r.warnings] or ["  - none"]
 
 
 def _status(c: _Check, task_dir: Path) -> None:
@@ -349,7 +644,7 @@ def _status(c: _Check, task_dir: Path) -> None:
         f"route: {c.route.value} ({c.route.where()})" if c.route else "route: not recorded yet"
     )
     for a in (x for x in c.worklog if x.kind == "approval"):
-        r.facts.append(f"{a.value} approved ({a.where()})")
+        r.facts.append(f"{a.value} approved {a.rest or '(no authority recorded)'} ({a.where()})")
     for v in (x for x in c.worklog if x.kind == "censor"):
         r.facts.append(f"design review {v.value} ({v.where()})")
     for s in (x for x in c.worklog if x.kind == "stop"):
@@ -368,3 +663,5 @@ def _status(c: _Check, task_dir: Path) -> None:
             f"{who} {v.value}" for who in ("reviewer", "censor", "tester") if (v := last(recs, who))
         ]
         r.facts.append(f"{sub.name}: " + (", ".join(parts) if parts else "no verdicts yet"))
+    for key, x in c.statuses().items():
+        r.facts.append(f"{key} {x.status} ({x.where()})")

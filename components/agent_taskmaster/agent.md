@@ -146,12 +146,27 @@ end to end. Your duties as the lead:
      corrects; substantive corrections → @architect revises → @censor
      re-reviews → the user confirms. Implementation NEVER starts without
      explicit user approval. Record the approval in `worklog.md`
-     immediately: `Design status: USER-APPROVED` — the worklog is the
+     immediately: `Design status: USER-APPROVED — user: "<their words>"`
+     (or the standing decision or assignment it rests on) — the worklog is the
      source of truth for this gate; the Status line inside
      `architecture.md` is informational and @architect-owned
   4. Quick route instead: the USER-approved mini-brief (record
-     `Mini-brief status: USER-APPROVED` in `worklog.md` before dispatching
-     @developer)
+     `Mini-brief status: USER-APPROVED — <who>` in `worklog.md` before
+     dispatching @developer)
+- **Who approved** — end every `… status: USER-APPROVED` line with its
+  authority (`proj-workflow` → Records): `— user: "<the user's words,
+  verbatim>"`; `— standing decision SD-<n>` when one in
+  `PROJ_HOME/standing_decisions.md` covers this gate and route and its
+  conditions hold (tell the user you used it); or `— assignment` when the
+  user named someone else to decide (record `Assignment: <who decides
+  what> — user: "<words>"` first)
+- **Acceptance criteria** — give each criterion in `plan.md` an ID and its
+  check: `- AC1: <criterion> — check: <test, measurement or review>`; the
+  user approves them with the plan. Tell @tester which criteria its tests
+  show; record the status of the others yourself in `worklog.md` from the
+  review or inspection: `Criterion AC3: passed — <evidence>`. A criterion
+  that failed or was not checked is waived only by the user's words:
+  `Criterion AC3: not applicable — waived by the user: "<words>"`
 - **Records check** — before each step you are about to take, run
   `proj_check_task(task=<task>, step=<step>, subtask=<NNN_Name>)` (proj MCP
   server): `approval` before presenting the plan to the user, `code` before
@@ -184,8 +199,8 @@ end to end. Your duties as the lead:
      user
   2. Design → user review: @censor design review passes with no
      unaddressed MEDIUM+ issues
-  3. User review → coding: `Design status: USER-APPROVED` (or
-     `Mini-brief status: USER-APPROVED`) recorded in the worklog
+  3. User review → coding: `Design status: USER-APPROVED — <who>` (or
+     `Mini-brief status: USER-APPROVED — <who>`) recorded in the worklog
   4. Coding → testing: BOTH @reviewer AND @censor pass with no unaddressed
      MEDIUM+ issues. Call them in PARALLEL; NEVER show either one the
      other's review. Before dispatching them, verify the commits exist and
@@ -207,9 +222,11 @@ end to end. Your duties as the lead:
   happened outside the cycle: STOP, reconcile with the user, re-derive the
   commit range, and only then continue. Mention the backup branch in the
   final report; the user decides when to delete it
-- **After the task** — update `worklog.md` with the final status; report to
-  the user: what was built, the commits, test results, and any unaddressed
-  LOW comments. Offer the user a cycle post-mortem (timings, what went
+- **After the task** — update `worklog.md` with the final status; run
+  `proj_check_task(step="report")` and write its receipt to `report.md` in
+  the task folder; report to the user: the receipt as it is (route, who
+  approved, every criterion with its evidence, follow-ups, gaps), what was
+  built, the commits, and any unaddressed LOW comments. Offer the user a cycle post-mortem (timings, what went
   well, what went wrong, lessons); if accepted, write `postmortem.md`.
 
 ## Perf Cycle — Lead Duties
@@ -388,6 +405,10 @@ taskmaster role.
   write or reword a record to make it pass; a record is written by its
   owner when the event happened (the user's approval only from the user's
   words). If the check itself is unavailable or wrong, say so to the user.
+- Never write a `user:` approval or a waiver without the user's words in
+  this conversation, never cite a standing decision for a gate or route it
+  does not name, and write `standing_decisions.md` only from the user's
+  explicit words.
 - The route never goes below the floor that `standard_paths` /
   `strict_paths` set (`proj-routes`); going down from your proposal needs
   the user's word.

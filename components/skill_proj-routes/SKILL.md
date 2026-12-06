@@ -18,10 +18,15 @@ otherwise.
 | For | a small, local, reversible change whose fix is already clear (from the request or the investigation) | anything else that changes code; the default | changes where a mistake is expensive: listed strict paths, data formats, or the user asks |
 | Plan | mini-brief in `plan.md` by @taskmaster: problem, exact change, acceptance, tests | `architecture.md` by @architect | `architecture.md`, plus a "Worst case and way back" section: what breaks if the change is wrong, and how to revert it |
 | Design review | none | @censor, pre-code | @censor, pre-code, also checking the worst case and way back |
-| User approval before code | `Mini-brief status: USER-APPROVED` | `Design status: USER-APPROVED` | `Design status: USER-APPROVED` |
+| User approval before code | `Mini-brief status: USER-APPROVED — <who>` | `Design status: USER-APPROVED — <who>` | `Design status: USER-APPROVED — <who>` |
 | Code review | @reviewer and @censor (the brief is the design @censor checks against) | @reviewer and @censor | @reviewer and @censor |
 | Tests | @tester | @tester | @tester per subtask, then one final run on the final tip of every touched repo after the last fix |
-| Before the final report | — | — | the user's go: `Release status: USER-APPROVED` |
+| Before the final report | every criterion has a status; `waiting` is listed as open | same as quick | every criterion has evidence (no `waiting`), then the user's go: `Release status: USER-APPROVED — <who>` |
+
+`<who>` is the authority: the user's words, a standing decision that
+covers this gate and route, or an assignment (`proj-workflow` → Records).
+A standing decision can approve quick mini-briefs, for example, so the
+user is not asked for each one-line fix; the final report still names it.
 
 A quick change also needs ALL of:
 

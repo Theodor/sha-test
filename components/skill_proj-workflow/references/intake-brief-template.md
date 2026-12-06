@@ -28,7 +28,9 @@ code reading) at the top of `plan.md`:
 
 ## Acceptance Criteria
 
-- <how we know it is done — concrete and testable>
+- AC1: <how we know it is done — concrete and testable> — check: <the test,
+  measurement or review that shows it>
+- AC2: <...> — check: <...>
 
 ## Risks / Open Questions
 
@@ -47,7 +49,7 @@ after the investigation)
 
 <quick route only — the mini-brief, the plan the user approves:>
 - Exact change: <file(s), what changes, expected lines>
-- Acceptance: <which check shows it works>
+- Acceptance: <which AC of the brief, and the check that shows it>
 - Tests: <test added or changed>
 - Follow-ups (not in this change; the user decides): <other findings, one line each, or none>
 ```

@@ -102,3 +102,8 @@ idle with work still running is reported as finished and that work is lost.
   `subtask_worklog.md`, at the start of a line, not in quotes:
   `Tester verdict: PASS` or `Tester verdict: FAIL — <n> failing, see
   testing_NNN.md`. The records check (`proj-workflow` → Records) reads it.
+- For each acceptance criterion @taskmaster names as yours (`AC<n>` in
+  `plan.md`), append one status line there too, with the evidence:
+  `Criterion AC1: passed — <test or measurement, with numbers>`, or
+  `failed — <what failed>`, or `waiting — <what is still to run>`. Never
+  `not applicable`: that is the user's to decide.

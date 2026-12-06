@@ -244,15 +244,45 @@ mention ("next: record `Design status: USER-APPROVED`") is not a record.
 |---|---|---|
 | `Route: <quick\|standard\|strict> — <reason> (floor: …)` | @taskmaster | `worklog.md` and `plan.md`; the latest in `worklog.md` counts |
 | `Censor verdict: PASS` / `FAIL …` (design review) | @censor | task `worklog.md` |
-| `Design status: USER-APPROVED` / `Mini-brief status: USER-APPROVED` | @taskmaster, after the user's explicit answer | `worklog.md` (a subtask-level mini-brief: `subtask_worklog.md`) |
+| `- AC<n>: <criterion> — check: <test, measurement or review>` | @taskmaster (intake brief, Acceptance Criteria) | `plan.md`; part of the plan the user approves |
+| `Design status: USER-APPROVED — <who>` / `Mini-brief status: USER-APPROVED — <who>` | @taskmaster, after the user's explicit answer | `worklog.md` (a subtask-level mini-brief: `subtask_worklog.md`) |
+| `Assignment: <who decides what> — user: "<words>"` | @taskmaster, from the user's words | `worklog.md`, before the approval that cites it |
 | `Reviewer verdict: …`, `Censor verdict: …` (code review) | @reviewer, @censor | the subtask's `subtask_worklog.md` |
 | `Tester verdict: PASS` / `FAIL …` | @tester | the subtask's `subtask_worklog.md` |
-| `Release status: USER-APPROVED` (strict route) | @taskmaster, after the user's go | `worklog.md` |
+| `Criterion AC<n>: passed — <evidence>` (or `failed`, `waiting`, `not applicable` — `<reason>`) | @tester for what the tests show; @taskmaster for what review or inspection shows, and for the user's waivers | `subtask_worklog.md` / `worklog.md` |
+| `Release status: USER-APPROVED — <who>` (strict route) | @taskmaster, after the user's go | `worklog.md` |
 | `STOP: <rule> — <what is open>` | @taskmaster | `worklog.md` |
 
 An approval counts only after the latest `Route:` line: raising the route
 needs the approval of the new route's plan. The latest verdict of each agent
-counts. Files the check also expects: `plan.md`; `architecture.md`
+counts.
+
+**Who approved.** Every approval line ends with its authority, one of:
+
+- `— user: "<the user's words, verbatim>"` — the user's answer;
+- `— standing decision SD-<n>` — a decision the user made once for a kind
+  of work, kept in `PROJ_HOME/standing_decisions.md`, one line each:
+  `- SD-1 — gates: mini-brief; routes: quick; words: "<the user's words>";
+  conditions: <when it holds>; since: <date>; revisit: <date>`. It counts
+  only for the gates (`mini-brief`, `design`, `release`) and routes it
+  names (no `routes:` — every route). @taskmaster writes this file only
+  from the user's explicit words, and tells the user when it used one;
+- `— assignment` — the user named someone else to decide for this task;
+  an `Assignment:` line with the user's words comes first.
+
+**Acceptance criteria.** Each criterion in `plan.md` has an ID (`AC1`, …)
+and the check that will show it. Before the final report each has a status
+(the latest counts: the subtasks in order, then `worklog.md`): `passed`
+with its evidence; `failed`; `waiting` with what is still to run (strict
+route: blocks the release); or `not applicable` with a reason. Approving
+the work does not waive a criterion; only the user's words do:
+`Criterion AC2: not applicable — waived by the user: "<words>"`.
+
+**Receipt.** When the `report` step passes, the check prints a receipt —
+route, who approved and on what authority, each criterion's status and
+evidence, the follow-ups the user decides, and the gaps (warnings, stops).
+@taskmaster writes it to `report.md` in the task folder and puts it in the
+final report as it is; gaps are never trimmed. Files the check also expects: `plan.md`; `architecture.md`
 (standard, strict; strict with a worst case and way back); `subtask.md` and
 `subtask_worklog.md` per subtask; `review_*.md`, `censor_*.md`,
 `testing_*.md` next to the verdicts.

@@ -46,7 +46,9 @@ projtools/                # the server package
   config.py               # config discovery/loading/caching, path expansion (proj_env.yaml)
   mcp_server.py           # shared FastMCP instance, ToolCtx type alias
   worktrees.py            # git-worktree detection + branch resolution
-  records.py              # task records check (route, approvals, verdicts, stops, files)
+  records.py              # task records check (route, approvals and who approved,
+                          # acceptance criteria and their statuses, verdicts, stops,
+                          # files; the receipt for the final report)
   tools/
     env.py                # proj_env() — environment navigation
     records.py            # proj_check_task() — records check before a step
