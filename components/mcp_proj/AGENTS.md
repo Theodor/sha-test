@@ -7,7 +7,9 @@ agents as the MCP tool `proj_env`, and the task records check
 `proj-workflow` skill, section Records), and the process review signals
 across tasks `proj_process_review` (`proj-workflow` →
 `references/process-review.md`), and the findings log search
-`proj_findings` (`references/findings-log.md`).
+`proj_findings` (`references/findings-log.md`), and the change map
+`proj_change_map` (writes `change_map.md` from git; registry format:
+`references/rules-registry.md`).
 
 ## Toolchain
 
@@ -52,6 +54,7 @@ projtools/                # the server package
   records.py              # task records check (route, approvals and who approved,
                           # acceptance criteria and their statuses, verdicts, stops,
                           # files; the receipt for the final report)
+  changemap.py            # change map from git: size, floors, repos, rules touched
   findings.py             # findings log PROJ_HOME/findings.md: rows, search, next ID
   process.py              # process review across tasks (friction notes, numbers,
                           # change log, when a review is due)
@@ -60,6 +63,7 @@ projtools/                # the server package
     records.py            # proj_check_task() — records check before a step
     process.py            # proj_process_review() — signals for a process review
     findings.py           # proj_findings() — search the findings log
+    changemap.py          # proj_change_map() — write change_map.md for a subtask
 tests/                    # pytest unit tests
 ```
 

@@ -47,7 +47,9 @@ A quick change also needs ALL of:
   investigation found (a second defect, a hardening, a cleanup) goes into
   the brief as a follow-up for the user to decide, not into the change; if
   the user wants it in this task, the route is standard;
-- the change touches no path under `standard_paths` or `strict_paths`;
+- the change touches no path under `standard_paths` or `strict_paths`,
+  no `critical` rule of `PROJ_HOME/invariants.md`, and one repository
+  only;
 - it is expected to change at most `quick_max_lines` lines, counting every
   changed file except tests: sources, headers, build files, configuration.
   State the files and lines in the route reason;
@@ -55,7 +57,10 @@ A quick change also needs ALL of:
   structure or algorithm;
 - it is reversible by reverting its commits.
 
-If any is uncertain, the route is standard.
+If any is uncertain, the route is standard. Before the reviews, the change
+map (`proj_change_map`) measures the actual diff against these limits and
+the path floors; the records check stops a subtask whose map puts it above
+its route.
 
 ## Research route
 

@@ -23,6 +23,7 @@ Why it got through: <the test, review step or check that should have caught it, 
 ## What we change
 
 - [ ] Protection: <the test or check that now fails on this defect — show it fails on the bad commit and passes on the fix; where it runs>
+- [ ] Rule: <the costly rule this failure broke, for `PROJ_HOME/invariants.md` (`references/rules-registry.md`) — a proposal for the user, or "not needed — <why>">
 - [ ] Same kind elsewhere: <other places with the same defect, fixed here or as follow-ups>
 - [ ] Process: <a change to a route, review checklist or skill — as a proposal for the next process review, not edited here>
 ```

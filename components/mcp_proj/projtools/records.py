@@ -63,6 +63,18 @@ _DEBT_DONE = re.compile(_PREFIX + r"Debt done:\s*(?:\*\*)?\s*(.+)$", re.IGNORECA
 _DEBT = re.compile(_PREFIX + r"Debt:\s*(?:\*\*)?\s*(.+)$", re.IGNORECASE)
 _BY = re.compile(r"\bby:\s*([^;]+)", re.IGNORECASE)
 _HOTFIX_FIELDS = ("What breaks:", "Way back:")
+_FLOOR = re.compile(_PREFIX + r"Floor:\s*(none|standard|strict)\b", re.IGNORECASE)
+_QUICK = re.compile(_PREFIX + r"Quick route:\s*(fits|exceeds)\b\s*(.*)$", re.IGNORECASE)
+_CROSSES = re.compile(_PREFIX + r"Crosses repositories:\s*(yes|no)\b\s*(.*)$", re.IGNORECASE)
+_TOUCHED = re.compile(_PREFIX + r"Rules touched:\s*(.*)$", re.IGNORECASE)
+_RULE = re.compile(
+    _PREFIX + r"Rule\s+(INV-\d+):\s*(?:\*\*)?\s*(kept|changed|broken)\b\s*(.*)$",
+    re.IGNORECASE,
+)
+_UPSTREAM = re.compile(r"^\s*(?:[-*]\s+)?(?:\*\*)?Upstream:(?:\*\*)?\s*(.+)$", re.MULTILINE)
+_INV = re.compile(r"\bINV-\d+\b")
+RANK = {"quick": 0, "standard": 1, "strict": 2}
+PROVENANCE = ("origin", "license", "ai", "policy")
 RESEARCH_OUTPUTS = ("investigation.md", "perf_analysis.md")
 _VERDICT = re.compile(
     _PREFIX + r"(Reviewer|Censor|Tester)\s+verdict:\s*(?:\*\*)?\s*(PASS|FAIL)\b", re.IGNORECASE
@@ -153,6 +165,20 @@ def scan(path: Path, name: str | None = None) -> list[Record]:
             found.append(Record(m.group(1).lower(), m.group(2).upper(), file, n))
         elif m := _STOP.match(text):
             found.append(Record("stop", m.group(1).strip(), file, n))
+        elif m := _FLOOR.match(text):
+            found.append(Record("floor", m.group(1).lower(), file, n))
+        elif m := _QUICK.match(text):
+            found.append(Record("quick", m.group(1).lower(), file, n, dash_strip(m.group(2))))
+        elif m := _CROSSES.match(text):
+            found.append(Record("crosses", m.group(1).lower(), file, n, dash_strip(m.group(2))))
+        elif m := _TOUCHED.match(text):
+            found.append(Record("touched", " ".join(_INV.findall(m.group(1))), file, n))
+        elif m := _RULE.match(text):
+            found.append(
+                Record(
+                    "rule", m.group(1).upper(), file, n, dash_strip(m.group(3)), m.group(2).lower()
+                )
+            )
         elif m := _RESULT.match(text):
             found.append(Record("result", m.group(1).lower(), file, n, dash_strip(m.group(2))))
         elif m := _DEBT_DONE.match(text):
@@ -666,6 +692,119 @@ class _Check:
             self.r.warnings.append("route hotfix: no failure.md and no debt line for it")
         return lines
 
+    def mapped(self, sub: Path) -> list[str]:
+        """The subtask's change map against the route; the rules it touches."""
+        if self.route is None:
+            return []
+        cm = sub / "change_map.md"
+        if not cm.is_file():
+            self.r.errors.append(
+                f"{sub.name}: no change_map.md — run proj_change_map("
+                f'ranges=["<repo>:<base>..<head>"], task="{self.dir.name}",'
+                f' subtask="{sub.name}") before the reviews'
+            )
+            return []
+        recs = scan(cm, f"{sub.name}/change_map.md")
+        route = self.route.value
+        floor = last(recs, "floor")
+        if floor is not None and route in RANK and floor.value in RANK:
+            if RANK[floor.value] > RANK[route]:
+                self.r.errors.append(
+                    f"the change map puts {sub.name} on floor {floor.value} ({floor.where()}),"
+                    f" above route {route}: record `Route: {floor.value} — …` and continue there"
+                )
+        elif floor is not None and route == "hotfix" and floor.value != "none":
+            self.r.warnings.append(
+                f"the hotfix touches a {floor.value} path ({floor.where()}); the lasting fix,"
+                f" if any, goes on route {floor.value}"
+            )
+        quick = last(recs, "quick")
+        if route == "quick" and quick is not None and quick.value == "exceeds":
+            self.r.errors.append(
+                f"{sub.name} is too big for the quick route ({quick.rest}; {quick.where()}):"
+                " record `Route: standard — …`"
+            )
+        crosses = last(recs, "crosses")
+        if crosses is not None and crosses.value == "yes":
+            if route == "quick":
+                self.r.errors.append(
+                    f"{sub.name} crosses repositories ({crosses.rest}): not on the quick route"
+                )
+            elif route in ("standard", "strict"):
+                arch = read(self.dir / "architecture.md").lower()
+                if "contract between repositories" not in arch:
+                    self.r.errors.append(
+                        f"{sub.name} crosses repositories ({crosses.rest}): architecture.md"
+                        " needs its section `Contract between repositories`"
+                    )
+        touched = last(recs, "touched")
+        ids = touched.value.split() if touched is not None else []
+        self.r.facts.append(
+            f"{sub.name}: change map — floor {floor.value if floor else '?'},"
+            f" quick {quick.value if quick else '?'},"
+            f" crosses repositories {crosses.value if crosses else '?'},"
+            f" rules touched {', '.join(ids) or 'none'}"
+        )
+        return ids
+
+    def ruled(self, ids: list[str]) -> list[str]:
+        """Each touched rule has a status: kept with evidence, or changed in the user's words."""
+        recs = [
+            x
+            for sub in subtask_dirs(self.dir)
+            for x in scan(sub / "subtask_worklog.md", f"{sub.name}/subtask_worklog.md")
+        ] + self.worklog
+        latest = {x.value: x for x in recs if x.kind == "rule"}
+        lines: list[str] = []
+        for key in dict.fromkeys(ids):
+            x = latest.get(key)
+            if x is None:
+                self.r.errors.append(
+                    f"{key} is touched (change map) but has no status: `Rule {key}: kept —"
+                    " <the check run and its result>` (tester, or taskmaster from the censor's"
+                    " review)"
+                )
+                continue
+            lines.append(
+                f"{key} {x.status}" + (f" — {x.rest}" if x.rest else "") + f" ({x.where()})"
+            )
+            if x.status == "broken":
+                self.r.errors.append(f"{key} is broken ({x.where()}): fix it before the report")
+            elif x.status == "changed" and not (
+                (w := _USER_ANY.search(x.rest)) and w.group(1).strip()
+            ):
+                self.r.errors.append(
+                    f"{key} changed without the user's words ({x.where()}):"
+                    ' `Rule INV-n: changed — user: "<words>"`, and invariants.md updated'
+                )
+            elif x.status == "kept" and not x.rest:
+                self.r.warnings.append(f"{key} kept without evidence ({x.where()})")
+        return lines
+
+    def provenance(self) -> str | None:
+        """Work meant for upstream needs provenance.md: origin, license, AI, the policy."""
+        m = _UPSTREAM.search(read(self.dir / "plan.md"))
+        if m is None:
+            return None
+        doc = self.dir / "provenance.md"
+        if not doc.is_file():
+            self.r.errors.append(
+                f"plan.md says `Upstream: {m.group(1).strip()}`, but there is no provenance.md"
+                " (proj-workflow → references/provenance.md)"
+            )
+            return None
+        heads = [
+            ln.lstrip("#").strip().lower() for ln in read(doc).splitlines() if ln.startswith("#")
+        ]
+        missing = [k for k in PROVENANCE if not any(re.search(rf"\b{k}\b", h) for h in heads)]
+        if missing:
+            self.r.errors.append(
+                "provenance.md lacks sections on: "
+                + ", ".join(missing)
+                + " (origin, license, AI involvement, the upstream's policy)"
+            )
+        return f"upstream {m.group(1).strip()}: provenance.md"
+
     def stops(self) -> None:
         for s in (x for x in self.worklog if x.kind == "stop"):
             self.r.warnings.append(
@@ -739,6 +878,8 @@ def check(
     c.approved(sub)
     if step in ("code", "review", "test", "done") and sub is not None:
         c.scaffold(sub)
+        if step != "code":
+            c.mapped(sub)
         if step in ("test", "done"):
             c.reviewed(sub)
         if step == "done":
@@ -747,17 +888,21 @@ def check(
     impl = [s for s in subtask_dirs(task_dir) if not is_investigation(s)]
     if not impl:
         r.errors.append("no implementation subtask folder (NNN_Name/ with subtask.md)")
+    touched: list[str] = []
     for s in impl:
         c.scaffold(s)
+        touched += c.mapped(s)
         c.reviewed(s)
         c.tested(s)
     judged = c.judged()
+    kept = c.ruled(touched)
+    upstream = c.provenance()
     c.released()
     debts = c.debts() if c.route is not None and c.route.value == "hotfix" else None
     logged = c.logged(required=False)
     c.stops()
     if r.ok:
-        _receipt(c, judged, debts=debts, logged=logged)
+        _receipt(c, judged, debts=debts, logged=logged, kept=kept, upstream=upstream)
     return r
 
 
@@ -767,6 +912,8 @@ def _receipt(
     results: list[str] | None = None,
     logged: list[str] | None = None,
     debts: list[str] | None = None,
+    kept: list[str] | None = None,
+    upstream: str | None = None,
 ) -> None:
     r = c.r
     if c.route is not None:
@@ -779,6 +926,11 @@ def _receipt(
         r.receipt += [f"  - {a}" for a in c.approvals] or ["  - none recorded"]
         r.receipt.append("Acceptance criteria:")
         r.receipt += [f"  - {j}" for j in judged]
+    if kept:
+        r.receipt.append("Rules touched (invariants.md):")
+        r.receipt += [f"  - {x}" for x in kept]
+    if upstream:
+        r.receipt.append(f"Provenance: {upstream}")
     if logged:
         r.receipt.append("Findings log:")
         r.receipt += [f"  - {x}" for x in logged]

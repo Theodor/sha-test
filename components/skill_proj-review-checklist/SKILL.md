@@ -69,6 +69,7 @@ simply (at least Medium priority):
 
 ## @censor Checklist
 
+- [ ] Read `change_map.md` in the subtask folder: the size and files match the plan; for each rule it lists as touched, state in your review whether the change keeps it (`INV-n: kept — <why>`) or breaks it (a MEDIUM+ issue); a change across repositories follows the design's `Contract between repositories`
 - [ ] Patch does exactly what the task requires — no extra functionality
 - [ ] No functionality that shouldn't be there
 - [ ] LLVM architecture and coding principles are preserved

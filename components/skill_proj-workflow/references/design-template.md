@@ -54,6 +54,14 @@ Every requirement is covered by at least one step. This plan is reviewed by
 @censor (design review) and then presented to the USER for review and
 corrections before implementation starts.>
 
+## Contract between repositories
+
+<only when the change spans repositories (llvm / jcomp / openjdk): what
+each side provides and relies on (function, format, flag, ABI), how an old
+side meets a new one (works, or refuses clearly), the merge order
+(dependencies first, per `proj_env`), and the cross-repository test that
+shows both together — as an acceptance criterion>
+
 ## Testing Strategy
 
 <what tests prove the design: new tests per step, XFAIL-first for bug

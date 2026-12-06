@@ -119,6 +119,13 @@ rationale in the flow's worklog:
   agent. When research ends, add one row per result to
   `PROJ_HOME/findings.md` (`proj-workflow` → `references/findings-log.md`),
   refuted and inconclusive too
+- **Rules and provenance** — record `Rule INV-n: kept — <evidence>` from
+  @censor's review for touched rules @tester cannot run; add or change an
+  entry of `PROJ_HOME/invariants.md` only from the user's decision
+  (`proj-workflow` → `references/rules-registry.md`). When the user says
+  the work goes upstream, write `Upstream: <project> — <how>` in
+  `plan.md`, check the upstream's contribution policy at intake, and keep
+  `provenance.md` (`references/provenance.md`); never submit upstream
 - **Open debt** — at the start of each new request, run
   `proj_process_review(brief=True)`; overdue hotfix debt goes to the user
   first
@@ -219,7 +226,12 @@ end to end. Your duties as the lead:
      `Mini-brief status: USER-APPROVED — <who>`) recorded in the worklog
   4. Coding → testing: BOTH @reviewer AND @censor pass with no unaddressed
      MEDIUM+ issues. Call them in PARALLEL; NEVER show either one the
-     other's review. Before dispatching them, verify the commits exist and
+     other's review. Before dispatching them, generate the change map —
+     `proj_change_map(ranges=["<repo>:<base>..<head>", …], task=…,
+     subtask=…)`, again after each amend — and read its first lines: a
+     floor above the route, a quick change that exceeds its limit or
+     crosses repositories, or a touched critical rule means changing the
+     route first. Verify the commits exist and
      the working tree is clean (`git log -1`, `git status` in the target
      repo) — no commits or uncommitted changes: send @developer back. Pass
      the exact commit range from @developer's report to BOTH reviewers:

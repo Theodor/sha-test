@@ -23,7 +23,7 @@ BRIEF = (
 PLAN = "Route: standard — x\n\n## Acceptance Criteria\n\n- AC1: works — check: make test\n"
 DONE = "Reviewer verdict: PASS\nCensor verdict: PASS\nTester verdict: PASS\n"
 DONE += "Criterion AC1: passed — make test, 0 UBSan lines\n"
-REVIEWED = ("review_001.md", "censor_001.md", "testing_001.md")
+REVIEWED = ("review_001.md", "censor_001.md", "testing_001.md", "change_map.md")
 
 
 def task(home: Path, name: str = "T", worklog: str = "", plan: str = BRIEF) -> Path:
@@ -187,7 +187,7 @@ def test_report_needs_every_implementation_subtask_done(tmp_path: Path) -> None:
         d,
         "002_Fix",
         log="Reviewer verdict: PASS\nCensor verdict: PASS\n",
-        files=("review_001.md", "censor_001.md"),
+        files=("review_001.md", "censor_001.md", "change_map.md"),
     )
     r = run(tmp_path, "report")
     assert [e for e in r.errors if "Tester verdict" in e] and not [
@@ -492,5 +492,62 @@ def test_bold_record_lines_count(tmp_path: Path) -> None:
         tmp_path,
         worklog='**Route:** quick — x\n**Mini-brief status:** USER-APPROVED — user: "go"\n',
     )
-    subtask(d, log="**Reviewer verdict:** PASS\n**Censor verdict:** PASS\n")
+    subtask(
+        d, log="**Reviewer verdict:** PASS\n**Censor verdict:** PASS\n", files=("change_map.md",)
+    )
     assert run(tmp_path, "test", "002_Fix").ok, run(tmp_path, "test", "002_Fix").render()
+
+
+MAP = (
+    "Floor: none\nQuick route: fits — 1 lines outside tests, limit 40\n"
+    "Crosses repositories: {cross}\nRules touched: {rules}\n"
+)
+
+
+def test_touched_rules_need_a_status_before_the_report(tmp_path: Path) -> None:
+    d = task(tmp_path, worklog='Route: quick — x\nMini-brief status: USER-APPROVED — user: "go"\n')
+    s = subtask(d, log=DONE, files=REVIEWED)
+    (s / "change_map.md").write_text(MAP.format(cross="no", rules="INV-1, INV-4"))
+    out = errors(tmp_path, "report")
+    assert "INV-1 is touched" in out and "INV-4 is touched" in out
+    with (s / "subtask_worklog.md").open("a") as f:
+        f.write("Rule INV-1: kept — fold.t passes\nRule INV-4: changed — printer v2\n")
+    assert "INV-4 changed without the user's words" in errors(tmp_path, "report")
+    with (d / "worklog.md").open("a") as f:
+        f.write('Rule INV-4: changed — user: "v2 is the format now"\n')
+    out = run(tmp_path, "report").render()
+    assert ": OK" in out and "INV-1 kept — fold.t passes" in out
+    assert "Rules touched (invariants.md):" in out
+
+
+def test_crossing_repositories_needs_the_contract(tmp_path: Path) -> None:
+    d = task(tmp_path, worklog='Route: quick — x\nMini-brief status: USER-APPROVED — user: "go"\n')
+    s = subtask(d, files=("change_map.md",))
+    (s / "change_map.md").write_text(MAP.format(cross="yes — jcomp, llvm", rules="none"))
+    assert "not on the quick route" in errors(tmp_path, "review", "002_Fix")
+    (d / "worklog.md").write_text(
+        HEADER + "Route: standard — x\nCensor verdict: PASS\n"
+        'Design status: USER-APPROVED — user: "go"\n'
+    )
+    (d / "plan.md").write_text(PLAN)
+    (d / "architecture.md").write_text("# design\n")
+    assert "Contract between repositories" in errors(tmp_path, "review", "002_Fix")
+    (d / "architecture.md").write_text("# design\n\n## Contract between repositories\n\nx\n")
+    assert run(tmp_path, "review", "002_Fix").ok
+
+
+def test_upstream_work_needs_provenance(tmp_path: Path) -> None:
+    d = task(
+        tmp_path,
+        worklog='Route: quick — x\nMini-brief status: USER-APPROVED — user: "go"\n',
+        plan=BRIEF + "Upstream: OpenJDK — PR to openjdk/jdk\n",
+    )
+    subtask(d, log=DONE, files=REVIEWED)
+    assert "no provenance.md" in errors(tmp_path, "report")
+    (d / "provenance.md").write_text("# Provenance\n\n## Origin\n\n## License\n")
+    assert "lacks sections on: ai, policy" in errors(tmp_path, "report")
+    (d / "provenance.md").write_text(
+        "# Provenance\n\n## Origin\n\n## License\n\n## AI involvement\n\n## Upstream policy\n"
+    )
+    out = run(tmp_path, "report").render()
+    assert ": OK" in out and "Provenance: upstream OpenJDK — PR to openjdk/jdk" in out

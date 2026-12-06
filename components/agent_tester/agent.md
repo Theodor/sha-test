@@ -107,3 +107,6 @@ idle with work still running is reported as finished and that work is lost.
   `Criterion AC1: passed — <test or measurement, with numbers>`, or
   `failed — <what failed>`, or `waiting — <what is still to run>`. Never
   `not applicable`: that is the user's to decide.
+- For each rule `change_map.md` lists as touched whose `Check` you can
+  run (`PROJ_HOME/invariants.md`), run it and append `Rule INV-n: kept —
+  <check, result>` or `Rule INV-n: broken — <what failed>`.
