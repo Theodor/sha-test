@@ -23,8 +23,11 @@ reporting standard.
    Collect inputs: builds (and paths), workloads, hosts, any existing
    results, expected vs observed. If inputs are missing or ambiguous,
    ask before measuring.
-1. **Check existing work** — look for prior analyses and result
-   datasets; never redo completed work.
+1. **Check existing work** — search the findings log
+   (`proj_findings(query=…)`) and look for prior analyses and result
+   datasets; never redo completed work. Before the first run, write the
+   metric, baseline, noise and the gap that would confirm or refute the
+   hypothesis in `perf_log.md`.
 2. **Validate fairness** — before trusting any gap:
    - same host model and frequency policy (fixed frequency; no
      turbo/boost variation), comparable load
@@ -56,8 +59,10 @@ reporting standard.
 9. **Confirm** — a targeted measurement that flips the cause on and off
    (flag A/B, build A/B): the gap should disappear and reappear. Without
    confirmation, report confidence as at most "strong indication".
-10. **Document** — write `perf_analysis.md`; state the confidence level:
-    confirmed / strong indication / inconclusive.
+10. **Document** — write `perf_analysis.md` with its result line:
+    `Result: confirmed | refuted | strong indication | inconclusive — <one
+    line>`. A gap inside the noise is a result (refuted or inconclusive),
+    and goes to the findings log like any other.
 11. **Iterate** — hypothesis wrong, return to step 7.
 
 ## Profiling techniques (generic)

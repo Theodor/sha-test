@@ -12,12 +12,12 @@ description: "Methodology for investigating bugs: reproduction, hypothesis, conf
    - **Product bug**: crash, wrong behavior, regression
    - **Build failure**: compilation or configure error
    - **Feature request**: skip deep investigation, just summarize for subsequent planning
-2. **Check existing work** — check for earlier investigations of the same problem under `PROJ_HOME/tasks`; don't redo completed investigations
+2. **Check existing work** — search the findings log (`proj_findings(query="<area> <symptom>")`) and earlier investigations under `PROJ_HOME/tasks`; don't redo completed investigations, and don't rely on a finding marked withdrawn or replaced
 3. **Reproduce** — Confirm the bug exists and symptoms match the description
 4. **Study** — Read the failing code and related context
 5. **Hypothesize** — Form a hypothesis about the root cause
 6. **Confirm** — Insert debug prints, additional asserts, or targeted changes to verify
-7. **Document** — If confirmed, write `investigation.md` with full explanation
+7. **Document** — write `investigation.md` with full explanation and its result line: `Result: confirmed | refuted | strong indication | inconclusive — <one line>` (a cause not found is a result too: say what was ruled out)
 8. **Iterate** — If hypothesis is wrong, return to step 5
 
 After investigation is complete, report findings to @taskmaster for subsequent delegation.
@@ -119,8 +119,9 @@ Use the report template from `references/report-template.md`.
   property of interest after ~2-3 honest attempts, stop reducing and
   instrument the suspect pass to capture the exact decision path.
 - Diagnostic instrumentation lifecycle: commit instrumentation as a clearly
-  marked diagnostic change and revert it before the real fix lands so the fix
-  commit is clean.
+  marked diagnostic change, never on the main branch (a scratch branch or
+  worktree), and revert it before the real fix lands so the fix commit is
+  clean.
 
 ## Stop Conditions
 

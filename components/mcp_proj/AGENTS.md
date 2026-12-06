@@ -6,7 +6,8 @@ agents as the MCP tool `proj_env`, and the task records check
 `proj_check_task` (the record lines it reads are listed in the
 `proj-workflow` skill, section Records), and the process review signals
 across tasks `proj_process_review` (`proj-workflow` →
-`references/process-review.md`).
+`references/process-review.md`), and the findings log search
+`proj_findings` (`references/findings-log.md`).
 
 ## Toolchain
 
@@ -51,12 +52,14 @@ projtools/                # the server package
   records.py              # task records check (route, approvals and who approved,
                           # acceptance criteria and their statuses, verdicts, stops,
                           # files; the receipt for the final report)
+  findings.py             # findings log PROJ_HOME/findings.md: rows, search, next ID
   process.py              # process review across tasks (friction notes, numbers,
                           # change log, when a review is due)
   tools/
     env.py                # proj_env() — environment navigation
     records.py            # proj_check_task() — records check before a step
     process.py            # proj_process_review() — signals for a process review
+    findings.py           # proj_findings() — search the findings log
 tests/                    # pytest unit tests
 ```
 

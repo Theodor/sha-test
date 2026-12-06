@@ -1,15 +1,28 @@
 ---
 name: proj-routes
-description: How strict a task's flow is — the quick, standard and strict routes, how @taskmaster picks one per task and records it, the path floors that cannot be lowered, and the stop rules that end a loop that is not converging. Load at intake, before dispatching anything for a task that changes code.
+description: How strict a task's flow is — the research, hotfix, quick, standard and strict routes, how @taskmaster picks one per task and records it, the path floors that cannot be lowered, and the stop rules that end a loop that is not converging. Load at intake, before dispatching anything for a task that changes code.
 ---
 
 # Routes: how strict a task's flow is
 
 Strictness depends on the task, not on the repository. At intake (for a bug,
-after the investigation) @taskmaster picks one of three routes, records it
-with its reason, and the user confirms it at the first approval. Everything
-else in `proj-workflow` applies on every route unless this skill says
-otherwise.
+after the investigation) @taskmaster picks a route, records it with its
+reason, and the user confirms it at the first approval. Everything else in
+`proj-workflow` applies on every route unless this skill says otherwise.
+
+Take the first that fits:
+
+1. **research** — the question is open and the product does not change:
+   a bug's cause, a performance gap, "where does X happen". See Research
+   route below.
+2. **hotfix** — something is failing now for others (the nightly or CI is
+   red for everyone, users hit a crash in a shipped build) and the full
+   flow would keep it failing. See Hotfix route below.
+3. **strict**, **standard** or **quick** — the code routes in the table.
+
+A task often starts on research and moves to a code route once the result
+is in (a bug: investigation, then the fix); that is the next route, not a
+raise.
 
 ## The routes
 
@@ -44,6 +57,58 @@ A quick change also needs ALL of:
 
 If any is uncertain, the route is standard.
 
+## Research route
+
+For understanding without changing the product. No plan approval, no
+design or code review, no gate; the rules are about honest results:
+
+- **Before the first run**, the question and what would answer it are in
+  `plan.md` (or `perf_log.md`): for a diagnosis, the observations that
+  would tell the candidate causes apart; for a measurement, the metric,
+  the baseline, the noise, and the gap that would confirm or refute it.
+  The perf cycle still needs the user's approval of each campaign plan
+  (`proj-perf-analysis`): campaigns cost machine time.
+- **Search first**: `proj_findings(query=…)` — a question already answered
+  is not measured again; a withdrawn finding is not relied on.
+- **Experiment code** (debug prints, asserts, probes) stays off the main
+  branch and out of any fix commit.
+- **The result** is a line in `investigation.md` / `perf_analysis.md`:
+  `Result: confirmed | refuted | strong indication | inconclusive — <one
+  line>`. Refuted and inconclusive are results too.
+- **The findings log**: @taskmaster adds one row per result to
+  `PROJ_HOME/findings.md` (`proj-workflow` → `references/findings-log.md`).
+- **Next**: a confirmed result that needs a code change becomes a code
+  route in the same task (`Route: quick — …` after `Route: research — …`)
+  or a new task; its numbers become the acceptance criteria. The records
+  check refuses code steps while the route is research.
+
+## Hotfix route
+
+For stopping harm that is happening now. The lasting fix, if the hotfix
+is a stopgap, is a separate task on its own route.
+
+- **Prefer the revert**: if a recent commit caused it, reverting it is
+  the hotfix.
+- **Plan** in `plan.md`, three lines and the criterion:
+  `What breaks: …`, `Change: …`, `Way back: …`, and
+  `- AC1: <the failure is gone> — check: <the failing build or test>`.
+- **One approval** (plan and release in one):
+  `Hotfix status: USER-APPROVED — <who>` — the user's go, or a standing
+  decision that covers `hotfix`.
+- **Code review**: @reviewer and @censor as always (they are fast; the
+  review gates are not waivable). **Tests**: @tester runs the failing case
+  and the quick suites; the full run may come after the merge.
+- **Debt**: everything deferred is a line in `worklog.md`,
+  `Debt: <item> — owner: <who>; by: <date or event>`, closed with
+  `Debt done: <item> — <evidence>`. Usually owed: the full test run, a
+  test reproducing the failure if it was not added, and the failure
+  review. The final report lists open debt; the task closes when none is
+  open; overdue debt is shown to the user (`proj_process_review`).
+- **Failure review**: `failure.md` in the task folder
+  (`proj-workflow` → `references/failure-review.md`): what failed, why the
+  tests and reviews let it through, and the protection that now catches
+  it.
+
 ## Settings
 
 Read them with `proj_env(kind="process")` (strings; lists of path globs
@@ -73,7 +138,8 @@ can choose a route above the floor or a stricter one than you proposed.
    mini-brief or the design): the route, why, and what it skips. The user's
    approval of the plan confirms the route; a correction from the user
    replaces it. Record the user's words.
-4. Going up is always allowed: when the work turns out bigger, riskier or
+4. Moving from research to a code route is the normal next step, not a
+   change of strictness. Going up is always allowed: when the work turns out bigger, riskier or
    less clear than the route assumed (for example @developer reports a
    design decision, or the diff grows past `quick_max_lines`), stop, record
    `Route: <new> — <reason>` and continue on the new route from its first

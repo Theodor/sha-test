@@ -159,3 +159,19 @@ def test_wrapped_notes_and_one_listing_per_note(tmp_path: Path) -> None:
     assert "cause: `subtask.md` Deliverables omits the skill-mandated file; see" in out
     assert "want: say whether it is required." in out and "Censor verdict" not in out
     assert "B/worklog.md:3: listed under proj-workflow" in out
+
+
+def test_overdue_hotfix_debt_makes_a_review_due(tmp_path: Path) -> None:
+    task(
+        tmp_path,
+        "HF",
+        "Route: hotfix — CI red\nDebt: full tests — owner: tester; by: 2026-12-01\n"
+        "Debt: review — owner: censor; by: 2026-12-31\nDebt done: review — ok\n",
+    )
+    task(tmp_path, "R", "Route: research — why\nRoute: quick — fix\n")
+    r = run(tmp_path)
+    out = r.render()
+    assert r.due and "1 hotfix debt item(s) overdue" in out
+    assert "HF: full tests — owner: tester; by: 2026-12-01 (worklog.md:4)  ← overdue" in out
+    assert "review — owner: censor" not in out
+    assert "raised mid-task" not in out

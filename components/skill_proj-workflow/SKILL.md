@@ -242,7 +242,12 @@ mention ("next: record `Design status: USER-APPROVED`") is not a record.
 
 | Record line | Written by | Where |
 |---|---|---|
-| `Route: <quick\|standard\|strict> — <reason> (floor: …)` | @taskmaster | `worklog.md` and `plan.md`; the latest in `worklog.md` counts |
+| `Route: <research\|hotfix\|quick\|standard\|strict> — <reason> (floor: …)` | @taskmaster | `worklog.md` and `plan.md`; the latest in `worklog.md` counts |
+| `Result: <confirmed\|refuted\|strong indication\|inconclusive> — <one line>` | @investigator, @perf-analyst | `investigation.md`, `perf_analysis.md` |
+| a row `\| F-NNNN \| … \| <task>/<file> \|` | @taskmaster, one per research result | `PROJ_HOME/findings.md` (`references/findings-log.md`) |
+| `What breaks: …`, `Change: …`, `Way back: …` (hotfix) | @taskmaster | `plan.md` |
+| `Hotfix status: USER-APPROVED — <who>` | @taskmaster, after the user's go | `worklog.md` |
+| `Debt: <item> — owner: <who>; by: <date or event>` / `Debt done: <item> — <evidence>` (hotfix) | @taskmaster | `worklog.md` |
 | `Censor verdict: PASS` / `FAIL …` (design review) | @censor | task `worklog.md` |
 | `- AC<n>: <criterion> — check: <test, measurement or review>` | @taskmaster (intake brief, Acceptance Criteria) | `plan.md`; part of the plan the user approves |
 | `Design status: USER-APPROVED — <who>` / `Mini-brief status: USER-APPROVED — <who>` | @taskmaster, after the user's explicit answer | `worklog.md` (a subtask-level mini-brief: `subtask_worklog.md`) |
@@ -255,7 +260,13 @@ mention ("next: record `Design status: USER-APPROVED`") is not a record.
 
 An approval counts only after the latest `Route:` line: raising the route
 needs the approval of the new route's plan. The latest verdict of each agent
-counts.
+counts. Record keys may be bold (`**Route:** quick`). Files the check also
+expects: `plan.md`; `architecture.md` (standard, strict; strict with a worst
+case and way back); `subtask.md` and `subtask_worklog.md` per subtask;
+`review_*.md`, `censor_*.md`, `testing_*.md` next to the verdicts; on the
+research route `investigation.md` or `perf_analysis.md` with its `Result:`
+line and the task's row in `PROJ_HOME/findings.md`; after a hotfix,
+`failure.md`.
 
 **Who approved.** Every approval line ends with its authority, one of:
 
@@ -264,7 +275,7 @@ counts.
   of work, kept in `PROJ_HOME/standing_decisions.md`, one line each:
   `- SD-1 — gates: mini-brief; routes: quick; words: "<the user's words>";
   conditions: <when it holds>; since: <date>; revisit: <date>`. It counts
-  only for the gates (`mini-brief`, `design`, `release`) and routes it
+  only for the gates (`mini-brief`, `design`, `release`, `hotfix`) and routes it
   names (no `routes:` — every route). @taskmaster writes this file only
   from the user's explicit words, and tells the user when it used one;
 - `— assignment` — the user named someone else to decide for this task;
@@ -282,10 +293,7 @@ the work does not waive a criterion; only the user's words do:
 route, who approved and on what authority, each criterion's status and
 evidence, the follow-ups the user decides, and the gaps (warnings, stops).
 @taskmaster writes it to `report.md` in the task folder and puts it in the
-final report as it is; gaps are never trimmed. Files the check also expects: `plan.md`; `architecture.md`
-(standard, strict; strict with a worst case and way back); `subtask.md` and
-`subtask_worklog.md` per subtask; `review_*.md`, `censor_*.md`,
-`testing_*.md` next to the verdicts.
+final report as it is; gaps are never trimmed.
 
 ## "architect-planned" marker
 

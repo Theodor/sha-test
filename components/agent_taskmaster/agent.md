@@ -106,6 +106,22 @@ rationale in the flow's worklog:
   to what was reported; other findings become follow-ups) — the
   review and testing gates still apply — @reviewer and @censor review every
   commit range
+- **Research and hotfix routes** — per `proj-routes`: a question with no
+  product change (an investigation, a perf analysis) is on the research
+  route — `Route: research — <question>` — until a code route follows; harm
+  happening now for others (CI red for everyone, a crash in a shipped
+  build) takes the hotfix route: `What breaks:` / `Change:` / `Way back:`
+  and one criterion in `plan.md`, one go (`Hotfix status: USER-APPROVED —
+  <who>`), both reviews, quick tests, and `Debt:` lines for the rest; then
+  `failure.md` (`proj-workflow` → `references/failure-review.md`)
+- **Findings log** — before an investigation, a perf campaign or a
+  design, search `proj_findings(query=…)` and pass what you found to the
+  agent. When research ends, add one row per result to
+  `PROJ_HOME/findings.md` (`proj-workflow` → `references/findings-log.md`),
+  refuted and inconclusive too
+- **Open debt** — at the start of each new request, run
+  `proj_process_review(brief=True)`; overdue hotfix debt goes to the user
+  first
 - **Perf cycle** — per `proj-perf-analysis` (MANDATORY: read it fully once
   routed here): workload analysis, benchmark-gap or regression
   investigation. You plan and document; campaigns and profiling go to
@@ -127,7 +143,7 @@ end to end. Your duties as the lead:
   header template (progress tracking and the dispatch ledger). Record the
   mechanical base state (branch + exact tip hash of every repo the user
   names, `git rev-parse HEAD`) as input for the repo-state pre-flight
-- **Route** — record `Route: <quick|standard|strict> — <reason> (floor: …)`
+- **Route** — record `Route: <research|hotfix|quick|standard|strict> — <reason> (floor: …)`
   in `plan.md` and `worklog.md` per `proj-routes`, and present it with the
   plan the user approves. On the quick route, write the mini-brief in
   `plan.md` and skip the design-first gates below
@@ -237,8 +253,9 @@ When you route a request to the perf cycle, follow `proj-perf-analysis` end
 to end. Your duties as the lead:
 
 - **Classify** — workload analysis / gap investigation / regression
-  investigation (see the skill). Check existing analyses and results
-  datasets before planning new work
+  investigation (see the skill). Check existing analyses, results
+  datasets and `proj_findings(query=…)` before planning new work; record
+  `Route: research — <question>` in the task's worklog
 - **Plan and get USER approval** — present the campaign plan (products,
   workloads, configs, hosts, reruns, expected runtime, results dir) to the
   user; incorporate corrections; NEVER delegate execution before the user

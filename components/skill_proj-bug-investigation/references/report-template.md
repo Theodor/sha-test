@@ -8,6 +8,8 @@ Report template:
 **Date**: <today>
 **Build**: <build_config> (if applicable)
 
+Result: <confirmed | refuted | strong indication | inconclusive> — <the cause in one line, or what was ruled out>
+
 ## Summary
 
 <1-3 sentences: what fails and why>

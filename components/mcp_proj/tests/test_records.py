@@ -393,3 +393,104 @@ def test_follow_ups_of_the_fold1_plan() -> None:
     found = records.follow_ups((DATA / "fold1-plan.md").read_text())
     assert len(found) >= 2 and found[0].startswith("Signed-left-shift overflow UB")
     assert "unsigned arithmetic + cast back." in found[0]
+
+
+LOG = (
+    "# Findings log\n\n| No. | Date | Area | Question | Result | Key | Setup | State | Record |\n"
+    "|---|---|---|---|---|---|---|---|---|\n"
+)
+
+
+def test_research_route_takes_no_code_step(tmp_path: Path) -> None:
+    d = task(tmp_path, worklog="Route: research — why is fold slow\n")
+    subtask(d)
+    assert "changes no product code" in errors(tmp_path, "code", "002_Fix")
+    assert "changes no product code" in errors(tmp_path, "approval")
+
+
+def test_research_report_needs_a_result_and_a_findings_row(tmp_path: Path) -> None:
+    d = task(tmp_path, worklog="Route: research — shift folding UB\n")
+    assert "no investigation.md" in errors(tmp_path, "report")
+    inv = subtask(d, "001_Investigate")
+    (inv / "investigation.md").write_text("# report\n\nThe count is not masked.\n")
+    out = errors(tmp_path, "report")
+    assert "states no result" in out and "names this task" in out
+    (inv / "investigation.md").write_text("# report\n\n**Result:** confirmed — count not masked\n")
+    (tmp_path / "findings.md").write_text(
+        LOG + "| F-0001 | 2026-12-06 | fold.c | is the long shift count masked? | no |"
+        " UBSan: exponent 65 | make test, jcomp e564af4 | in force |"
+        " T/001_Investigate/investigation.md |\n"
+    )
+    r = run(tmp_path, "report")
+    out = r.render()
+    assert r.ok, out
+    assert "001_Investigate/investigation.md: confirmed — count not masked" in out
+    assert "F-0001: is the long shift count masked? → no (in force)" in out
+
+
+def test_research_then_a_code_route_is_not_blocked_by_research(tmp_path: Path) -> None:
+    d = task(
+        tmp_path,
+        worklog="Route: research — find the cause\nRoute: quick — one line\n"
+        'Mini-brief status: USER-APPROVED — user: "go"\n',
+    )
+    inv = subtask(d, "001_Investigate")
+    (inv / "investigation.md").write_text("Result: confirmed — x\n")
+    subtask(d, log=DONE, files=REVIEWED)
+    r = run(tmp_path, "report")
+    assert r.ok, r.render()
+    assert any("for the investigation's result" in w for w in r.warnings)
+
+
+HOTFIX = (
+    "Route: hotfix — nightly CI red for everyone since e564af4\n"
+    "What breaks: every jcomp build fails to link\n"
+    "Change: revert e564af4\n"
+    "Way back: re-apply e564af4\n"
+    "- AC1: the nightly build links — check: make\n"
+)
+
+
+def test_hotfix_needs_what_breaks_way_back_and_the_go(tmp_path: Path) -> None:
+    d = task(tmp_path, worklog="Route: hotfix — CI red\n", plan="- AC1: links — check: make\n")
+    assert "`What breaks: …` and no `Way back: …`" in errors(tmp_path, "approval")
+    (d / "plan.md").write_text(HOTFIX)
+    assert run(tmp_path, "approval").ok
+    subtask(d)
+    assert "Hotfix status: USER-APPROVED" in errors(tmp_path, "code", "002_Fix")
+    with (d / "worklog.md").open("a") as f:
+        f.write('Hotfix status: USER-APPROVED — user: "revert it"\n')
+    assert run(tmp_path, "code", "002_Fix").ok
+
+
+def test_hotfix_report_lists_debt_and_overdue(tmp_path: Path) -> None:
+    d = task(
+        tmp_path,
+        worklog='Route: hotfix — CI red\nHotfix status: USER-APPROVED — user: "revert"\n'
+        "Debt: full test run\n",
+        plan=HOTFIX,
+    )
+    subtask(d, log=DONE.replace("make test, 0 UBSan lines", "nightly links"), files=REVIEWED)
+    assert "debt without owner or date" in errors(tmp_path, "report")
+    (d / "worklog.md").write_text(
+        HEADER + 'Route: hotfix — CI red\nHotfix status: USER-APPROVED — user: "revert"\n'
+        "Debt: full test run — owner: tester; by: 2026-12-05\n"
+        "Debt: failure review — owner: taskmaster; by: next working day\n"
+        "Debt done: failure review — failure.md\n"
+    )
+    r = run(tmp_path, "report")
+    out = r.render()
+    assert r.ok, out
+    assert "debt overdue since 2026-12-05: full test run" in out
+    assert "open: full test run — owner: tester; by: 2026-12-05" in out
+    assert "done: failure review — failure.md" in out
+    assert "Hotfix debt (the task closes when none is open):" in out
+
+
+def test_bold_record_lines_count(tmp_path: Path) -> None:
+    d = task(
+        tmp_path,
+        worklog='**Route:** quick — x\n**Mini-brief status:** USER-APPROVED — user: "go"\n',
+    )
+    subtask(d, log="**Reviewer verdict:** PASS\n**Censor verdict:** PASS\n")
+    assert run(tmp_path, "test", "002_Fix").ok, run(tmp_path, "test", "002_Fix").render()

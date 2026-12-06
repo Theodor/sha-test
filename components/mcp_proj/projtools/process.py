@@ -35,6 +35,7 @@ _PLACE = re.compile(
     re.IGNORECASE,
 )
 _END = re.compile(r"^\s*(?:[-*#|>]|\d+[.)]\s|[A-Z][\w -]{0,40}:\s)")
+_BY = re.compile(r"\bby:\s*([^;]+)", re.IGNORECASE)
 _DATE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
 _LOGS = ("worklog.md", "subtask_worklog.md", "investigation_log.md")
 
@@ -76,6 +77,8 @@ class Task:
     fails: Counter[str] = field(default_factory=lambda: Counter[str]())
     stops: list[records.Record] = field(default_factory=lambda: list[records.Record]())
     notes: list[Note] = field(default_factory=lambda: list[Note]())
+    debts: list[str] = field(default_factory=lambda: list[str]())
+    overdue: list[str] = field(default_factory=lambda: list[str]())
     lessons: bool = False
 
 
@@ -132,7 +135,7 @@ def authority(rest: str) -> str:
     return "no authority"
 
 
-def task(task_dir: Path) -> Task:
+def task(task_dir: Path, today: date) -> Task:
     """Read one task folder."""
     logs = [p for p in task_dir.rglob("*.md") if p.name in _LOGS]
     newest = max([_mtime(p) for p in logs] + [_mtime(task_dir)])
@@ -164,6 +167,13 @@ def task(task_dir: Path) -> Task:
                 t.waivers = [w for w in t.waivers if not w.startswith(f"{r.value} ")]
     for p in sorted(logs):
         t.notes += notes(p, task_dir.name, str(p.relative_to(task_dir)))
+    done = {r.value for r in worklog if r.kind == "debt done"}
+    for r in worklog:
+        if r.kind == "debt" and r.value not in done:
+            t.debts.append(f"{r.rest} ({r.where()})")
+            by = _BY.search(r.rest)
+            if by and (when := _parse(by.group(1))) and when < today:
+                t.overdue.append(f"{r.rest} ({r.where()})")
     return t
 
 
@@ -226,7 +236,9 @@ def review(
     start = since or last
     tasks_dir = proj_home / "tasks"
     all_tasks = (
-        [task(p) for p in sorted(tasks_dir.iterdir()) if p.is_dir()] if tasks_dir.is_dir() else []
+        [task(p, today) for p in sorted(tasks_dir.iterdir()) if p.is_dir()]
+        if tasks_dir.is_dir()
+        else []
     )
     period = [t for t in all_tasks if start is None or t.changed >= start]
     closed = [t for t in period if t.closed]
@@ -267,6 +279,9 @@ def review(
         reasons.append("the same stop in 2+ tasks: " + ", ".join(repeated_stops))
     if due_checks:
         reasons.append(f"{len(due_checks)} earlier change(s) due for an effect check")
+    overdue = [f"{t.name}: {d}" for t in all_tasks for d in t.overdue]
+    if overdue:
+        reasons.append(f"{len(overdue)} hotfix debt item(s) overdue — show them to the user")
     due = bool(reasons)
     if not due:
         reasons.append(
@@ -279,6 +294,10 @@ def review(
         f" · tasks: {len(period)} (closed {len(closed)}, open {len(period) - len(closed)})"
     ]
     lines += _numbers(period)
+    debts = [f"{t.name}: {d}" for t in all_tasks for d in t.debts]
+    if debts:
+        lines.append("Open hotfix debt (all tasks):")
+        lines += [f"  - {d}" + ("  ← overdue" if d in overdue else "") for d in debts]
     if due_checks:
         lines.append("Changes due for an effect check (retained / rolled back / not assessed):")
         lines += [f"  - {c.when}: {c.what} (check by {c.check_by})" for c in due_checks]
@@ -304,7 +323,7 @@ def review(
 
 def _numbers(period: list[Task]) -> list[str]:
     routes = Counter(t.routes[-1] for t in period if t.routes)
-    raised = [t.name for t in period if len(set(t.routes)) > 1]
+    raised = [t.name for t in period if len({r for r in t.routes if r != "research"}) > 1]
     none = [t.name for t in period if not t.routes]
     auth = Counter(a.split(": ", 1)[1] for t in period for a in t.approvals)
     crit = Counter(s for t in period for s in t.criteria.values())

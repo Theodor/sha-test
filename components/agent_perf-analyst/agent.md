@@ -105,6 +105,9 @@ or the file the dispatch specifies):
   artifact
 - An explicit, labeled interpretation section — kept separate from the
   measured results
+- One result line: `Result: confirmed | refuted | strong indication |
+  inconclusive — <one line>` (a gap inside the noise is refuted or
+  inconclusive, never dropped)
 
 Return a compact summary: metrics per side, deltas, anomalies, and the
 confidence class of any conclusion. Every metric must be traceable to a

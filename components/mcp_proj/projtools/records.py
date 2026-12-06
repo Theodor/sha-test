@@ -11,20 +11,28 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
+from projtools import findings
+
 __all__: list[str] = []
 
-ROUTES = ("quick", "standard", "strict")
+ROUTES = ("research", "hotfix", "quick", "standard", "strict")
+CODE_STEPS = ("approval", "code", "review", "test", "done")
 STEPS = ("status", "approval", "code", "review", "test", "done", "report")
 
 _PREFIX = r"^\s*(?:[-*]\s+)?(?:\*\*)?(?:[\w:.\-]+(?:\s+[\w:.\-]+)?\s+[\u2014\u2013-]\s+)?(?:\*\*)?"
-_ROUTE = re.compile(_PREFIX + r"Route:\s*(?:\*\*)?(quick|standard|strict)\b", re.IGNORECASE)
+_ROUTE = re.compile(
+    _PREFIX + r"Route:\s*(?:\*\*)?\s*(research|hotfix|quick|standard|strict)\b", re.IGNORECASE
+)
 _APPROVAL = re.compile(
-    _PREFIX + r"(Design|Mini-brief|Release)\s+status:\s*(?:\*\*)?USER-APPROVED\b(?:\*\*)?(.*)$",
+    _PREFIX
+    + r"(Design|Mini-brief|Release|Hotfix)\s+status:\s*(?:\*\*)?\s*USER-APPROVED\b(?:\*\*)?(.*)$",
     re.IGNORECASE,
 )
-_ASSIGNMENT = re.compile(_PREFIX + r"Assignment:\s*(.+)$")
+_ASSIGNMENT = re.compile(_PREFIX + r"Assignment:\s*(?:\*\*)?\s*(.+)$")
 _CRITERION = re.compile(
-    _PREFIX + r"Criterion\s+(AC\d+):\s*(passed|failed|waiting|not applicable)\b\s*(.*)$",
+    _PREFIX
+    + r"Criterion\s+(AC\d+):\s*(?:\*\*)?\s*"
+    + r"(passed|failed|waiting|not applicable)\b\s*(.*)$",
     re.IGNORECASE,
 )
 _AC = re.compile(r"^\s*(?:[-*]\s+)?(?:\*\*)?(AC\d+)(?:\*\*)?\s*[:.)]\s*(.+)$")
@@ -40,11 +48,26 @@ _FOLLOW_UPS = re.compile(
     r"^\s*(?:[-*]\s+|#+\s*)?(?:\*\*)?Follow-ups?\b[^:]*:?(?:\*\*)?\s*(.*)$", re.I
 )
 _ITEM = re.compile(r"^(?:[-*]|\d+[.)])\s+(.+)$")
-GATES = {"mini-brief": "Mini-brief", "design": "Design", "release": "Release"}
-_VERDICT = re.compile(
-    _PREFIX + r"(Reviewer|Censor|Tester)\s+verdict:\s*(?:\*\*)?(PASS|FAIL)\b", re.IGNORECASE
+GATES = {
+    "mini-brief": "Mini-brief",
+    "design": "Design",
+    "release": "Release",
+    "hotfix": "Hotfix",
+}
+RESULTS = ("confirmed", "refuted", "strong indication", "inconclusive")
+_RESULT = re.compile(
+    _PREFIX + r"Result:\s*(?:\*\*)?\s*(" + "|".join(RESULTS) + r")\b(?:\*\*)?\s*(.*)$",
+    re.IGNORECASE,
 )
-_STOP = re.compile(_PREFIX + r"STOP:\s*(.+)$")
+_DEBT_DONE = re.compile(_PREFIX + r"Debt done:\s*(?:\*\*)?\s*(.+)$", re.IGNORECASE)
+_DEBT = re.compile(_PREFIX + r"Debt:\s*(?:\*\*)?\s*(.+)$", re.IGNORECASE)
+_BY = re.compile(r"\bby:\s*([^;]+)", re.IGNORECASE)
+_HOTFIX_FIELDS = ("What breaks:", "Way back:")
+RESEARCH_OUTPUTS = ("investigation.md", "perf_analysis.md")
+_VERDICT = re.compile(
+    _PREFIX + r"(Reviewer|Censor|Tester)\s+verdict:\s*(?:\*\*)?\s*(PASS|FAIL)\b", re.IGNORECASE
+)
+_STOP = re.compile(_PREFIX + r"STOP:\s*(?:\*\*)?\s*(.+)$")
 _ARCHITECT_PLANNED = re.compile(r"^>\s*\*\*architect-planned\*\*", re.MULTILINE)
 _MINI_BRIEF_FIELDS = ("Exact change", "Acceptance", "Tests")
 
@@ -130,6 +153,25 @@ def scan(path: Path, name: str | None = None) -> list[Record]:
             found.append(Record(m.group(1).lower(), m.group(2).upper(), file, n))
         elif m := _STOP.match(text):
             found.append(Record("stop", m.group(1).strip(), file, n))
+        elif m := _RESULT.match(text):
+            found.append(Record("result", m.group(1).lower(), file, n, dash_strip(m.group(2))))
+        elif m := _DEBT_DONE.match(text):
+            found.append(Record("debt done", item(m.group(1)), file, n, m.group(1).strip()))
+        elif m := _DEBT.match(text):
+            found.append(Record("debt", item(m.group(1)), file, n, m.group(1).strip()))
+    return found
+
+
+def item(text: str) -> str:
+    """The name of a debt item: the text before its first dash or semicolon."""
+    return re.split(r"\s+[\u2014\u2013-]\s+|;", text.strip(), maxsplit=1)[0].strip().lower()
+
+
+def research_outputs(task_dir: Path) -> list[Path]:
+    """investigation.md and perf_analysis.md in the task folder and its subfolders."""
+    found: list[Path] = []
+    for d in [task_dir, *sorted(p for p in task_dir.iterdir() if p.is_dir())]:
+        found += [d / name for name in RESEARCH_OUTPUTS if (d / name).is_file()]
     return found
 
 
@@ -336,6 +378,16 @@ class _Check:
             if (self.dir / "plan.md").is_file()
             else ""
         )
+        if self.route.value == "hotfix":
+            both = (text + "\n" + read(self.dir / "worklog.md")).lower()
+            missing = [f for f in _HOTFIX_FIELDS if f.lower() not in both]
+            if missing:
+                self.r.errors.append(
+                    "route hotfix: plan.md has no "
+                    + " and no ".join(f"`{f} …`" for f in missing)
+                    + " line (what is failing now; how to undo the fix)"
+                )
+            return
         if self.route.value == "quick":
             missing = [f for f in _MINI_BRIEF_FIELDS if f.lower() not in text.lower()]
             if missing:
@@ -386,7 +438,7 @@ class _Check:
     def approved(self, sub: Path | None) -> None:
         if self.route is None:
             return
-        want = "mini-brief" if self.route.value == "quick" else "design"
+        want = {"quick": "mini-brief", "hotfix": "hotfix"}.get(self.route.value, "design")
         hits = [
             a for a in after(self.worklog, self.route) if a.kind == "approval" and a.value == want
         ]
@@ -548,6 +600,72 @@ class _Check:
                 )
         return lines
 
+    def researched(self) -> list[str]:
+        """Research route: each output states its result; the findings log has the task."""
+        outs = research_outputs(self.dir)
+        lines: list[str] = []
+        if not outs:
+            self.r.errors.append(
+                "route research: no investigation.md or perf_analysis.md in the task folder"
+            )
+        for out in outs:
+            rel = str(out.relative_to(self.dir))
+            res = last(scan(out, rel), "result")
+            if res is None:
+                self.r.errors.append(
+                    f"{rel} states no result: a line `Result: confirmed | refuted |"
+                    " strong indication | inconclusive — <one line>`"
+                )
+            else:
+                lines.append(f"{rel}: {res.value}" + (f" — {res.rest}" if res.rest else ""))
+        return lines
+
+    def logged(self, required: bool) -> list[str]:
+        """Rows of PROJ_HOME/findings.md that name this task."""
+        rows, problems = findings.load(self.home)
+        self.r.warnings += [f"findings log: {p}" for p in problems]
+        mine = findings.for_task(rows, self.dir.name)
+        if not mine:
+            msg = (
+                f"no row in {findings.path(self.home)} names this task: @taskmaster adds one per"
+                " result (refuted and inconclusive too), Record column = the task folder"
+            )
+            if required:
+                self.r.errors.append(msg)
+            elif any(is_investigation(s) for s in subtask_dirs(self.dir)):
+                self.r.warnings.append(msg.replace("per result", "for the investigation's result"))
+        return [f"{f.id}: {f.question} → {f.result} ({f.state})" for f in mine]
+
+    def debts(self) -> list[str]:
+        """Hotfix debt: open items with owner and date, and items done."""
+        recs = [x for x in self.worklog if x.kind in ("debt", "debt done")]
+        done = {x.value for x in recs if x.kind == "debt done"}
+        lines: list[str] = []
+        for x in recs:
+            if x.kind == "debt done":
+                lines.append(f"done: {x.rest} ({x.where()})")
+                continue
+            if x.value in done:
+                continue
+            lines.append(f"open: {x.rest} ({x.where()})")
+            if "owner:" not in x.rest.lower() or not _BY.search(x.rest):
+                self.r.errors.append(
+                    f"debt without owner or date ({x.where()}):"
+                    " `Debt: <item> — owner: <who>; by: <date or event>`"
+                )
+            elif (m := _BY.search(x.rest)) and (when := _date(m.group(1))) and when < self.today:
+                self.r.warnings.append(f"debt overdue since {when}: {x.rest} ({x.where()})")
+            else:
+                self.r.warnings.append(f"debt open: {x.rest} ({x.where()})")
+        if not recs:
+            self.r.warnings.append(
+                "route hotfix: no `Debt:` lines; the full tests and the failure review"
+                " (`failure.md`) are usually owed"
+            )
+        if not (self.dir / "failure.md").is_file() and not any("failure" in x.value for x in recs):
+            self.r.warnings.append("route hotfix: no failure.md and no debt line for it")
+        return lines
+
     def stops(self) -> None:
         for s in (x for x in self.worklog if x.kind == "stop"):
             self.r.warnings.append(
@@ -600,6 +718,19 @@ def check(
         _status(c, task_dir)
         return r
     c.plan()
+    if c.route is not None and c.route.value == "research":
+        if step in CODE_STEPS:
+            r.errors.append(
+                f"route research changes no product code ({c.route.where()}): record the"
+                " code route first (`Route: quick|standard|strict|hotfix — …`), then this step"
+            )
+            return r
+        results = c.researched()
+        logged = c.logged(required=True)
+        c.stops()
+        if r.ok:
+            _receipt(c, [], results=results, logged=logged)
+        return r
     c.design()
     if step == "approval":
         if c.route is not None:
@@ -622,20 +753,38 @@ def check(
         c.tested(s)
     judged = c.judged()
     c.released()
+    debts = c.debts() if c.route is not None and c.route.value == "hotfix" else None
+    logged = c.logged(required=False)
     c.stops()
     if r.ok:
-        _receipt(c, judged)
+        _receipt(c, judged, debts=debts, logged=logged)
     return r
 
 
-def _receipt(c: _Check, judged: list[str]) -> None:
+def _receipt(
+    c: _Check,
+    judged: list[str],
+    results: list[str] | None = None,
+    logged: list[str] | None = None,
+    debts: list[str] | None = None,
+) -> None:
     r = c.r
     if c.route is not None:
         r.receipt.append(f"Route: {c.route.value} ({c.route.where()})")
-    r.receipt.append("Approved:")
-    r.receipt += [f"  - {a}" for a in c.approvals] or ["  - none recorded"]
-    r.receipt.append("Acceptance criteria:")
-    r.receipt += [f"  - {j}" for j in judged]
+    if results is not None:
+        r.receipt.append("Results:")
+        r.receipt += [f"  - {x}" for x in results]
+    else:
+        r.receipt.append("Approved:")
+        r.receipt += [f"  - {a}" for a in c.approvals] or ["  - none recorded"]
+        r.receipt.append("Acceptance criteria:")
+        r.receipt += [f"  - {j}" for j in judged]
+    if logged:
+        r.receipt.append("Findings log:")
+        r.receipt += [f"  - {x}" for x in logged]
+    if debts is not None:
+        r.receipt.append("Hotfix debt (the task closes when none is open):")
+        r.receipt += [f"  - {x}" for x in debts] or ["  - none recorded"]
     found = follow_ups(read(c.dir / "plan.md"))
     r.receipt.append("Follow-ups (the user decides):")
     r.receipt += [f"  - {f}" for f in found] or ["  - none"]
@@ -654,6 +803,12 @@ def _status(c: _Check, task_dir: Path) -> None:
         r.facts.append(f"design review {v.value} ({v.where()})")
     for s in (x for x in c.worklog if x.kind == "stop"):
         r.facts.append(f"STOP: {s.value} ({s.where()})")
+    for d in (x for x in c.worklog if x.kind in ("debt", "debt done")):
+        r.facts.append(f"{d.kind}: {d.rest} ({d.where()})")
+    for out in research_outputs(task_dir):
+        rel = str(out.relative_to(task_dir))
+        res = last(scan(out, rel), "result")
+        r.facts.append(f"{rel}: " + (f"Result: {res.value}" if res else "no Result line yet"))
     for sub in subtask_dirs(task_dir):
         if is_investigation(sub):
             done = (
