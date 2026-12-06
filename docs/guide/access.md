@@ -77,7 +77,11 @@ actually has (as Podman reports them), not with a record of what it started:
 - `aij opencode` warns when they differ and asks whether to restart before
   opening the TUI (without a terminal it only warns).
 
-Restarting interrupts runs in progress; saved sessions stay.
+Restarting interrupts runs in progress; saved sessions stay. So when a
+restart is due and opencode is in use (a session is running, or a TUI is
+attached), `aij up` lists what would be interrupted and asks first (default:
+no). Without a terminal it fails instead. `aij up --force` restarts without
+asking.
 
 A rule for a path that does not exist is not mounted (`aij access` marks it),
 except that a missing `write` directory inside the workspace named in a rules

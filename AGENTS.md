@@ -139,6 +139,10 @@ tarball once with `tools/build-podman` and stages it on the shared tools directo
   reports it, `aij opencode` warns and offers a restart. `aij config` and
   `aij access` render into a scratch directory, never the live
   `.aij/rendered`. See `docs/guide/access.md`.
+- Before a restart, `aij up` (unless `--force`) checks whether opencode is in
+  use: `GET /api/session/active` on the server (basic auth `opencode` and the
+  server password) and the container's `ExecIDs` (attached `aij opencode`).
+  If so it asks (default no; no tty: exit 1).
 - The CLI is a Typer app. `setup`, `config`, `access`, `init`, `check`, `podman`, `ls`, `up` and
   `opencode` are implemented (they bootstrap and run the isolated Podman via `aij-podman`,
   list the component catalog via `aij-catalog`, or render+build+run a profile);

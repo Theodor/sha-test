@@ -157,7 +157,7 @@ def ls(
             logger.warning("%s: %s", err.identity, err.message)
 
 
-def _ask(question: str) -> bool:
+def _ask(question: str, *, default: bool = True) -> bool:
     """Yes/no prompt; ``AIJ_ASSUME_YES`` answers yes, no tty answers no."""
     if os.getenv("AIJ_ASSUME_YES"):
         logger.info("%s [auto-yes] (AIJ_ASSUME_YES)", question)
@@ -165,7 +165,7 @@ def _ask(question: str) -> bool:
     if not sys.stdin.isatty():
         logger.info("%s [auto-no] (no tty)", question)
         return False
-    return typer.confirm(question, default=True)
+    return typer.confirm(question, default=default)
 
 
 _SECRET_WORDS = ("KEY", "PASSWORD", "TOKEN", "SECRET")
@@ -349,6 +349,90 @@ def _restart_reason(
     return None
 
 
+def _server_password(proj_home: Path) -> str | None:
+    value = os.getenv("OPENCODE_SERVER_PASSWORD")
+    if value:
+        return value
+    stored = proj_home / ".aij" / "secrets" / "OPENCODE_SERVER_PASSWORD"
+    return stored.read_text().strip() if stored.is_file() else None
+
+
+def _api_get(path: str, password: str | None) -> object:
+    """GET ``path`` from the opencode server as JSON; ``None`` on any failure."""
+    import base64
+    import json
+    import urllib.request
+
+    request = urllib.request.Request(OPENCODE_URL + path)  # noqa: S310 (fixed local URL)
+    if password:
+        token = base64.b64encode(f"opencode:{password}".encode()).decode()
+        request.add_header("Authorization", f"Basic {token}")
+    try:
+        with urllib.request.urlopen(request, timeout=3) as response:  # noqa: S310
+            return json.loads(response.read())
+    except OSError, ValueError:
+        return None
+
+
+def _data(value: object) -> dict[str, object]:
+    if not isinstance(value, dict):
+        return {}
+    inner = cast("dict[str, object]", value).get("data")
+    return cast("dict[str, object]", inner) if isinstance(inner, dict) else {}
+
+
+def _in_use(podman: Podman, proj_home: Path) -> list[str]:
+    """List what restarting opencode would interrupt: sessions, open TUIs."""
+    found: list[str] = []
+    password = _server_password(proj_home)
+    active = _api_get("/api/session/active", password)
+    if active is None:
+        logger.warning("could not ask opencode for running sessions")
+    for sid in _data(active):
+        title = _data(_api_get(f"/api/session/{sid}", password)).get("title")
+        found.append(f"running session: {title if isinstance(title, str) else sid}")
+    result = podman.cmd(
+        "container",
+        "inspect",
+        "--format",
+        "{{len .ExecIDs}}",
+        OPENCODE_CONTAINER,
+        capture_output=True,
+    )
+    attached = result.stdout.strip() if result.returncode == 0 else ""
+    if attached.isdigit() and int(attached) > 0:
+        found.append(f"attached terminals (aij opencode): {attached}")
+    return found
+
+
+def _announce_restart(
+    podman: Podman, proj_home: Path, reason: str, drift: list[str], *, force: bool
+) -> None:
+    logger.info("starting pods (%s)", reason)
+    for line in drift:
+        logger.info("  access %s", line)
+    if not force:
+        _confirm_restart(podman, proj_home)
+
+
+def _confirm_restart(podman: Podman, proj_home: Path) -> None:
+    """Ask before a restart would interrupt work; exit 1 when the answer is no."""
+    if not _opencode_running(podman):
+        return
+    in_use = _in_use(podman, proj_home)
+    if not in_use:
+        return
+    logger.warning("opencode is in use; restarting interrupts:")
+    for line in in_use:
+        logger.warning("  %s", line)
+    if not _ask("Restart now?", default=False):
+        logger.error(
+            "not restarted: opencode keeps its old configuration. Run aij up again "
+            "when it is idle, or aij up --force to restart now."
+        )
+        raise typer.Exit(code=1)
+
+
 def _fail(podman: Podman, step: str, detail: str) -> NoReturn:
     from aij.podman.kube import container_log_tail
 
@@ -425,9 +509,7 @@ def _up(profile_name: str, *, force: bool = False) -> _Up:
     if reason is None and old is not None:
         return _Up(ready, restarted=False, since=str(old.get("time", "?")))
 
-    logger.info("starting pods (%s)", reason)
-    for line in drift:
-        logger.info("  access %s", line)
+    _announce_restart(podman, proj_home, f"{reason}", drift, force=force)
     stamp.unlink(missing_ok=True)
     try:
         play(podman, kube_yaml)
@@ -836,10 +918,10 @@ def opencode(
                 )
                 for line in drift:
                     logger.warning("  %s", line)
-                if _ask(
-                    "Restart opencode to apply them (runs in progress are interrupted)?"
-                ):
-                    _up("proj")
+                for line in _in_use(podman, proj_home):
+                    logger.warning("  a restart interrupts %s", line)
+                if _ask("Restart opencode to apply them?", default=False):
+                    _up("proj", force=True)
                     if not _wait_for_server():
                         _fail(podman, "opencode server", f"no answer at {OPENCODE_URL}")
         else:

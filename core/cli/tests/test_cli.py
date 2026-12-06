@@ -25,6 +25,7 @@ case "$1" in
 esac
 printf '%s\\n' "$*" >> "$AIJ_HOME/.local/podman-calls.log"
 case "$*" in *Mounts*) echo "${FAKE_MOUNTS:-[]}"; exit 0 ;; esac
+case "$*" in *ExecIDs*) echo "${FAKE_EXECS:-0}"; exit 0 ;; esac
 if [ "$1" = container ]; then echo "${FAKE_OPENCODE_RUNNING:-true}"; exit 0; fi
 if [ "$1" = kube ] && [ -n "$FAKE_POD_STATE_FILE" ]; then
   rm -f "$FAKE_POD_STATE_FILE"
@@ -811,3 +812,59 @@ def test_opencode_warns_about_access_drift_without_restart(
     calls = fake_podman.calls()[before:]
     assert not any("kube play" in c for c in calls)
     assert calls[-1].endswith("opencode --server http://127.0.0.1:4096")
+
+
+def _busy_api(path: str, _password: str | None) -> object:
+    if path == "/api/session/active":
+        return {"data": {"ses_1": {"type": "running"}}}
+    return {"data": {"id": "ses_1", "title": "Fix the LLVM build"}}
+
+
+def test_up_asks_before_interrupting_and_force_skips(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    components = _build_up_catalog(fake_podman.aij_home)
+    _with_opencode_pod(components)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    (fake_podman.proj_home / "access.local.yaml").write_text("/: read\n")
+    monkeypatch.setattr("aij.cli._api_get", _busy_api)
+    monkeypatch.setenv("FAKE_EXECS", "1")
+    before = len(fake_podman.calls())
+
+    refused = runner.invoke(app, ["up"])
+    assert refused.exit_code == 1
+    assert "running session: Fix the LLVM build" in refused.stdout
+    assert "attached terminals (aij opencode): 1" in refused.stdout
+    assert "aij up --force" in refused.stdout
+    assert not any("kube play" in c for c in fake_podman.calls()[before:])
+
+    monkeypatch.setenv("AIJ_ASSUME_YES", "1")
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    monkeypatch.delenv("AIJ_ASSUME_YES")
+
+    (fake_podman.proj_home / "access.local.yaml").write_text("")
+    forced = runner.invoke(app, ["up"])
+    assert forced.exit_code == 1
+    forced = runner.invoke(app, ["up", "--force"])
+    assert forced.exit_code == 0
+    assert "running session" not in forced.stdout
+    assert "(re)started" in forced.stdout
+
+
+def _idle_api(_path: str, _password: str | None) -> object:
+    return {"data": {}}
+
+
+def test_up_does_not_ask_when_idle(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    components = _build_up_catalog(fake_podman.aij_home)
+    _with_opencode_pod(components)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    monkeypatch.setattr("aij.cli._api_get", _idle_api)
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    (fake_podman.proj_home / "access.local.yaml").write_text("/: read\n")
+    result = runner.invoke(app, ["up"])
+    assert result.exit_code == 0
+    assert "Restart now?" not in result.stdout
