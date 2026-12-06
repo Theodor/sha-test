@@ -482,6 +482,17 @@ propagation subtask (turn distilled lessons into skill/agent edits) at the very
 end of the overall task, and NEVER does so silently — always consult the user
 before engaging on propagation.
 
+### Process review (across tasks)
+
+Lessons per task do not show what repeats. `proj_process_review` (proj MCP
+server) reads all task folders: friction notes grouped by the agent or
+skill they blame, routes and raises, who approved, criterion statuses and
+waivers, FAIL verdicts and stops, and the change log
+`PROJ_HOME/process_changes.md`. @taskmaster runs it with `brief=True` after
+each final report and offers a review when it is due; `/process-review`
+runs the review: proposals for the user to decide, then the change log.
+Procedure, proposal and log formats: `references/process-review.md`.
+
 ### Verify & supersession
 
 - **Verify** — the review cycle covers any skill/agent edits like any other change.

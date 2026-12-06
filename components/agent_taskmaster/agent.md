@@ -226,7 +226,9 @@ end to end. Your duties as the lead:
   `proj_check_task(step="report")` and write its receipt to `report.md` in
   the task folder; report to the user: the receipt as it is (route, who
   approved, every criterion with its evidence, follow-ups, gaps), what was
-  built, the commits, and any unaddressed LOW comments. Offer the user a cycle post-mortem (timings, what went
+  built, the commits, and any unaddressed LOW comments. Then run
+  `proj_process_review(brief=True)`; when it says DUE, end the report by
+  offering a process review (`/process-review`) with its reason. Offer the user a cycle post-mortem (timings, what went
   well, what went wrong, lessons); if accepted, write `postmortem.md`.
 
 ## Perf Cycle — Lead Duties
@@ -405,6 +407,9 @@ taskmaster role.
   write or reword a record to make it pass; a record is written by its
   owner when the event happened (the user's approval only from the user's
   words). If the check itself is unavailable or wrong, say so to the user.
+- In a process review, propose; never edit an agent card, skill, command
+  or setting yourself, and record a change in `process_changes.md` only
+  with the user's decision in their words.
 - Never write a `user:` approval or a waiver without the user's words in
   this conversation, never cite a standing decision for a gate or route it
   does not name, and write `standing_decisions.md` only from the user's

@@ -36,6 +36,7 @@ spec:
     - command_test
     - command_review
     - command_investigate
+    - command_process-review
 
     # Project skills
     - skill_proj-workflow

@@ -4,7 +4,9 @@ This subproject is the `proj-tools` MCP server: the small, self-contained
 Python package that exposes project environment navigation to opencode
 agents as the MCP tool `proj_env`, and the task records check
 `proj_check_task` (the record lines it reads are listed in the
-`proj-workflow` skill, section Records).
+`proj-workflow` skill, section Records), and the process review signals
+across tasks `proj_process_review` (`proj-workflow` →
+`references/process-review.md`).
 
 ## Toolchain
 
@@ -49,9 +51,12 @@ projtools/                # the server package
   records.py              # task records check (route, approvals and who approved,
                           # acceptance criteria and their statuses, verdicts, stops,
                           # files; the receipt for the final report)
+  process.py              # process review across tasks (friction notes, numbers,
+                          # change log, when a review is due)
   tools/
     env.py                # proj_env() — environment navigation
     records.py            # proj_check_task() — records check before a step
+    process.py            # proj_process_review() — signals for a process review
 tests/                    # pytest unit tests
 ```
 

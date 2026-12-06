@@ -48,6 +48,10 @@ process:
   design_review_rounds: "2"
   standard_paths: []
   strict_paths: []
+  # When a process review is due (proj_process_review): every N closed tasks,
+  # or every N days with activity.
+  review_every_tasks: "10"
+  review_every_days: "14"
 
 # Pre-built tools. These paths are inside aij's opencode image; point them
 # elsewhere (e.g. NFS) in proj_env.local.yaml.

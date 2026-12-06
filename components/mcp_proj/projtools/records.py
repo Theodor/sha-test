@@ -101,6 +101,11 @@ class Result:
         return "\n".join(lines)
 
 
+def dash_strip(text: str) -> str:
+    """Text after a leading dash: `` — user: "…"`` → ``user: "…"``."""
+    return _DASH.sub("", text.strip(), count=1)
+
+
 def read(path: Path) -> str:
     return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
 
