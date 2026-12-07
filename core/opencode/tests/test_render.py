@@ -417,3 +417,39 @@ def test_invalid_local_file_is_reported(
     local.write_text("{oops")
     with pytest.raises(ValueError, match=r"opencode\.local\.json"):
         render_opencode(selection, tmp_path / "rendered", local)
+
+
+def test_remote_server_with_unset_url_is_left_out(
+    write_component: Callable[..., Path],
+    profile_yaml: Callable[[str, list[str]], str],
+    tmp_path: Path,
+) -> None:
+    # OpenCode 2.x loads none of the project's agents when a server URL is empty.
+    base = tmp_path / "catalog"
+    write_component(
+        base,
+        "opencode-config_base",
+        {"opencode.json": json.dumps({"mcp": {"servers": {}}})},
+    )
+    remote = {"type": "remote", "url": "{env:JIRA_MCP_URL}", "codemode": False}
+    write_component(base, "mcp_atlassian", {"mcp.json": json.dumps(remote)})
+    write_component(
+        base, "mcp_proj", {"mcp.json": json.dumps({"type": "local", "command": ["p"]})}
+    )
+    _, selection = _select(
+        write_component,
+        profile_yaml,
+        base,
+        ["opencode-config_base", "mcp_atlassian", "mcp_proj"],
+    )
+    out = tmp_path / "rendered"
+
+    def servers(env: dict[str, str] | None) -> list[str]:
+        render_opencode(selection, out, None, env)
+        data = json.loads((out / "opencode.json").read_text())
+        return sorted(data["mcp"]["servers"])
+
+    assert servers({"JIRA_MCP_URL": ""}) == ["proj"]
+    assert servers({}) == ["proj"]
+    assert servers({"JIRA_MCP_URL": "https://mcp.example/mcp"}) == ["atlassian", "proj"]
+    assert servers(None) == ["atlassian", "proj"]  # no environment known: keep all

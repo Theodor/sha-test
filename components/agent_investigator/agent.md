@@ -76,6 +76,10 @@ idle with work still running is reported as finished and that work is lost.
 
 ## Hard Rules
 
+- Jira: you may read the ticket the taskmaster names (`atlassian_jira_get_issue`,
+  `atlassian_jira_search`, attachments) for details the dispatch lacks. You
+  never write to Jira, by tool or otherwise; anything for the ticket goes in
+  your report to @taskmaster.
 - You **never** fix bugs — that is @developer's job. You describe root causes;
   other agents will do the fixing. You do NOT attempt to make a finished
   solution.

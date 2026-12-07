@@ -55,6 +55,11 @@ The agents see only the workspace (writable) and the paths you allow, e.g. NFS
 read-only: `aij access /nfs/tools read`. See
 [docs/guide/access.md](docs/guide/access.md).
 
+Jira: set `JIRA_MCP_URL` (and `JIRA_MCP_AUTH`) to your team's mcp-atlassian
+server. Investigation and development agents then read tickets; only the
+taskmaster comments, each time after your OK. See
+[docs/guide/jira.md](docs/guide/jira.md).
+
 ## Get started
 
 Two directories are involved (see [ADR-008](docs/adr/ADR-008.md)):

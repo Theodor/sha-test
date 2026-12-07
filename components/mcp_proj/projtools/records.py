@@ -73,6 +73,17 @@ _RULE = re.compile(
 )
 _UPSTREAM = re.compile(r"^\s*(?:[-*]\s+)?(?:\*\*)?Upstream:(?:\*\*)?\s*(.+)$", re.MULTILINE)
 _INV = re.compile(r"\bINV-\d+\b")
+_KEY = r"([A-Z][A-Z0-9_]+-\d+)"
+_TICKET = re.compile(r"^\s*(?:[-*]\s+)?(?:\*\*)?Ticket:(?:\*\*)?\s*" + _KEY + r"\b", re.MULTILINE)
+_JIRA = re.compile(
+    _PREFIX
+    + r"Jira comment:\s*(?:\*\*)?\s*"
+    + _KEY
+    + r"\s*[\u2014\u2013-]+\s*(approval|receipt)\b"
+    + r"\s*(?:[\u2014\u2013-]+\s*)?(posted|not posted)?(.*)$",
+    re.IGNORECASE,
+)
+JIRA_POINTS = ("approval", "receipt")
 RANK = {"quick": 0, "standard": 1, "strict": 2}
 PROVENANCE = ("origin", "license", "ai", "policy")
 _RECEIPT = re.compile(r"^Receipt:\s*(\d{4}-\d{2}-\d{2})\b", re.MULTILINE)
@@ -214,6 +225,9 @@ def scan(path: Path, name: str | None = None) -> list[Record]:
             found.append(Record("criterion", m.group(1).upper(), file, n, rest, m.group(2).lower()))
         elif m := _VERDICT.match(text):
             found.append(Record(m.group(1).lower(), m.group(2).upper(), file, n))
+        elif m := _JIRA.match(text):
+            state = (m.group(3) or "").lower()
+            found.append(Record("jira", m.group(2).lower(), file, n, m.group(1).upper(), state))
         elif m := _STOP.match(text):
             found.append(Record("stop", m.group(1).strip(), file, n))
         elif m := _FLOOR.match(text):
@@ -857,6 +871,35 @@ class _Check:
             )
         return f"upstream {m.group(1).strip()}: plan.md, section Provenance"
 
+    def ticket(self) -> str | None:
+        """The ticket ``plan.md`` names, and a warning per stray Jira comment.
+
+        The taskmaster comments at two points at most (``JIRA_POINTS``), on
+        the plan's ticket. The check cannot see Jira: it reads the
+        ``Jira comment:`` lines, so a post left unrecorded goes unseen.
+        """
+        m = _TICKET.search(read(self.dir / "plan.md"))
+        key = m.group(1) if m else None
+        posted = [x for x in self.worklog if x.kind == "jira" and x.status == "posted"]
+        for x in posted:
+            if key is None:
+                self.r.warnings.append(
+                    f"Jira comment on {x.rest}, but plan.md names no `Ticket:` ({x.where()})"
+                )
+            elif x.rest != key:
+                self.r.warnings.append(
+                    f"Jira comment on {x.rest}, not on the plan's ticket {key} ({x.where()})"
+                )
+        for point in JIRA_POINTS:
+            same = [x for x in posted if x.value == point]
+            if len(same) > 1:
+                self.r.warnings.append(
+                    f"{len(same)} Jira comments at {point} ("
+                    + ", ".join(x.where() for x in same)
+                    + "); one per point"
+                )
+        return key
+
     def stops(self) -> None:
         for s in (x for x in self.worklog if x.kind == "stop"):
             self.r.warnings.append(
@@ -923,9 +966,10 @@ def check(
             return r
         results = c.researched()
         logged = c.logged(required=True)
+        ticket = c.ticket()
         c.stops()
         if r.ok:
-            _receipt(c, [], results=results, logged=logged)
+            _receipt(c, [], results=results, logged=logged, ticket=ticket)
         return r
     c.design()
     if step == "approval":
@@ -957,9 +1001,10 @@ def check(
     c.released()
     debts = c.debts() if c.route is not None and c.route.value == "hotfix" else None
     logged = c.logged(required=False)
+    ticket = c.ticket()
     c.stops()
     if r.ok:
-        _receipt(c, judged, debts=debts, logged=logged, kept=kept, upstream=upstream)
+        _receipt(c, judged, debts=debts, logged=logged, kept=kept, upstream=upstream, ticket=ticket)
     return r
 
 
@@ -971,6 +1016,7 @@ def _receipt(
     debts: list[str] | None = None,
     kept: list[str] | None = None,
     upstream: str | None = None,
+    ticket: str | None = None,
 ) -> None:
     r = c.r
     if c.route is not None:
@@ -988,6 +1034,8 @@ def _receipt(
         r.receipt += [f"  - {x}" for x in kept]
     if upstream:
         r.receipt.append(f"Provenance: {upstream}")
+    if ticket:
+        r.receipt.append(f"Ticket: {ticket} (plan.md)")
     if logged:
         r.receipt.append("Findings log:")
         r.receipt += [f"  - {x}" for x in logged]
@@ -1012,6 +1060,10 @@ def _status(c: _Check, task_dir: Path) -> None:
         r.facts.append(f"design review {v.value} ({v.where()})")
     for s in (x for x in c.worklog if x.kind == "stop"):
         r.facts.append(f"STOP: {s.value} ({s.where()})")
+    if key := c.ticket():
+        r.facts.append(f"ticket: {key} (plan.md)")
+    for j in (x for x in c.worklog if x.kind == "jira"):
+        r.facts.append(f"Jira comment on {j.rest} at {j.value}: {j.status or '?'} ({j.where()})")
     for d in (x for x in c.worklog if x.kind in ("debt", "debt done")):
         r.facts.append(f"{d.kind}: {d.rest} ({d.where()})")
     for out in research_outputs(task_dir):

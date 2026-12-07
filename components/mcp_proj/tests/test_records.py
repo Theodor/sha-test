@@ -586,3 +586,29 @@ def test_hotfix_postmortem(tmp_path: Path) -> None:
     assert "no postmortem.md" in run(tmp_path, "report").render()
     (d / "postmortem.md").write_text("# Postmortem\n")
     assert "no postmortem.md" not in run(tmp_path, "report").render()
+
+
+def test_jira_comments_on_the_plans_ticket_at_two_points(tmp_path: Path) -> None:
+    approved = 'Route: quick — x\nMini-brief status: USER-APPROVED — user: "go"\n'
+    d = task(
+        tmp_path,
+        worklog=approved + "- 10:02 — Jira comment: ABC-12 — approval — posted\n",
+        plan="Ticket: ABC-12\n\n" + BRIEF,
+    )
+    subtask(d, log=DONE, files=REVIEWED)
+    r = run(tmp_path, "report")
+    assert r.ok and not r.warnings, r.render()
+    assert "Ticket: ABC-12 (plan.md)" in r.receipt
+    assert "Jira comment on ABC-12 at approval: posted (worklog.md:5)" in run(tmp_path).facts
+
+    with (d / "worklog.md").open("a") as f:
+        f.write("Jira comment: ABC-12 — approval — posted\n")
+        f.write("Jira comment: XYZ-1 — receipt — posted\n")
+        f.write("Jira comment: ABC-12 — receipt — not posted: refused by the operator\n")
+    warnings = "\n".join(run(tmp_path, "report").warnings)
+    assert "2 Jira comments at approval" in warnings
+    assert "not on the plan's ticket ABC-12" in warnings
+    assert "receipt (" not in warnings  # a refused post is no comment
+
+    (d / "plan.md").write_text(BRIEF)
+    assert "plan.md names no `Ticket:`" in run(tmp_path, "report").render()

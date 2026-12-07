@@ -22,3 +22,13 @@ spec:
       obtain: "Optional: export OPENCODE_EXPERIMENTAL_LSP_TOOL=true"
       pods: [pod_opencode]
       optional: true
+    JIRA_MCP_URL:
+      description: Endpoint of the team's mcp-atlassian server (Jira); unset = no Jira
+      obtain: "Optional: export JIRA_MCP_URL=https://<your mcp-atlassian>/mcp"
+      pods: [pod_opencode]
+      optional: true
+    JIRA_MCP_AUTH:
+      description: Authorization header for the mcp-atlassian server, e.g. "Token <PAT>"
+      obtain: "Optional: export JIRA_MCP_AUTH='Token <your Jira personal access token>'"
+      pods: [pod_opencode]
+      optional: true

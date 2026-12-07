@@ -9,7 +9,9 @@ a check rather than a wider allowlist: the taskmaster keeps the original
 compiler-agents list.
 """
 
+import json
 import re
+from fnmatch import fnmatchcase
 from pathlib import Path, PurePosixPath
 
 import yaml
@@ -114,3 +116,46 @@ def test_tool_written_files_have_their_tools() -> None:
     )
     tools = set(re.findall(r"@mcp\.tool\(\)\s+def (\w+)", sources))
     assert set(TOOL_WRITTEN.values()) | {"proj_set_finding_state"} <= tools
+
+
+def jira_effect(agent: str, tool: str) -> str:
+    """OpenCode's decision for an mcp-atlassian tool: the last matching rule wins,
+    team rules first, then the agent's own (checked against OpenCode 2.4.3)."""
+    config = json.loads(
+        (COMPONENTS / "opencode-config_compiler" / "opencode.json").read_text(encoding="utf-8")
+    )
+    rules = config["permissions"] + config["agents"].get(agent, {}).get("permissions", [])
+    effect = "ask"  # no rule matches
+    for r in rules:
+        if fnmatchcase(f"atlassian_{tool}", r["action"]) and r["resource"] == "*":
+            effect = r["effect"]
+    return effect
+
+
+def test_jira_reading_and_posting() -> None:
+    readers = ("taskmaster", "investigator", "architect", "developer", "perf-analyst")
+    reads = (
+        "jira_get_issue",
+        "jira_search",
+        "jira_batch_get_changelogs",
+        "jira_download_attachments",
+    )
+    writes = (
+        "jira_add_comment",
+        "jira_transition_issue",
+        "jira_create_issue",
+        "jira_update_issue",
+        "jira_edit_comment",
+        "jira_add_worklog",
+        "confluence_update_page",
+        "confluence_get_page",
+    )
+    for agent in (*readers, "reviewer", "censor", "tester"):
+        for tool in reads:
+            assert jira_effect(agent, tool) == ("allow" if agent in readers else "deny"), (
+                agent,
+                tool,
+            )
+        for tool in writes:
+            want = "ask" if (agent, tool) == ("taskmaster", "jira_add_comment") else "deny"
+            assert jira_effect(agent, tool) == want, (agent, tool)

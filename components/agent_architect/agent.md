@@ -158,6 +158,10 @@ idle with work still running is reported as finished and that work is lost.
 
 ## Hard Rules
 
+- Jira: you may read the ticket the taskmaster names (`atlassian_jira_get_issue`,
+  `atlassian_jira_search`, attachments) for details the dispatch lacks. You
+  never write to Jira, by tool or otherwise; anything for the ticket goes in
+  your report to @taskmaster.
 - NEVER write or edit code, tests, or any implementation file. You only write
   `architecture.md` (and may append to `subtask_worklog.md`, and to the
   task's `worklog.md` via `proj_append_worklog` on task-level runs).

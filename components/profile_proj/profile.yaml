@@ -30,6 +30,9 @@ spec:
     # proj_env() and other project tools
     - mcp_proj
 
+    # Jira through the team's mcp-atlassian server (left out while JIRA_MCP_URL is unset)
+    - mcp_atlassian
+
     # Project commands
     - command_build
     - command_format

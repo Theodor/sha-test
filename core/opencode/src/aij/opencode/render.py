@@ -10,6 +10,10 @@ side of ``.local/rendered/``:
 - a local override file (``$PROJ_HOME/opencode.local.json``), when given, is
   merged over the result (:func:`merge_local`): the user's own changes on top
   of the team's config, so template updates still reach them.
+- with the pod's environment given, a remote MCP server whose ``url`` names an
+  unset ``{env:VAR}`` is left out (:func:`drop_unset_servers`): OpenCode 2.x
+  treats an empty URL as an invalid config and then loads none of the
+  project's agents, without an error.
 - ``.opencode/`` — relative symlinks to the source files/dirs of selected
   agents, skills, commands, plugins, and tools. Symlink targets are computed
   via :func:`os.path.relpath` so they are correct by construction regardless of
@@ -22,6 +26,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
@@ -59,23 +64,31 @@ class RenderResult:
 
 
 def render_opencode(
-    selection: Selection, out_dir: Path, local: Path | None = None
+    selection: Selection,
+    out_dir: Path,
+    local: Path | None = None,
+    env: dict[str, str] | None = None,
 ) -> RenderResult:
     """Render ``opencode.json`` and ``.opencode/`` into ``out_dir``.
 
     ``out_dir`` is ``$PROJ_HOME/.aij/rendered``; ``local`` is the user's
-    override file, merged over the config when it exists. The ``.opencode/`` tree is
+    override file, merged over the config when it exists; ``env`` is the
+    pod's environment, used to leave out remote MCP servers whose URL is not
+    set (``None``: keep every server). The ``.opencode/`` tree is
     rebuilt idempotently (safe remove + recreate). ``opencode.json`` is written
     when there is a base config or any MCP servers; otherwise it is skipped.
     """
     out_dir.mkdir(parents=True, exist_ok=True)
-    opencode_json = _render_config(selection, out_dir, local)
+    opencode_json = _render_config(selection, out_dir, local, env)
     opencode_dir = _render_tree(selection, out_dir)
     return RenderResult(opencode_json=opencode_json, opencode_dir=opencode_dir)
 
 
 def _render_config(
-    selection: Selection, out_dir: Path, local: Path | None
+    selection: Selection,
+    out_dir: Path,
+    local: Path | None,
+    env: dict[str, str] | None,
 ) -> Path | None:
     base: dict[str, object] = {}
     if selection.opencode_config is not None:
@@ -109,10 +122,47 @@ def _render_config(
     if local is not None and local.is_file():
         base = merge_local(base, _load_json(local, local.name))
         logger.info("merged local overrides from %s", local)
+    if env is not None:
+        for name, var in drop_unset_servers(base, env):
+            logger.warning("MCP server %s left out: %s is not set", name, var)
     out_path = out_dir / "opencode.json"
     out_path.write_text(json.dumps(base, indent=2) + "\n")
     logger.info("rendered %s", out_path)
     return out_path
+
+
+_ENV_REF = re.compile(r"\{env:([A-Za-z_][A-Za-z0-9_]*)\}")
+
+
+def drop_unset_servers(
+    config: dict[str, object], env: dict[str, str]
+) -> list[tuple[str, str]]:
+    """Remove remote MCP servers whose ``url`` names an unset variable.
+
+    Looks in ``mcp.servers`` (2.x) and directly under ``mcp`` (1.x); returns
+    ``(server, variable)`` for each server removed. Changes ``config`` in place.
+    """
+    mcp = config.get("mcp")
+    if not isinstance(mcp, dict):
+        return []
+    mcp_d = cast("dict[str, object]", mcp)
+    servers = mcp_d.get("servers")
+    tables = [mcp_d]
+    if isinstance(servers, dict):
+        tables.append(cast("dict[str, object]", servers))
+    dropped: list[tuple[str, str]] = []
+    for table in tables:
+        for name, spec in list(table.items()):
+            if not isinstance(spec, dict):
+                continue
+            url = cast("dict[str, object]", spec).get("url")
+            if not isinstance(url, str):
+                continue
+            unset = [v for v in _ENV_REF.findall(url) if not env.get(v)]
+            if unset:
+                del table[name]
+                dropped.append((name, unset[0]))
+    return dropped
 
 
 def merge_local(base: dict[str, object], local: dict[str, object]) -> dict[str, object]:

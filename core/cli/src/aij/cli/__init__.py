@@ -296,6 +296,14 @@ def _resolve_env(selection: Selection, state: Path) -> dict[str, str]:
     return env
 
 
+def _known_env(selection: Selection, proj_home: Path) -> dict[str, str]:
+    """Return the declared variables that are set, without asking for the others."""
+    from aij.catalog.env import declared_env, resolve_env
+
+    env, _ = resolve_env(declared_env(selection), os.environ, proj_home / ".aij")
+    return env
+
+
 @app.command()
 def setup(
     profile: Annotated[str | None, typer.Argument(help="Profile name")] = None,
@@ -467,7 +475,12 @@ def _up(profile_name: str, *, force: bool = False) -> _Up:
     local_config = proj_home / LOCAL_OPENCODE
     local_env = proj_home / LOCAL_PROJ_ENV
     try:
-        render_opencode(selection, rendered, local_config)
+        render_opencode(
+            selection,
+            rendered,
+            local_config,
+            {"AIJ_HOME": str(podman.aij_home), **ready.env},
+        )
         render_proj_env(selection, local_env, rendered / "proj_env.yaml")
     except (ValueError, TypeError) as exc:
         logger.error("%s", exc)
@@ -720,7 +733,9 @@ def config(
         # Render into a scratch directory: the live one is the running pod's.
         with tempfile.TemporaryDirectory(prefix="aij-preview-") as tmp:
             try:
-                oc = render_opencode(selection, Path(tmp), local_oc).opencode_json
+                oc = render_opencode(
+                    selection, Path(tmp), local_oc, _known_env(selection, proj_home)
+                ).opencode_json
                 env = render_proj_env(selection, local_env, Path(tmp) / "proj_env.yaml")
             except (ValueError, TypeError) as exc:
                 logger.error("%s", exc)

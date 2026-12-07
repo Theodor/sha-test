@@ -116,6 +116,10 @@ honestly; never retry silently.
 
 ## Rules
 
+- Jira: you may read the ticket the taskmaster names (`atlassian_jira_get_issue`,
+  `atlassian_jira_search`, attachments) for details the dispatch lacks. You
+  never write to Jira, by tool or otherwise; anything for the ticket goes in
+  your report to @taskmaster.
 - Never edit source code — measurement and reporting only.
 - Measure only what the dispatch asks for; do not start a campaign on
   your own initiative.

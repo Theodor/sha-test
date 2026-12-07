@@ -58,6 +58,9 @@ Allow one more command without asking:
 { "permissions+": [ { "action": "bash", "resource": "perf *", "effect": "allow" } ] }
 ```
 
+Jira posting (none, after your OK, or without asking) and who reads
+tickets: [jira.md](jira.md).
+
 Hide an agent you do not use:
 
 ```json

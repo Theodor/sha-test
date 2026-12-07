@@ -1,5 +1,7 @@
 [tool.uv.workspace]
 members = ["core/*", "components/mcp_*"]
+# Config-only MCP components (a remote server, no Python code).
+exclude = ["components/mcp_atlassian"]
 
 [dependency-groups]
 dev = [

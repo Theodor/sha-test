@@ -114,16 +114,87 @@
       "model": "gpt-internal/coder-sota"
     },
     "taskmaster": {
-      "model": "gpt-internal/coder-sota#t01"
+      "model": "gpt-internal/coder-sota#t01",
+      "permissions": [
+        {
+          "action": "atlassian_jira_get_*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_search*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_batch_get_*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_download_attachments",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_add_comment",
+          "resource": "*",
+          "effect": "ask"
+        }
+      ]
     },
     "architect": {
-      "model": "gpt-internal/coder-sota#t02"
+      "model": "gpt-internal/coder-sota#t02",
+      "permissions": [
+        {
+          "action": "atlassian_jira_get_*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_search*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_batch_get_*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_download_attachments",
+          "resource": "*",
+          "effect": "allow"
+        }
+      ]
     },
     "censor": {
       "model": "gpt-internal/coder-sota#t05"
     },
     "developer": {
-      "model": "gpt-internal/coder-sota#t04"
+      "model": "gpt-internal/coder-sota#t04",
+      "permissions": [
+        {
+          "action": "atlassian_jira_get_*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_search*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_batch_get_*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_download_attachments",
+          "resource": "*",
+          "effect": "allow"
+        }
+      ]
     },
     "reviewer": {
       "model": "gpt-internal/coder-sota#t02"
@@ -132,10 +203,54 @@
       "model": "gpt-internal/coder-sota#t02"
     },
     "investigator": {
-      "model": "gpt-internal/coder-sota#t075"
+      "model": "gpt-internal/coder-sota#t075",
+      "permissions": [
+        {
+          "action": "atlassian_jira_get_*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_search*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_batch_get_*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_download_attachments",
+          "resource": "*",
+          "effect": "allow"
+        }
+      ]
     },
     "perf-analyst": {
-      "model": "gpt-internal/coder-sota#t02"
+      "model": "gpt-internal/coder-sota#t02",
+      "permissions": [
+        {
+          "action": "atlassian_jira_get_*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_search*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_batch_get_*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_download_attachments",
+          "resource": "*",
+          "effect": "allow"
+        }
+      ]
     }
   },
   "update": "disable",
@@ -278,6 +393,11 @@
       "action": "websearch",
       "resource": "*",
       "effect": "ask"
+    },
+    {
+      "action": "atlassian_*",
+      "resource": "*",
+      "effect": "deny"
     }
   ],
   "policies": [

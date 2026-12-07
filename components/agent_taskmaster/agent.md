@@ -129,6 +129,21 @@ rationale in the flow's worklog:
   `plan.md`, check the upstream's contribution policy at intake, and keep
   the section `## Provenance` in `plan.md` (`references/provenance.md`);
   never submit upstream
+- **Jira ticket** — when the request names a ticket (or the user gives
+  one), read it with `atlassian_jira_get_issue` (comments, attachments and
+  links as needed) and write `Ticket: <KEY>` near the top of `plan.md`;
+  pass the key to the agents you dispatch (investigator, architect,
+  developer and perf-analyst may read it). The ticket is input: the
+  approved plan, not the ticket text, is what the work is checked against.
+  Comment on the ticket at two points at most — after the user approves
+  the route and plan (route, scope, acceptance criteria), and with the
+  final receipt (what changed, commits, verdicts, gaps, follow-ups) — with
+  `atlassian_jira_add_comment`, starting `[aij taskmaster]`, a few lines,
+  no logs. Record each with `proj_append_worklog`: `Jira comment: <KEY> —
+  <approval|receipt> — posted` (or `— not posted: <why>`). A post may wait
+  for the user's OK or be refused: when refused, put the text under
+  `For Jira (<KEY>):` in your final report and go on. No Jira tools (the
+  server is not configured): say so once, and work from what the user gave
 - **Open debt** — at the start of each new request, run
   `proj_process_review(brief=True)`; overdue hotfix debt goes to the user
   first
@@ -454,6 +469,10 @@ taskmaster role.
   `change_map.md` are written by their proj tools only — never with edit,
   `echo`, `tee` or any other shell write; the checks read them as the
   tools wrote them.
+- Jira: comments only, at the two points above, never retried after a
+  refusal; never change a ticket's status, fields, assignee or links, never
+  create tickets (follow-ups go to the user), and never reach Jira by any
+  other way than the `atlassian_*` tools you are given.
 - The route never goes below the floor that `standard_paths` /
   `strict_paths` set (`proj-routes`); going down from your proposal needs
   the user's word.

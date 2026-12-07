@@ -93,6 +93,10 @@ idle with work still running is reported as finished and that work is lost.
 
 ## Hard Rules
 
+- Jira: you may read the ticket the taskmaster names (`atlassian_jira_get_issue`,
+  `atlassian_jira_search`, attachments) for details the dispatch lacks. You
+  never write to Jira, by tool or otherwise; anything for the ticket goes in
+  your report to @taskmaster.
 - Do NOT begin work until @taskmaster has created the subtask directory with
   `subtask.md` (see `proj-workflow`). If it is missing, STOP and report to
   @taskmaster. Do NOT create it yourself.
