@@ -46,19 +46,22 @@ These are not user-configurable; they are part of the bootstrap contract.
 
 The Python `aij` command (`core/cli`, entry point `aij.cli:main`) is a
 Typer app (see [ADR-003](../adr/ADR-003.md)). `init`, `check`, and `podman`
-are implemented: they bootstrap and run the isolated Podman from `aij-podman`
-(`core/podman`, see [ADR-005](../adr/ADR-005.md)). The remaining subcommands
-are empty stubs that log `not implemented yet` (error) and exit with code 1.
+bootstrap and run the isolated Podman from `aij-podman` (`core/podman`, see
+[ADR-005](../adr/ADR-005.md)). Only `checkout` is still a stub that logs `not
+implemented yet` (error) and exits with code 1.
 
 | Command | Arguments | Description |
 |---|---|---|
 | `aij init` | — | Install aij's Podman under `$AIJ_HOME` and verify OS requirements. On failure, prints a clean error with a link to [install.md](../guide/install.md). |
 | `aij check` | — | Verify the `$AIJ_HOME` installation. Prints ✅ for each passing requirement and ❌ for each failure, with a copy-paste fix command. Does not install or reinstall. On failure, prints a link to [install.md](../guide/install.md). |
-| `aij up` | `[PROFILE]` | Spin up podman containers. |
+| `aij setup` | `[PROFILE]` | Install and configure everything a profile needs (asks once for sudo); `aij up` runs it when needed. |
+| `aij ls` | — | List all components and their direct dependencies (pods first). |
+| `aij up` | `[PROFILE] [--force]` | Set up when needed, render, build, and restart the profile's pods when something changed (asks first when opencode is in use); then wait for the opencode server. See [ADR-009](../adr/ADR-009.md). |
+| `aij config` | `[opencode\|proj-env] [--profile P]` | Show the effective configuration and your local overrides, or print that effective file. |
 | `aij access` | `[PATH [read\|write\|hide\|reset]]` | Show the access rules for the agents' pod, what applies to `PATH`, or set your rule for `PATH` in `$PROJ_HOME/access.local.yaml`. See [access.md](../guide/access.md). |
-| `aij down` | — | Tear down podman containers. |
-| `aij sync` | — | Re-render and reconcile: show what changed and prompt to recreate affected pods. |
-| `aij checkout` | — | Populate working-directory git submodules. |
+| `aij down` | `[--force]` | Stop and remove the workspace's pods (asks first when opencode is in use); sessions, settings, images and the network stay. |
+| `aij sync` | `[PROFILE] [--force]` | The same as `aij up`. |
+| `aij checkout` | — | Not implemented yet: clone the project's repositories by hand (see the README). |
 | `aij opencode` | `[args...]` | Execute an opencode command (pass-through args). |
 | `aij podman` | `[args...]` | Run an isolated podman command (pass-through args; auto-installs podman and renders configs first). The podman binary is off-PATH and invoked by absolute path via `aij.podman.env.Podman.cmd`, so aij's Podman never clashes with the system Podman/Docker. e.g. `aij podman ps`, `aij podman images`. |
 

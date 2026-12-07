@@ -84,7 +84,7 @@ Architecture decisions are recorded as ADRs under `docs/adr/`:
   by Kubernetes `Service` (unsupported by `kube play`). `hostNetwork: true` is
   rejected; co-location uses multi-container pods.
 - [ADR-007: Selective redeploy — diff-based reconciliation](adr/ADR-007.md) —
-  _Accepted._ `aij sync` re-renders, hashes each object, and compares against
+  _Accepted, not built; deferred by ADR-009._ `aij sync` re-renders, hashes each object, and compares against
   the previous render (`.hashes.json`). It shows what changed and prompts to
   recreate only the affected pods and their graph dependents (ConfigMap/Secret
   changes cascade to referencing pods). Image digests and running pods are
@@ -97,6 +97,19 @@ Architecture decisions are recorded as ADRs under `docs/adr/`:
   never required to be a clone, with per-workspace state in
   `$PROJ_HOME/.aij/`. The opencode pod mounts both at their host paths, the
   harness read-only.
+- [ADR-009: Restart the whole profile on change; ask only when work would be
+  lost](adr/ADR-009.md) — _Accepted._ `aij up` fingerprints what the pods
+  depend on (`$PROJ_HOME/.aij/up.json`) and restarts all of the profile's
+  pods only when something changed, a pod is down or the access rules
+  drifted; it asks first only when opencode has active sessions or attached
+  terminals. `aij sync` is `aij up`; `aij down` stops the pods and keeps
+  sessions, images and the network.
+- [ADR-010: Jira through the team's mcp-atlassian server](adr/ADR-010.md) —
+  _Accepted._ A config-only `mcp_atlassian` component connects to the team's
+  server (left out while `JIRA_MCP_URL` is unset); all `atlassian_*` tools are
+  denied, five agents may read, only the taskmaster may comment, after the
+  operator's OK, at two points recorded in `worklog.md` and checked by
+  `proj_check_task`. The Jira token's own rights are the hard limit.
 
 ## References
 

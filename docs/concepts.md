@@ -192,7 +192,7 @@ says what changed, and restarts the pods only when something they depend on
 changed (asking first when that would interrupt a session); `aij sync` is the
 same command. Restarting only the affected pods and their dependents
 ([ADR-007](adr/ADR-007.md)) is not built: today a change restarts all of the
-profile's pods. `aij check` runs the pipeline in a dry-run validation mode.
+profile's pods ([ADR-009](adr/ADR-009.md)). `aij check` runs the pipeline in a dry-run validation mode.
 
 ```
 1. LOAD
@@ -321,20 +321,21 @@ spec:
 | Action                                                            | Hot?    | How                                                                   |
 | ----------------------------------------------------------------- | ------- | --------------------------------------------------------------------- |
 | Edit existing agent / skill / tool / plugin / command source file | **Yes** | Symlink resolves to the edited file; no restart                       |
-| Edit `opencode-config_$name/opencode.json`                               | **No**  | `aij up` (re-renders `opencode.json`, prompts to recreate opencode pod) |
-| Edit a `pod_$name/pod.yaml` or other k8s manifest                  | **No**  | `aij up` (re-renders `kube.yaml`, prompts to recreate changed pods + dependents) |
-| Edit an `mcp_$name/mcp.json` server fragment                      | **No**  | `aij up` (re-renders `opencode.json`, prompts to recreate opencode pod) |
-| Edit an `image_$name/Containerfile`                               | **No**  | `aij up` (rebuilds the image, prompts to recreate pods using it)   |
-| Add or remove a component from a profile                          | **No**  | `aij up` (reconciles `kube.yaml`, symlinks, `opencode.json`; prompts to add/remove affected pods) |
-| Add a new component to the catalog                                 | **No**  | `aij up` (creates new objects; existing pods untouched)            |
+| Edit `opencode-config_$name/opencode.json`                               | **No**  | `aij up` (re-renders `opencode.json`, restarts the pods) |
+| Edit a `pod_$name/pod.yaml` or other k8s manifest                  | **No**  | `aij up` (re-renders `kube.yaml`, restarts the pods) |
+| Edit an `mcp_$name/mcp.json` server fragment                      | **No**  | `aij up` (re-renders `opencode.json`, restarts the pods) |
+| Edit an `image_$name/Containerfile`                               | **No**  | `aij up` (rebuilds the image, restarts the pods) |
+| Add or remove a component from a profile                          | **No**  | `aij up` (re-renders `kube.yaml`, symlinks, `opencode.json`; restarts the pods) |
+| Add a new component to the catalog                                 | **No**  | Nothing until a profile selects it                               |
 
 "Hot" means the change is visible in the running pod immediately, with no
 restart. All non-hot changes go through `aij up` (or `aij sync`, the same
-command), which re-renders, shows what changed, and restarts the pods. Affected pods
-are still fully recreated (stop + start), not live-updated. Use `aij sync
---force` (or `aij up --force`) to recreate every selected pod regardless of
-the diff. See [ADR-007](adr/ADR-007.md) for the diff algorithm and `--force`
-semantics.
+command), which re-renders, says what changed, and restarts all of the
+profile's pods, asking first only when opencode has running sessions or
+attached terminals. Pods are recreated (stop + start), not live-updated. Use
+`aij up --force` to restart them when nothing changed. See
+[ADR-009](adr/ADR-009.md); restarting only the affected pods is
+[ADR-007](adr/ADR-007.md), deferred.
 
 ### Symlink integrity
 
@@ -369,6 +370,8 @@ containers:
 - [ADR-006: Cross-pod networking](adr/ADR-006.md) (shared `aij` network,
   pod-name DNS via dnsname/aardvark-dns)
 - [ADR-007: Selective redeploy](adr/ADR-007.md) (diff-based reconciliation;
-  how `aij sync` avoids recreating unchanged pods)
+  deferred)
+- [ADR-009: Restart the whole profile on change](adr/ADR-009.md) (what
+  `aij up`, `aij sync` and `aij down` do today)
 - [Architecture overview](ARCHITECTURE.md)
 - [README](../README.md)
