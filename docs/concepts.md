@@ -187,10 +187,12 @@ acyclic graph. AIJ detects cycles and rejects them.
 
 ## Rendering pipeline
 
-`aij up PROFILE` runs the following pipeline. `aij sync` re-runs rendering,
-shows what changed, and prompts to recreate only affected pods and their
-dependents (see [ADR-007](adr/ADR-007.md)); `aij check` runs it
-in a dry-run validation mode.
+`aij up PROFILE` runs the following pipeline. Run again, it re-renders,
+says what changed, and restarts the pods only when something they depend on
+changed (asking first when that would interrupt a session); `aij sync` is the
+same command. Restarting only the affected pods and their dependents
+([ADR-007](adr/ADR-007.md)) is not built: today a change restarts all of the
+profile's pods. `aij check` runs the pipeline in a dry-run validation mode.
 
 ```
 1. LOAD
@@ -243,8 +245,9 @@ named network. See [ADR-006](adr/ADR-006.md) for the full decision.
 
 - **One network: `aij`.** `aij up` creates it (`podman network create aij`,
   idempotent); every `podman kube play` passes `--network=aij`. `aij down`
-  removes it. `aij sync` reuses it (`--replace` recreates pods, not the
-  network).
+  removes the workspace's pods (`podman kube down`) and keeps the network,
+  which other workspaces may share. A restart reuses it (`--replace`
+  recreates pods, not the network).
 - **DNS name = pod `metadata.name`.** The DNS plugin (dnsname/aardvark-dns)
   registers the **pod** name,
   not container names. `pod_db` with `metadata.name: db` is
@@ -318,16 +321,16 @@ spec:
 | Action                                                            | Hot?    | How                                                                   |
 | ----------------------------------------------------------------- | ------- | --------------------------------------------------------------------- |
 | Edit existing agent / skill / tool / plugin / command source file | **Yes** | Symlink resolves to the edited file; no restart                       |
-| Edit `opencode-config_$name/opencode.json`                               | **No**  | `aij sync` (re-renders `opencode.json`, prompts to recreate opencode pod) |
-| Edit a `pod_$name/pod.yaml` or other k8s manifest                  | **No**  | `aij sync` (re-renders `kube.yaml`, prompts to recreate changed pods + dependents) |
-| Edit an `mcp_$name/mcp.json` server fragment                      | **No**  | `aij sync` (re-renders `opencode.json`, prompts to recreate opencode pod) |
-| Edit an `image_$name/Containerfile`                               | **No**  | `aij sync` (rebuilds the image, prompts to recreate pods using it)   |
-| Add or remove a component from a profile                          | **No**  | `aij sync` (reconciles `kube.yaml`, symlinks, `opencode.json`; prompts to add/remove affected pods) |
-| Add a new component to the catalog                                 | **No**  | `aij sync` (creates new objects; existing pods untouched)            |
+| Edit `opencode-config_$name/opencode.json`                               | **No**  | `aij up` (re-renders `opencode.json`, prompts to recreate opencode pod) |
+| Edit a `pod_$name/pod.yaml` or other k8s manifest                  | **No**  | `aij up` (re-renders `kube.yaml`, prompts to recreate changed pods + dependents) |
+| Edit an `mcp_$name/mcp.json` server fragment                      | **No**  | `aij up` (re-renders `opencode.json`, prompts to recreate opencode pod) |
+| Edit an `image_$name/Containerfile`                               | **No**  | `aij up` (rebuilds the image, prompts to recreate pods using it)   |
+| Add or remove a component from a profile                          | **No**  | `aij up` (reconciles `kube.yaml`, symlinks, `opencode.json`; prompts to add/remove affected pods) |
+| Add a new component to the catalog                                 | **No**  | `aij up` (creates new objects; existing pods untouched)            |
 
 "Hot" means the change is visible in the running pod immediately, with no
-restart. All non-hot changes go through `aij sync`, which re-renders, shows
-what changed, and prompts to recreate only the affected pods. Affected pods
+restart. All non-hot changes go through `aij up` (or `aij sync`, the same
+command), which re-renders, shows what changed, and restarts the pods. Affected pods
 are still fully recreated (stop + start), not live-updated. Use `aij sync
 --force` (or `aij up --force`) to recreate every selected pod regardless of
 the diff. See [ADR-007](adr/ADR-007.md) for the diff algorithm and `--force`

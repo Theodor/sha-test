@@ -425,19 +425,27 @@ def _announce_restart(
 
 def _confirm_restart(podman: Podman, proj_home: Path) -> None:
     """Ask before a restart would interrupt work; exit 1 when the answer is no."""
+    _confirm_stop(
+        podman,
+        proj_home,
+        "Restart now?",
+        "not restarted: opencode keeps its old configuration. Run aij up again "
+        "when it is idle, or aij up --force to restart now.",
+    )
+
+
+def _confirm_stop(podman: Podman, proj_home: Path, question: str, refused: str) -> None:
+    """Ask before stopping opencode would interrupt work; exit 1 on no."""
     if not _opencode_running(podman):
         return
     in_use = _in_use(podman, proj_home)
     if not in_use:
         return
-    logger.warning("opencode is in use; restarting interrupts:")
+    logger.warning("opencode is in use; stopping it interrupts:")
     for line in in_use:
         logger.warning("  %s", line)
-    if not _ask("Restart now?", default=False):
-        logger.error(
-            "not restarted: opencode keeps its old configuration. Run aij up again "
-            "when it is idle, or aij up --force to restart now."
-        )
+    if not _ask(question, default=False):
+        logger.error("%s", refused)
         raise typer.Exit(code=1)
 
 
@@ -675,31 +683,35 @@ def up(
 ) -> None:
     """Make sure the profile's pods run and opencode serves (setup when needed)."""
     with _command_span("up", profile=profile or ""):
-        name = profile or "proj"
-        result = _up(name, force=force)
-        ready = result.ready
-        serves = any(c.name == "opencode" for c in ready.selection.pods)
-        if serves and not _wait_for_server():
-            _fail(ready.podman, "opencode server", f"no answer at {OPENCODE_URL}")
-        pods = ", ".join(c.name for c in ready.selection.pods)
-        if result.restarted:
-            logger.log(SUCCESS_LEVEL, "profile %s (re)started: %s", name, pods)
-        else:
-            logger.log(
-                SUCCESS_LEVEL,
-                "profile %s is up, unchanged since %s: %s",
-                name,
-                result.since,
-                pods,
-            )
-        if serves:
-            logger.info(
-                "opencode serves at %s (user opencode, password "
-                "$OPENCODE_SERVER_PASSWORD or, when aij generated it, %s); "
-                "TUI: aij opencode",
-                OPENCODE_URL,
-                ready.proj_home / ".aij" / "secrets" / "OPENCODE_SERVER_PASSWORD",
-            )
+        _up_and_serve(profile or "proj", force=force)
+
+
+def _up_and_serve(name: str, *, force: bool) -> None:
+    """``aij up`` (and ``aij sync``): start what changed, wait for the server."""
+    result = _up(name, force=force)
+    ready = result.ready
+    serves = any(c.name == "opencode" for c in ready.selection.pods)
+    if serves and not _wait_for_server():
+        _fail(ready.podman, "opencode server", f"no answer at {OPENCODE_URL}")
+    pods = ", ".join(c.name for c in ready.selection.pods)
+    if result.restarted:
+        logger.log(SUCCESS_LEVEL, "profile %s (re)started: %s", name, pods)
+    else:
+        logger.log(
+            SUCCESS_LEVEL,
+            "profile %s is up, unchanged since %s: %s",
+            name,
+            result.since,
+            pods,
+        )
+    if serves:
+        logger.info(
+            "opencode serves at %s (user opencode, password "
+            "$OPENCODE_SERVER_PASSWORD or, when aij generated it, %s); "
+            "TUI: aij opencode",
+            OPENCODE_URL,
+            ready.proj_home / ".aij" / "secrets" / "OPENCODE_SERVER_PASSWORD",
+        )
 
 
 @app.command()
@@ -877,17 +889,71 @@ def _report_drift(drift: list[str] | None) -> None:
 
 
 @app.command()
-def down() -> None:
-    """Tear down podman containers."""
-    with _command_span("down"):
-        _not_implemented()
+def down(
+    *,
+    force: Annotated[
+        bool,
+        typer.Option("--force", "-f", help="Stop even when opencode is in use"),
+    ] = False,
+) -> None:
+    """Stop and remove the pods ``aij up`` started in this workspace.
+
+    Sessions, settings and secrets stay in ``$PROJ_HOME/.aij``; images and the
+    network stay too, so the next ``aij up`` starts in seconds.
+    """
+    with _command_span("down", force=force):
+        from aij.podman.env import Podman
+        from aij.podman.kube import pod_names, pod_states
+
+        proj_home = _proj_home()
+        kube_yaml = proj_home / ".aij" / "rendered" / "kube.yaml"
+        if not kube_yaml.is_file():
+            logger.log(
+                SUCCESS_LEVEL, "nothing to stop: aij up has not run in %s", proj_home
+            )
+            return
+        podman = Podman()
+        if podman.installed_version() is None:
+            logger.log(SUCCESS_LEVEL, "nothing to stop: aij's Podman is not installed")
+            return
+        names = pod_names(kube_yaml)
+        running = [n for n, st in pod_states(podman, names).items() if st != "missing"]
+        if not running:
+            logger.log(SUCCESS_LEVEL, "nothing to stop: no pods of this workspace")
+            return
+        if not force:
+            _confirm_stop(
+                podman,
+                proj_home,
+                "Stop now?",
+                "not stopped: run aij down again when opencode is idle, "
+                "or aij down --force to stop now.",
+            )
+        result = podman.cmd("kube", "down", str(kube_yaml))
+        (proj_home / ".aij" / "up.json").unlink(missing_ok=True)
+        if result.returncode != 0:
+            logger.error("podman kube down failed (exit %s)", result.returncode)
+            raise typer.Exit(code=1)
+        logger.log(
+            SUCCESS_LEVEL,
+            "stopped: %s; sessions and settings kept in %s; start again: aij up",
+            ", ".join(running),
+            proj_home / ".aij",
+        )
 
 
 @app.command()
-def sync() -> None:
-    """Check for outdated services and prompt to restart them."""
-    with _command_span("sync"):
-        _not_implemented()
+def sync(
+    profile: Annotated[str | None, typer.Argument(help="Profile name")] = None,
+    *,
+    force: Annotated[
+        bool,
+        typer.Option("--force", "-f", help="Restart the pods even when unchanged"),
+    ] = False,
+) -> None:
+    """Do what aij up does: re-render, restart only what changed, say what."""
+    with _command_span("sync", profile=profile or ""):
+        _up_and_serve(profile or "proj", force=force)
 
 
 @app.command()

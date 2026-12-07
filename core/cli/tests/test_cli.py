@@ -16,7 +16,7 @@ from aij.podman.env import CheckResult, Podman
 
 runner = CliRunner()
 
-_COMMANDS = ["down", "sync", "checkout"]
+_COMMANDS = ["checkout"]
 
 _PODMAN_STUB = """\
 #!/bin/sh
@@ -31,6 +31,7 @@ if [ "$1" = kube ] && [ -n "$FAKE_POD_STATE_FILE" ]; then
   rm -f "$FAKE_POD_STATE_FILE"
 fi
 if [ "$1" = pod ]; then
+  if [ -n "$FAKE_POD_MISSING" ]; then exit 1; fi
   if [ -f "${FAKE_POD_STATE_FILE:-/nonexistent}" ]; then cat "$FAKE_POD_STATE_FILE"
   else echo "${FAKE_POD_STATE:-Running}"; fi
   exit 0
@@ -868,3 +869,75 @@ def test_up_does_not_ask_when_idle(
     result = runner.invoke(app, ["up"])
     assert result.exit_code == 0
     assert "Restart now?" not in result.stdout
+
+
+def _idle(*_: object) -> list[str]:
+    return []
+
+
+def _busy(*_: object) -> list[str]:
+    return ["running session: FOLD-1"]
+
+
+def test_down_without_up_has_nothing_to_stop(fake_podman: FakePodman) -> None:
+    result = runner.invoke(app, ["down"])
+    assert result.exit_code == 0
+    assert "nothing to stop: aij up has not run" in result.stdout
+    assert not any(c.startswith("kube down") for c in fake_podman.calls())
+
+
+def test_down_stops_the_pods_and_up_starts_them_again(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    monkeypatch.setattr("aij.cli._in_use", _idle)
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    result = runner.invoke(app, ["down"])
+    assert result.exit_code == 0, result.stdout
+    kube = fake_podman.proj_home / ".aij" / "rendered" / "kube.yaml"
+    assert f"kube down {kube}" in fake_podman.calls()
+    assert "stopped: app" in result.stdout
+    assert not (fake_podman.proj_home / ".aij" / "up.json").exists()
+    again = runner.invoke(app, ["up"])
+    assert "first start" in again.stdout
+    assert _plays(fake_podman) == 2
+
+
+def test_down_when_pods_are_gone(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    monkeypatch.setenv("FAKE_POD_MISSING", "1")
+    result = runner.invoke(app, ["down"])
+    assert result.exit_code == 0
+    assert "nothing to stop: no pods" in result.stdout
+    assert not any(c.startswith("kube down") for c in fake_podman.calls())
+
+
+def test_down_asks_when_opencode_is_in_use(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    monkeypatch.setattr("aij.cli._in_use", _busy)
+    refused = runner.invoke(app, ["down"])  # no tty: the answer is no
+    assert refused.exit_code == 1
+    assert "running session: FOLD-1" in refused.stdout
+    assert "aij down --force" in refused.stdout
+    assert not any(c.startswith("kube down") for c in fake_podman.calls())
+    forced = runner.invoke(app, ["down", "--force"])
+    assert forced.exit_code == 0
+    assert any(c.startswith("kube down") for c in fake_podman.calls())
+
+
+def test_sync_is_up(fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    assert "first start" in runner.invoke(app, ["sync"]).stdout
+    assert "unchanged since" in runner.invoke(app, ["sync"]).stdout
+    assert "forced" in runner.invoke(app, ["sync", "--force"]).stdout
+    assert _plays(fake_podman) == 2
