@@ -106,13 +106,12 @@ is a stopgap, is a separate task on its own route.
 - **Debt**: everything deferred is a line in `worklog.md`,
   `Debt: <item> — owner: <who>; by: <date or event>`, closed with
   `Debt done: <item> — <evidence>`. Usually owed: the full test run, a
-  test reproducing the failure if it was not added, and the failure
-  review. The final report lists open debt; the task closes when none is
+  test reproducing the failure if it was not added, and the post-mortem. The final report lists open debt; the task closes when none is
   open; overdue debt is shown to the user (`proj_process_review`).
-- **Failure review**: `failure.md` in the task folder
-  (`proj-workflow` → `references/failure-review.md`): what failed, why the
-  tests and reviews let it through, and the protection that now catches
-  it.
+- **Post-mortem**: `postmortem.md` in the task folder, owed after a
+  hotfix (`proj-workflow` → `references/postmortem.md`): what failed, why
+  the tests and reviews let it through, and the protection that now
+  catches it.
 
 ## Settings
 

@@ -2,9 +2,11 @@
 """The agents may edit the record files the workflow tells them to write.
 
 Reads the Records table of the proj-workflow skill (record, written by, where)
-and each agent card's ``permission.edit`` globs. Worklogs are written with the
-append tool of the session-state plugin, and ``change_map.md`` by
-``proj_change_map``, so neither needs an edit permission.
+and each agent card's ``permission.edit`` globs. Worklogs are appended with the
+session-state plugin's tool; the files in ``TOOL_WRITTEN`` are written by proj
+MCP tools, so none of them needs an edit permission. New records get a tool and
+a check rather than a wider allowlist: the taskmaster keeps the original
+compiler-agents list.
 """
 
 import re
@@ -14,6 +16,22 @@ import yaml
 
 COMPONENTS = Path(__file__).resolve().parents[2]
 APPENDED = {"worklog.md", "subtask_worklog.md", "investigation_log.md"}
+TOOL_WRITTEN = {
+    "change_map.md": "proj_change_map",
+    "findings.md": "proj_add_finding",
+    "standing_decisions.md": "proj_add_standing_decision",
+    "invariants.md": "proj_add_rule",
+}
+ORIGINAL_TASKMASTER = [
+    "**/plan.md",
+    "**/worklog.md",
+    "**/subtask.md",
+    "**/subtask_worklog.md",
+    "**/lessons_learned.md",
+    "**/postmortem.md",
+    "**/perf_*.md",
+    "*tmp/opencode/*",
+]
 _CELL = re.compile(r"(?<!\\)\|")
 _FILE = re.compile(r"`(?:PROJ_HOME/)?([\w/<>.-]+\.md)`")
 
@@ -72,25 +90,27 @@ def test_each_record_file_is_writable_by_a_writer() -> None:
     missing = []
     for record, writers, files in records():
         for name in files:
-            if name in APPENDED:
+            if name in APPENDED or name in TOOL_WRITTEN:
                 continue
             if not any(may_edit(w, name) for w in writers):
                 missing.append(f"{name} ({record[:40]}): none of {writers} may edit it")
     assert not missing, "\n".join(missing)
 
 
-def test_taskmaster_may_write_its_own_records() -> None:
-    # Files the taskmaster card and the process-review command tell it to write.
-    names = [
-        "plan.md",
-        "report.md",
-        "failure.md",
-        "provenance.md",
-        "findings.md",
-        "process_changes.md",
-        "process_reviews/<date>.md",
-        "standing_decisions.md",
-        "invariants.md",
-    ]
-    assert [n for n in names if not may_edit("taskmaster", n)] == []
-    assert not may_edit("taskmaster", "src/fold.c")
+def test_taskmaster_keeps_the_original_edit_list() -> None:
+    allowed, denied = edit_globs("taskmaster")
+    assert allowed == ORIGINAL_TASKMASTER and denied == ["*"]
+    # Its own records: plan, worklog, lessons (task and project), postmortem.
+    for name in ("plan.md", "postmortem.md", "lessons_learned.md"):
+        assert may_edit("taskmaster", name)
+    for name in TOOL_WRITTEN:
+        assert not may_edit("taskmaster", name)
+
+
+def test_tool_written_files_have_their_tools() -> None:
+    sources = "\n".join(
+        p.read_text(encoding="utf-8")
+        for p in (Path(__file__).resolve().parents[1] / "projtools" / "tools").glob("*.py")
+    )
+    tools = set(re.findall(r"@mcp\.tool\(\)\s+def (\w+)", sources))
+    assert set(TOOL_WRITTEN.values()) | {"proj_set_finding_state"} <= tools

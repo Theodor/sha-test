@@ -55,6 +55,7 @@ class Rule:
     paths: list[str] = field(default_factory=lambda: list[str]())
     check: str = ""
     owner: str = ""
+    status: str = "active"
 
 
 def parse_range(text: str) -> Range:
@@ -83,7 +84,9 @@ def rules(proj_home: Path) -> list[Rule]:
                 found[-1].check = value
             elif key == "owner":
                 found[-1].owner = value
-    return found
+            elif key == "status":
+                found[-1].status = value
+    return [r for r in found if not r.status.lower().startswith(("replaced", "retired"))]
 
 
 def matches(path: str, globs: list[str]) -> list[str]:

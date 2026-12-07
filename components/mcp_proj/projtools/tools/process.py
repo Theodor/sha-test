@@ -24,10 +24,11 @@ def proj_process_review(brief: bool = False, since: str | None = None) -> str:
 
     Reads every folder under PROJ_HOME/tasks — friction notes
     ([FRICTION-NOTE] with cause:/want:), routes, approvals and who approved,
-    criterion statuses and waivers, FAIL verdicts, stops, lessons_learned.md —
-    and PROJ_HOME/process_changes.md (the last review, changes due for an
-    effect check). The first line says whether a review is due and why: every
-    `review_every_tasks` closed tasks (closed = report.md exists), every
+    criterion statuses and waivers, FAIL verdicts, stops, the task's
+    lessons_learned.md — and the project's PROJ_HOME/lessons_learned.md (the
+    last review, changes due for an effect check). The first line says whether
+    a review is due and why: every `review_every_tasks` closed tasks (closed =
+    worklog.md has the `Receipt:` the report step appends), every
     `review_every_days` days with activity (proj_env.yaml `process:`), a place
     named by friction notes in two tasks, the same stop in two tasks, or an
     earlier change due for its check.

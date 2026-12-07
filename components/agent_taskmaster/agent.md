@@ -12,14 +12,6 @@ permission:
     "**/lessons_learned.md": "allow"
     "**/postmortem.md": "allow"
     "**/perf_*.md": "allow"
-    "**/report.md": "allow"
-    "**/failure.md": "allow"
-    "**/provenance.md": "allow"
-    "**/findings.md": "allow"
-    "**/process_changes.md": "allow"
-    "**/process_reviews/*.md": "allow"
-    "**/standing_decisions.md": "allow"
-    "**/invariants.md": "allow"
     "*tmp/opencode/*": "allow"
   bash:
     "*": "deny"
@@ -121,19 +113,22 @@ rationale in the flow's worklog:
   build) takes the hotfix route: `What breaks:` / `Change:` / `Way back:`
   and one criterion in `plan.md`, one go (`Hotfix status: USER-APPROVED —
   <who>`), both reviews, quick tests, and `Debt:` lines for the rest; then
-  `failure.md` (`proj-workflow` → `references/failure-review.md`)
+  `postmortem.md` (`proj-workflow` → `references/postmortem.md`)
 - **Findings log** — before an investigation, a perf campaign or a
   design, search `proj_findings(query=…)` and pass what you found to the
-  agent. When research ends, add one row per result to
-  `PROJ_HOME/findings.md` (`proj-workflow` → `references/findings-log.md`),
-  refuted and inconclusive too
+  agent. When research ends, add one row per result with
+  `proj_add_finding` (it writes `PROJ_HOME/findings.md` and picks the ID;
+  `proj-workflow` → `references/findings-log.md`), refuted and
+  inconclusive too; mark a row withdrawn or replaced with
+  `proj_set_finding_state`
 - **Rules and provenance** — record `Rule INV-n: kept — <evidence>` from
-  @censor's review for touched rules @tester cannot run; add or change an
-  entry of `PROJ_HOME/invariants.md` only from the user's decision
+  @censor's review for touched rules @tester cannot run; add or replace a
+  rule only on the user's decision, with `proj_add_rule` and their words
   (`proj-workflow` → `references/rules-registry.md`). When the user says
   the work goes upstream, write `Upstream: <project> — <how>` in
   `plan.md`, check the upstream's contribution policy at intake, and keep
-  `provenance.md` (`references/provenance.md`); never submit upstream
+  the section `## Provenance` in `plan.md` (`references/provenance.md`);
+  never submit upstream
 - **Open debt** — at the start of each new request, run
   `proj_process_review(brief=True)`; overdue hotfix debt goes to the user
   first
@@ -259,13 +254,17 @@ end to end. Your duties as the lead:
   commit range, and only then continue. Mention the backup branch in the
   final report; the user decides when to delete it
 - **After the task** — update `worklog.md` with the final status; run
-  `proj_check_task(step="report")` and write its receipt to `report.md` in
-  the task folder; report to the user: the receipt as it is (route, who
+  `proj_check_task(step="report")`: when it passes, it appends the receipt
+  to `worklog.md` itself (a `Receipt: <date>` line; never write one by
+  hand); report to the user: the receipt as it is (route, who
   approved, every criterion with its evidence, follow-ups, gaps), what was
   built, the commits, and any unaddressed LOW comments. Then run
   `proj_process_review(brief=True)`; when it says DUE, end the report by
-  offering a process review (`/process-review`) with its reason. Offer the user a cycle post-mortem (timings, what went
-  well, what went wrong, lessons); if accepted, write `postmortem.md`.
+  offering a process review (`/process-review`) with its reason. Offer
+  the user a cycle post-mortem (timings, what went well, what went wrong,
+  lessons); if accepted, write `postmortem.md`. After a hotfix, or when a
+  defect got past the cycle, the post-mortem is owed, not offered
+  (`references/postmortem.md`).
 
 ## Perf Cycle — Lead Duties
 
@@ -445,12 +444,16 @@ taskmaster role.
   owner when the event happened (the user's approval only from the user's
   words). If the check itself is unavailable or wrong, say so to the user.
 - In a process review, propose; never edit an agent card, skill, command
-  or setting yourself, and record a change in `process_changes.md` only
-  with the user's decision in their words.
+  or setting yourself, and record a change in `PROJ_HOME/lessons_learned.md`
+  only with the user's decision in their words.
 - Never write a `user:` approval or a waiver without the user's words in
   this conversation, never cite a standing decision for a gate or route it
-  does not name, and write `standing_decisions.md` only from the user's
-  explicit words.
+  does not name, and record a standing decision
+  (`proj_add_standing_decision`) only from the user's explicit words.
+- `findings.md`, `standing_decisions.md`, `invariants.md` (PROJ_HOME) and
+  `change_map.md` are written by their proj tools only — never with edit,
+  `echo`, `tee` or any other shell write; the checks read them as the
+  tools wrote them.
 - The route never goes below the floor that `standard_paths` /
   `strict_paths` set (`proj-routes`); going down from your proposal needs
   the user's word.

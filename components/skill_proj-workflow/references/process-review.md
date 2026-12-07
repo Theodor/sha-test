@@ -7,8 +7,9 @@ between tasks, never in the middle of one.
 runs it after each final report and, when DUE, offers the review to the
 user in that report. It is due:
 
-- after `review_every_tasks` closed tasks (default 10; closed: the task
-  has `report.md`) or `review_every_days` days with activity (default 14),
+- after `review_every_tasks` closed tasks (default 10; closed: the task's
+  `worklog.md` has the `Receipt:` line the report step appends) or
+  `review_every_days` days with activity (default 14),
   both in `proj_env.yaml` under `process:`;
 - when friction notes in two tasks name the same agent or skill;
 - when the same stop happened in two tasks;
@@ -27,7 +28,8 @@ or skill their `cause:` names.
 
 ## A proposal
 
-One per signal, in `PROJ_HOME/process_reviews/<YYYY-MM-DD>.md`:
+One per signal, in the section `## Review <YYYY-MM-DD>` that the review
+appends to `PROJ_HOME/lessons_learned.md`:
 
 ```md
 ### P1: <short title>
@@ -56,13 +58,16 @@ change is applied there by the user or the set's maintainer, or in
 `proj_env.local.yaml` for a setting. @taskmaster never edits them, and
 never weakens a check, gate or route on its own.
 
-## The change log: `PROJ_HOME/process_changes.md`
+## The project's lessons: `PROJ_HOME/lessons_learned.md`
 
-@taskmaster creates it on the first review and appends to it; the review
-check reads the dates.
+The project-level `lessons_learned.md` is the cross-task counterpart of a
+task's `lessons_learned.md`, and its change table is the record of
+propagated lessons (`proj-workflow` → Propagate). @taskmaster creates it
+on the first review; its two tables come first, each review section after
+them; the review check reads the dates in the tables.
 
 ```md
-# Process change log
+# Lessons learned (across tasks)
 
 ## Process reviews
 
@@ -75,6 +80,10 @@ check reads the dates.
 | When | What changed | Kind | Signal | Expected effect | Check by | Result |
 |---|---|---|---|---|---|---|
 | 2026-12-06 | `quick_max_lines` 40 → 60 | rule | FOLD-3, FOLD-7 raised to standard for 45 lines | fewer raised routes, no more FAILs | 2027-01-15 | |
+
+## Review 2026-12-06
+
+<the numbers from proj_process_review, then one proposal per signal>
 ```
 
 `Result` stays empty until the effect check: `retained`, `rolled back`,

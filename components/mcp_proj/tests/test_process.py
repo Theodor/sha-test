@@ -18,7 +18,8 @@ def task(home: Path, name: str, worklog: str = "", closed: bool = False, sub: st
     (d / "plan.md").write_text("# plan\n")
     (d / "worklog.md").write_text("# log\n\n" + worklog)
     if closed:
-        (d / "report.md").write_text("receipt\n")
+        with (d / "worklog.md").open("a") as f:
+            f.write('\nReceipt: 2026-12-01 \u2014 proj_check_task(step="report")\n> Route: quick\n')
     if sub:
         s = d / "002_Fix"
         s.mkdir()
@@ -101,7 +102,7 @@ def test_the_same_stop_in_two_tasks_is_a_signal(tmp_path: Path) -> None:
 
 def test_change_log_sets_the_period_and_effect_checks(tmp_path: Path) -> None:
     old = task(tmp_path, "OLD", "Route: quick — x\n", closed=True)
-    (tmp_path / "process_changes.md").write_text(
+    (tmp_path / "lessons_learned.md").write_text(
         "# Process change log\n\n## Process reviews\n\n"
         "| When | Tasks closed | Friction notes | Proposals | Decided |\n|---|---|---|---|---|\n"
         '| 2026-12-01 | 1 | 0 | 1 | you: "yes" |\n\n## Changes\n\n'
@@ -122,7 +123,7 @@ def test_change_log_sets_the_period_and_effect_checks(tmp_path: Path) -> None:
 
 
 def test_days_since_last_review_with_activity(tmp_path: Path) -> None:
-    (tmp_path / "process_changes.md").write_text(
+    (tmp_path / "lessons_learned.md").write_text(
         "## Process reviews\n\n| When | a | b | c | d |\n|---|---|---|---|---|\n"
         "| 2026-11-01 | 0 | 0 | 0 | none |\n"
     )
@@ -131,7 +132,7 @@ def test_days_since_last_review_with_activity(tmp_path: Path) -> None:
 
 
 def test_ten_closed_tasks(tmp_path: Path) -> None:
-    (tmp_path / "process_changes.md").write_text(
+    (tmp_path / "lessons_learned.md").write_text(
         "## Process reviews\n\n| When | a | b | c | d |\n|---|---|---|---|---|\n"
         "| 2026-12-06 | 0 | 0 | 0 | none |\n"
     )

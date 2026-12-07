@@ -475,15 +475,15 @@ def test_hotfix_report_lists_debt_and_overdue(tmp_path: Path) -> None:
     (d / "worklog.md").write_text(
         HEADER + 'Route: hotfix — CI red\nHotfix status: USER-APPROVED — user: "revert"\n'
         "Debt: full test run — owner: tester; by: 2026-12-05\n"
-        "Debt: failure review — owner: taskmaster; by: next working day\n"
-        "Debt done: failure review — failure.md\n"
+        "Debt: post-mortem — owner: taskmaster; by: next working day\n"
+        "Debt done: post-mortem — postmortem.md\n"
     )
     r = run(tmp_path, "report")
     out = r.render()
     assert r.ok, out
     assert "debt overdue since 2026-12-05: full test run" in out
     assert "open: full test run — owner: tester; by: 2026-12-05" in out
-    assert "done: failure review — failure.md" in out
+    assert "done: post-mortem — postmortem.md" in out
     assert "Hotfix debt (the task closes when none is open):" in out
 
 
@@ -537,17 +537,52 @@ def test_crossing_repositories_needs_the_contract(tmp_path: Path) -> None:
 
 
 def test_upstream_work_needs_provenance(tmp_path: Path) -> None:
+    plan = BRIEF + "Upstream: OpenJDK \u2014 PR to openjdk/jdk\n"
     d = task(
         tmp_path,
-        worklog='Route: quick — x\nMini-brief status: USER-APPROVED — user: "go"\n',
-        plan=BRIEF + "Upstream: OpenJDK — PR to openjdk/jdk\n",
+        worklog='Route: quick \u2014 x\nMini-brief status: USER-APPROVED \u2014 user: "go"\n',
+        plan=plan,
     )
     subtask(d, log=DONE, files=REVIEWED)
-    assert "no provenance.md" in errors(tmp_path, "report")
-    (d / "provenance.md").write_text("# Provenance\n\n## Origin\n\n## License\n")
-    assert "lacks sections on: ai, policy" in errors(tmp_path, "report")
-    (d / "provenance.md").write_text(
-        "# Provenance\n\n## Origin\n\n## License\n\n## AI involvement\n\n## Upstream policy\n"
+    assert "has no section `## Provenance`" in errors(tmp_path, "report")
+    (d / "plan.md").write_text(
+        plan + "\n## Provenance\n\n- Origin: written here\n- License: GPLv2\n"
+    )
+    assert "lacks: ai, policy" in errors(tmp_path, "report")
+    (d / "plan.md").write_text(
+        plan + "\n## Provenance\n\n- Origin: written here\n- License: GPLv2\n"
+        "\n### AI involvement\n\nnone\n\n- Upstream policy: checked 2026-12-07\n\n## Next\n"
     )
     out = run(tmp_path, "report").render()
-    assert ": OK" in out and "Provenance: upstream OpenJDK — PR to openjdk/jdk" in out
+    assert ": OK" in out and "Provenance: upstream OpenJDK \u2014 PR to openjdk/jdk" in out
+
+
+def test_report_receipt_goes_to_the_worklog_once(tmp_path: Path) -> None:
+    d = task(tmp_path, worklog='Route: quick — x\nMini-brief status: USER-APPROVED — user: "go"\n')
+    subtask(d, log=DONE, files=REVIEWED)
+    r = run(tmp_path, "report")
+    assert r.ok and r.receipt
+    first = records.append_receipt(d, r, date(2026, 12, 7))
+    assert first.startswith("receipt appended to worklog.md:")
+    text = (d / "worklog.md").read_text()
+    assert 'Receipt: 2026-12-07 — proj_check_task(step="report")' in text
+    assert "> Route: quick (worklog.md:3)" in text
+    # The quoted receipt holds no records: the route and approvals stay where they were.
+    again = run(tmp_path, "report")
+    assert again.ok and again.receipt == r.receipt
+    assert "already in worklog.md" in records.append_receipt(d, again, date(2026, 12, 8))
+    assert text == (d / "worklog.md").read_text()
+    assert records.receipts(d / "worklog.md") == [(int(first.rsplit(":", 1)[1]), "2026-12-07")]
+
+
+def test_hotfix_postmortem(tmp_path: Path) -> None:
+    d = task(
+        tmp_path,
+        worklog='Route: hotfix — prod down\nHotfix status: USER-APPROVED — user: "go"\n'
+        "Debt: full tests — owner: tm; by: 2099-01-01\n",
+        plan="What breaks: x\nChange: y\nWay back: z\n",
+    )
+    subtask(d, log=DONE, files=REVIEWED)
+    assert "no postmortem.md" in run(tmp_path, "report").render()
+    (d / "postmortem.md").write_text("# Postmortem\n")
+    assert "no postmortem.md" not in run(tmp_path, "report").render()

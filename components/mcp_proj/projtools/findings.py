@@ -3,10 +3,14 @@
 Rows of its table start with an ID ``F-<n>``:
 ``| F-0001 | date | area | question or hypothesis | result | key number or evidence |
 setup | state | record |``. A pipe inside a cell is written ``\\|``.
+Rows are added with :func:`add` and their state changed with
+:func:`set_state` (MCP tools ``proj_add_finding`` and
+``proj_set_finding_state``), never by hand.
 """
 
 import re
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 __all__: list[str] = []
@@ -118,3 +122,74 @@ def render(proj_home: Path, query: str = "") -> str:
     lines += [f"  problem: {p}" for p in problems]
     lines.append(f"Next ID: {next_id(rows)}")
     return "\n".join(lines)
+
+
+HEADER = (
+    "# Findings log\n\n"
+    "Written by proj_add_finding and proj_set_finding_state; do not edit by hand.\n\n"
+    "| No. | Date | Area | Question or hypothesis | Result | Key number or evidence |"
+    " Setup | State | Record |\n"
+    "|---|---|---|---|---|---|---|---|---|\n"
+)
+
+
+def _cell(text: str) -> str:
+    return " ".join(text.split()).replace("|", "\\|")
+
+
+def add(
+    proj_home: Path,
+    today: date,
+    area: str,
+    question: str,
+    result: str,
+    evidence: str,
+    setup: str,
+    record: str,
+    state: str = "in force",
+) -> Finding:
+    """Append a row with the next ID. ``record`` must name a file under PROJ_HOME/tasks."""
+    values = {
+        "area": area,
+        "question": question,
+        "result": result,
+        "evidence": evidence,
+        "setup": setup,
+        "record": record,
+    }
+    empty = [k for k, v in values.items() if not v.strip()]
+    if empty:
+        raise ValueError("empty: " + ", ".join(empty))
+    rel = record.strip().strip("`").removeprefix("tasks/")
+    if not (proj_home / "tasks" / rel).is_file():
+        raise ValueError(f"record {record!r}: no file PROJ_HOME/tasks/{rel}")
+    rows, problems = load(proj_home)
+    if problems:
+        raise ValueError("fix the log first: " + "; ".join(problems))
+    fid = next_id(rows)
+    log = path(proj_home)
+    text = _read(log) or HEADER
+    if not text.endswith("\n"):
+        text += "\n"
+    cells = [fid, str(today), area, question, result, evidence, setup, state, rel]
+    log.write_text(text + "| " + " | ".join(_cell(c) for c in cells) + " |\n", encoding="utf-8")
+    return load(proj_home)[0][-1]
+
+
+def set_state(proj_home: Path, fid: str, state: str) -> Finding:
+    """Change the State cell of one row (withdrawn: why, replaced by F-n, …)."""
+    if not state.strip():
+        raise ValueError("empty state")
+    rows, _ = load(proj_home)
+    row = next((r for r in rows if r.id == fid.strip().upper()), None)
+    if row is None:
+        raise ValueError(f"no row {fid} in {path(proj_home)}")
+    m = re.search(r"replaced by (F-\d+)", state, re.IGNORECASE)
+    if m and not any(r.id == m.group(1).upper() for r in rows):
+        raise ValueError(f"{m.group(1)} is not in the log")
+    lines = _read(path(proj_home)).splitlines()
+    cells = [_cell(getattr(row, c)) for c in COLUMNS]
+    cells[COLUMNS.index("state")] = _cell(state)
+    lines[row.line - 1] = "| " + " | ".join(cells) + " |"
+    path(proj_home).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return next(r for r in load(proj_home)[0] if r.id == row.id)

@@ -1,7 +1,8 @@
 """Process review across tasks: friction notes, routes, gates, criteria and stops.
 
-Reads every task folder under PROJ_HOME/tasks and the process change log
-PROJ_HOME/process_changes.md, says whether a review is due, and lists the
+Reads every task folder under PROJ_HOME/tasks and the project's lessons
+PROJ_HOME/lessons_learned.md (its review and change tables), says whether a
+review is due, and lists the
 signals a review turns into proposals for the user.
 """
 
@@ -84,7 +85,7 @@ class Task:
 
 @dataclass(frozen=True)
 class Change:
-    """A row of the Changes table in process_changes.md."""
+    """A row of the Changes table in PROJ_HOME/lessons_learned.md."""
 
     when: str
     what: str
@@ -139,7 +140,7 @@ def task(task_dir: Path, today: date) -> Task:
     """Read one task folder."""
     logs = [p for p in task_dir.rglob("*.md") if p.name in _LOGS]
     newest = max([_mtime(p) for p in logs] + [_mtime(task_dir)])
-    t = Task(task_dir.name, (task_dir / "report.md").is_file(), newest)
+    t = Task(task_dir.name, bool(records.receipts(task_dir / "worklog.md")), newest)
     t.lessons = (task_dir / "lessons_learned.md").is_file()
     worklog = records.scan(task_dir / "worklog.md")
     for r in worklog:
@@ -178,11 +179,11 @@ def task(task_dir: Path, today: date) -> Task:
 
 
 def changes(proj_home: Path) -> tuple[date | None, list[Change]]:
-    """The last review date and the change rows of process_changes.md."""
+    """The last review date and the change rows of PROJ_HOME/lessons_learned.md."""
     section = ""
     last: date | None = None
     rows: list[Change] = []
-    for text in records.read(proj_home / "process_changes.md").splitlines():
+    for text in records.read(proj_home / "lessons_learned.md").splitlines():
         if text.startswith("## "):
             section = text[3:].strip().lower()
             continue

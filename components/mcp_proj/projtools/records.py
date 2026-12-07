@@ -75,6 +75,8 @@ _UPSTREAM = re.compile(r"^\s*(?:[-*]\s+)?(?:\*\*)?Upstream:(?:\*\*)?\s*(.+)$", r
 _INV = re.compile(r"\bINV-\d+\b")
 RANK = {"quick": 0, "standard": 1, "strict": 2}
 PROVENANCE = ("origin", "license", "ai", "policy")
+_RECEIPT = re.compile(r"^Receipt:\s*(\d{4}-\d{2}-\d{2})\b", re.MULTILINE)
+_HEADING = re.compile(r"^(#+)\s*(.*?)\s*$")
 RESEARCH_OUTPUTS = ("investigation.md", "perf_analysis.md")
 _VERDICT = re.compile(
     _PREFIX + r"(Reviewer|Censor|Tester)\s+verdict:\s*(?:\*\*)?\s*(PASS|FAIL)\b", re.IGNORECASE
@@ -131,7 +133,7 @@ class Result:
                 " to satisfy this check."
             )
         elif self.receipt:
-            lines.append("  Receipt (write it to report.md; the final report shows it):")
+            lines.append("  Receipt (show it in the final report):")
             lines += [f"    {x}" for x in self.receipt]
         return "\n".join(lines)
 
@@ -139,6 +141,55 @@ class Result:
 def dash_strip(text: str) -> str:
     """Text after a leading dash: `` — user: "…"`` → ``user: "…"``."""
     return _DASH.sub("", text.strip(), count=1)
+
+
+def section(text: str, title: str) -> list[str] | None:
+    """Lines of the first heading section whose title starts with ``title``."""
+    lines = text.splitlines()
+    for i, t in enumerate(lines):
+        h = _HEADING.match(t)
+        if h and h.group(2).lower().strip("*").startswith(title):
+            level = len(h.group(1))
+            out: list[str] = []
+            for u in lines[i + 1 :]:
+                g = _HEADING.match(u)
+                if g and len(g.group(1)) <= level:
+                    break
+                out.append(u)
+            return out
+    return None
+
+
+def label(text: str) -> str:
+    """The label of a heading, a bullet or a ``Key: value`` line, lower case."""
+    t = re.sub(r"^\s*(?:#+|[-*])?\s*", "", text).replace("**", "")
+    return (t if text.lstrip().startswith("#") else t.split(":", 1)[0] if ":" in t else "").lower()
+
+
+def receipts(worklog: Path) -> list[tuple[int, str]]:
+    """``Receipt: <date>`` record lines of a worklog: (line, date)."""
+    return [
+        (n, m.group(1))
+        for n, t in enumerate(read(worklog).splitlines(), 1)
+        if (m := _RECEIPT.match(t))
+    ]
+
+
+def append_receipt(task_dir: Path, result: Result, today: date) -> str:
+    """Append the receipt to the task's worklog.md, unless the same one is already last."""
+    worklog = task_dir / "worklog.md"
+    body = [f"> {x}" for x in result.receipt]
+    text = read(worklog)
+    found = receipts(worklog)
+    if found:
+        tail = text.splitlines()[found[-1][0] :]
+        if tail[: len(body)] == body:
+            return f"the same receipt is already in worklog.md:{found[-1][0]}"
+    block = [f'Receipt: {today} \u2014 proj_check_task(step="report")', *body]
+    sep = "" if not text or text.endswith("\n\n") else ("\n" if text.endswith("\n") else "\n\n")
+    with worklog.open("a", encoding="utf-8") as f:
+        f.write(sep + "\n".join(block) + "\n")
+    return f"receipt appended to worklog.md:{len((text + sep).splitlines()) + 1}"
 
 
 def read(path: Path) -> str:
@@ -686,10 +737,12 @@ class _Check:
         if not recs:
             self.r.warnings.append(
                 "route hotfix: no `Debt:` lines; the full tests and the failure review"
-                " (`failure.md`) are usually owed"
+                " (`postmortem.md`) are usually owed"
             )
-        if not (self.dir / "failure.md").is_file() and not any("failure" in x.value for x in recs):
-            self.r.warnings.append("route hotfix: no failure.md and no debt line for it")
+        if not (self.dir / "postmortem.md").is_file() and not any(
+            "postmortem" in re.sub(r"[\s-]", "", x.value.lower()) for x in recs
+        ):
+            self.r.warnings.append("route hotfix: no postmortem.md and no debt line for it")
         return lines
 
     def mapped(self, sub: Path) -> list[str]:
@@ -782,34 +835,38 @@ class _Check:
         return lines
 
     def provenance(self) -> str | None:
-        """Work meant for upstream needs provenance.md: origin, license, AI, the policy."""
-        m = _UPSTREAM.search(read(self.dir / "plan.md"))
+        """Work meant for upstream needs a Provenance section in plan.md."""
+        plan = read(self.dir / "plan.md")
+        m = _UPSTREAM.search(plan)
         if m is None:
             return None
-        doc = self.dir / "provenance.md"
-        if not doc.is_file():
+        body = section(plan, "provenance")
+        if body is None:
             self.r.errors.append(
-                f"plan.md says `Upstream: {m.group(1).strip()}`, but there is no provenance.md"
-                " (proj-workflow → references/provenance.md)"
+                f"plan.md says `Upstream: {m.group(1).strip()}`, but has no section"
+                " `## Provenance` (proj-workflow → references/provenance.md)"
             )
             return None
-        heads = [
-            ln.lstrip("#").strip().lower() for ln in read(doc).splitlines() if ln.startswith("#")
-        ]
-        missing = [k for k in PROVENANCE if not any(re.search(rf"\b{k}\b", h) for h in heads)]
+        labels = [label(t) for t in body]
+        missing = [k for k in PROVENANCE if not any(re.search(rf"\b{k}\b", x) for x in labels)]
         if missing:
             self.r.errors.append(
-                "provenance.md lacks sections on: "
+                "the Provenance section of plan.md lacks: "
                 + ", ".join(missing)
                 + " (origin, license, AI involvement, the upstream's policy)"
             )
-        return f"upstream {m.group(1).strip()}: provenance.md"
+        return f"upstream {m.group(1).strip()}: plan.md, section Provenance"
 
     def stops(self) -> None:
         for s in (x for x in self.worklog if x.kind == "stop"):
             self.r.warnings.append(
                 f"stop recorded: {s.value} ({s.where()}); report how it was decided"
             )
+
+
+def date_of(text: str) -> date | None:
+    """``YYYY-MM-DD`` at the start of ``text``, or None."""
+    return _date(text)
 
 
 def _date(text: str) -> date | None:

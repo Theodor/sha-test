@@ -1,6 +1,7 @@
 """proj_check_task — task records check before a step."""
 
 import os
+from datetime import date
 from pathlib import Path
 
 from projtools import records
@@ -31,7 +32,9 @@ def proj_check_task(task: str, step: str = "status", subtask: str | None = None)
     - done: before marking `subtask` complete (tester PASS)
     - report: before the final report (every implementation subtask done,
       every criterion has a status; strict: the user's release go). When it
-      passes, the answer ends with the receipt for report.md
+      passes, the receipt (route, approvals, criteria, rules, findings,
+      follow-ups, gaps) is appended to the task's worklog.md under a
+      `Receipt: <date>` line, and the answer shows it for the final report
 
     Examples:
     - proj_check_task(task="FOLD-1")
@@ -39,4 +42,8 @@ def proj_check_task(task: str, step: str = "status", subtask: str | None = None)
     - proj_check_task(task="FOLD-1", step="report")
     """
     home = os.environ.get("PROJ_HOME", "") or os.path.join(os.environ.get("HOME", ""), "work")
-    return records.check(Path(home), task, step, subtask).render()
+    r = records.check(Path(home), task, step, subtask)
+    out = r.render()
+    if step == "report" and r.ok and r.receipt:
+        out += "\n  " + records.append_receipt(Path(home) / "tasks" / task, r, date.today())
+    return out

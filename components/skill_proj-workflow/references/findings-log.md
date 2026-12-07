@@ -5,17 +5,21 @@ wrong answer is not relied on.
 ## Who writes it, who reads it
 
 - @taskmaster adds one row per research result when an investigation or
-  a perf analysis ends: confirmed, refuted, strong indication and
-  inconclusive alike. A bug investigation's root cause is a finding too.
+  a perf analysis ends, with `proj_add_finding`: confirmed, refuted,
+  strong indication and inconclusive alike. A bug investigation's root
+  cause is a finding too. The tool picks the ID, writes the date, escapes
+  `|`, and refuses a row whose record file does not exist. Nobody edits
+  the file by hand or with a shell command.
 - Everyone searches it before research or a design:
   `proj_findings(query="<words>")` lists matching rows, withdrawn and
   replaced ones first, and gives the next free ID.
-- A result later shown wrong is not deleted: change its state to
-  `withdrawn: <why>` or `replaced by F-NNNN`, so a search shows the warning.
+- A result later shown wrong is not deleted: `proj_set_finding_state`
+  changes its state to `withdrawn: <why>` or `replaced by F-NNNN`, so a
+  search shows the warning.
 
 ## Format
 
-@taskmaster creates the file with this header on the first row:
+The first `proj_add_finding` creates the file with this header:
 
 ```md
 # Findings log
@@ -34,4 +38,4 @@ wrong answer is not relied on.
   `replaced by F-NNNN`, `obsolete: <why>` (the code changed).
 - **Record**: the task folder and the report file; the records check finds
   a task's rows by its folder name here.
-- A `|` inside a cell is written `\|`.
+- A `|` inside a cell is written `\|` (the tool does it).

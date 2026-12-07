@@ -15,7 +15,7 @@ enforces it, so the next change that touches the code rechecks the rule.
 - Why: <what it costs when broken>
 - Owner: <who agrees to changing it>
 - Unprotected: <what the check does not cover, or none>
-- Since: <date> — <where it came from: a failure review, the owner>
+- Since: <date> — <where it came from: a post-mortem, the owner>; user: "<words>"
 ```
 
 ## How it is used
@@ -28,12 +28,15 @@ enforces it, so the next change that touches the code rechecks the rule.
   without a runnable check, @censor's review states it and @taskmaster
   records it. `broken` blocks the report.
 - A change that means to change a rule needs the user's words:
-  `Rule INV-1: changed — user: "<words>"`, and the entry is updated in the
-  same task.
+  `Rule INV-1: changed — user: "<words>"`, and the rule is replaced in the
+  same task (`proj_add_rule(…, replaces="INV-1")`).
 
 ## Who adds rules
 
-The user, or a failure review (`references/failure-review.md`, row Rule),
-as a proposal the user decides — a rule adds a required check. @taskmaster
-writes `invariants.md` only from the user's decision. Keep it short: a
+The user, or a post-mortem (`references/postmortem.md`, row Rule), as a
+proposal the user decides — a rule adds a required check. On the user's
+decision @taskmaster calls `proj_add_rule` with their words; the tool picks
+the ID and writes the entry. A changed rule is added again with
+`replaces="INV-n"`: the old entry is marked `Status: replaced by INV-m`
+and stops counting. Nobody edits the file by hand. Keep it short: a
 rule that is cheap to break does not belong here.

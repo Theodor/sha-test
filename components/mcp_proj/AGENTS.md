@@ -53,16 +53,18 @@ projtools/                # the server package
   worktrees.py            # git-worktree detection + branch resolution
   records.py              # task records check (route, approvals and who approved,
                           # acceptance criteria and their statuses, verdicts, stops,
-                          # files; the receipt for the final report)
+                          # files; the receipt, appended to worklog.md)
   changemap.py            # change map from git: size, floors, repos, rules touched
-  findings.py             # findings log PROJ_HOME/findings.md: rows, search, next ID
+  findings.py             # findings log PROJ_HOME/findings.md: rows, search, add, state
+  registers.py            # standing_decisions.md and invariants.md: add with IDs
   process.py              # process review across tasks (friction notes, numbers,
-                          # change log, when a review is due)
+                          # PROJ_HOME/lessons_learned.md, when a review is due)
   tools/
     env.py                # proj_env() — environment navigation
     records.py            # proj_check_task() — records check before a step
     process.py            # proj_process_review() — signals for a process review
-    findings.py           # proj_findings() — search the findings log
+    findings.py           # proj_findings(), proj_add_finding(), proj_set_finding_state()
+    registers.py          # proj_add_standing_decision(), proj_add_rule()
     changemap.py          # proj_change_map() — write change_map.md for a subtask
 tests/                    # pytest unit tests
 ```
