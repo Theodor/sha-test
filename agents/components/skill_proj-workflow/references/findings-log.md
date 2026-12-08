@@ -44,5 +44,5 @@ The first `proj_add_finding` creates the file with this header:
 - **State**: `in force`, `in question: <why>`, `withdrawn: <why>`,
   `replaced by F-NNNN`, `obsolete: <why>` (the code changed).
 - **Record**: the task folder and the report file; the records check finds
-  a task's rows by its folder name here.
+  a row for each investigation.md and perf_analysis.md by its exact record path.
 - A `|` inside a cell is written `\|` (the tool does it).

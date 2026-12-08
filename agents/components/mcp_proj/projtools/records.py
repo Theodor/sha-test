@@ -667,7 +667,9 @@ class _Check:
                 self.r.errors.append(f"{key} failed ({x.where()}): fix it, or the user waives it")
             elif x.status == "waiting":
                 msg = f"{key} is waiting ({x.where()}): {x.rest or 'no reason given'}"
-                if strict:
+                if not x.rest:
+                    self.r.errors.append(f"{key} is waiting without a reason ({x.where()})")
+                elif strict:
                     self.r.errors.append(
                         msg + "; route strict needs evidence for every criterion before release"
                     )
@@ -684,7 +686,7 @@ class _Check:
                         ' `not applicable — waived by the user: "<words>"`'
                     )
             elif not x.rest:
-                self.r.warnings.append(f"{key} passed without evidence ({x.where()})")
+                self.r.errors.append(f"{key} passed without evidence ({x.where()})")
         for key, x in latest.items():
             if key not in acs:
                 self.r.warnings.append(
@@ -712,20 +714,18 @@ class _Check:
                 lines.append(f"{rel}: {res.value}" + (f" — {res.rest}" if res.rest else ""))
         return lines
 
-    def logged(self, required: bool) -> list[str]:
-        """Rows of PROJ_HOME/findings.md that name this task."""
+    def logged(self) -> list[str]:
+        """Match findings to the exact research output recorded under tasks/."""
         rows, problems = findings.load(self.home)
         self.r.warnings += [f"findings log: {p}" for p in problems]
         mine = findings.for_task(rows, self.dir.name)
-        if not mine:
-            msg = (
-                f"no row in {findings.path(self.home)} names this task: @taskmaster adds one per"
-                " result (refuted and inconclusive too), Record column = the task folder"
-            )
-            if required:
-                self.r.errors.append(msg)
-            elif any(is_investigation(s) for s in subtask_dirs(self.dir)):
-                self.r.warnings.append(msg.replace("per result", "for the investigation's result"))
+        records = {row.record.strip("`").removeprefix("tasks/") for row in mine}
+        for output in research_outputs(self.dir):
+            record = output.relative_to(self.dir.parent).as_posix()
+            if record not in records:
+                self.r.errors.append(
+                    f"no findings row for {record}: log this result with proj_add_finding"
+                )
         return [f"{f.id}: {f.question} → {f.result} ({f.state})" for f in mine]
 
     def debts(self) -> list[str]:
@@ -889,7 +889,7 @@ class _Check:
                     ' `Rule INV-n: changed — user: "<words>"`, and invariants.md updated'
                 )
             elif x.status == "kept" and not x.rest:
-                self.r.warnings.append(f"{key} kept without evidence ({x.where()})")
+                self.r.errors.append(f"{key} kept without evidence ({x.where()})")
         return lines
 
     def provenance(self) -> str | None:
@@ -1009,7 +1009,7 @@ def check(
             )
             return r
         results = c.researched()
-        logged = c.logged(required=True)
+        logged = c.logged()
         ticket = c.ticket()
         c.stops()
         if r.ok:
@@ -1047,7 +1047,7 @@ def check(
     upstream = c.provenance()
     c.released()
     debts = c.debts() if c.route is not None and c.route.value == "hotfix" else None
-    logged = c.logged(required=False)
+    logged = c.logged()
     ticket = c.ticket()
     c.stops()
     if r.ok:

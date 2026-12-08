@@ -185,7 +185,11 @@ def test_test_step_needs_both_reviews_passed(tmp_path: Path) -> None:
 def test_report_needs_every_implementation_subtask_done(tmp_path: Path) -> None:
     d = task(tmp_path, worklog='Route: quick — x\nMini-brief status: USER-APPROVED — user: "go"\n')
     inv = subtask(d, "001_Investigate")
-    (inv / "investigation.md").write_text("# done\n")
+    (inv / "investigation.md").write_text("Result: confirmed — reproduced\n")
+    (tmp_path / "findings.md").write_text(
+        LOG + "| F-0001 | today | fold | q | confirmed | trace | test | in force |"
+        " T/001_Investigate/investigation.md |\n"
+    )
     subtask(
         d,
         "002_Fix",
@@ -422,7 +426,10 @@ def test_research_report_needs_a_result_and_a_findings_row(tmp_path: Path) -> No
     inv = subtask(d, "001_Investigate")
     (inv / "investigation.md").write_text("# report\n\nThe count is not masked.\n")
     out = errors(tmp_path, "report")
-    assert "states no result" in out and "names this task" in out
+    assert (
+        "states no result" in out
+        and "no findings row for T/001_Investigate/investigation.md" in out
+    )
     (inv / "investigation.md").write_text("# report\n\n**Result:** confirmed — count not masked\n")
     (tmp_path / "findings.md").write_text(
         LOG + "| F-0001 | 2026-12-06 | fold.c | is the long shift count masked? | no |"
@@ -434,6 +441,8 @@ def test_research_report_needs_a_result_and_a_findings_row(tmp_path: Path) -> No
     assert r.ok, out
     assert "001_Investigate/investigation.md: confirmed — count not masked" in out
     assert "F-0001: is the long shift count masked? → no (in force)" in out
+    (inv / "perf_analysis.md").write_text("Result: inconclusive — repeat the run")
+    assert "no findings row for T/001_Investigate/perf_analysis.md" in errors(tmp_path, "report")
 
 
 def test_research_then_a_code_route_is_not_blocked_by_research(tmp_path: Path) -> None:
@@ -446,8 +455,8 @@ def test_research_then_a_code_route_is_not_blocked_by_research(tmp_path: Path) -
     (inv / "investigation.md").write_text("Result: confirmed — x\n")
     subtask(d, log=DONE, files=REVIEWED)
     r = run(tmp_path, "report")
-    assert r.ok, r.render()
-    assert any("for the investigation's result" in w for w in r.warnings)
+    assert not r.ok
+    assert any("no findings row" in e for e in r.errors)
 
 
 HOTFIX = (
@@ -643,3 +652,11 @@ def test_task_quick_budget_across_subtasks(tmp_path: Path) -> None:
     assert "task crosses repositories (jdk, llvm)" in errors(tmp_path, "report")
     path.write_text(example.replace("1 lines", "10 lines"))
     assert run(tmp_path, "report").ok
+
+
+def test_receipt_requires_pass_evidence(tmp_path: Path) -> None:
+    d = task(tmp_path, worklog='Route: quick — x\nMini-brief status: USER-APPROVED — user: "go"\n')
+    subtask(d, log=DONE.replace(" — make test, 0 UBSan lines", ""), files=REVIEWED)
+    result = run(tmp_path, "report")
+    assert not result.receipt
+    assert "AC1 passed without evidence" in result.render()
