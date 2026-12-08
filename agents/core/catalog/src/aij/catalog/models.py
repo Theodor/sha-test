@@ -10,8 +10,7 @@ Only the fields needed for dependency resolution are typed strictly
 (``spec.dependencies`` on Profile and Repository). All other fields are accepted
 permissively (``extra="allow"``) so the catalog stays loadable as the schema
 grows; full per-field validation is deferred to ``aij check`` hardening.
-``apiVersion`` is accepted as a plain string — migration on a version bump is a
-future ``aij check`` concern, not a discovery concern.
+Discovery accepts the supported schema version ``aij/v1``.
 """
 
 from __future__ import annotations

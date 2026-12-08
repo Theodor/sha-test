@@ -186,8 +186,9 @@ def test_pod_names_reads_pods_only(tmp_path: Path) -> None:
         "apiVersion: v1\nkind: Pod\nmetadata:\n  labels:\n    a: b\n  name: one\n"
         "---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: cfg\n"
         "---\nmetadata:\n  name: two\nkind: Pod\n"
+        "---\n{kind: Pod, metadata: {labels: {name: other}, name: three}}\n"
     )
-    assert pod_names(kube) == ["one", "two"]
+    assert pod_names(kube) == ["one", "two", "three"]
 
 
 def test_fingerprints_follow_symlinks_and_skip_caches(tmp_path: Path) -> None:

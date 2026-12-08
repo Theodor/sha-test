@@ -5,6 +5,7 @@ description = "Self-contained Podman bootstrap and isolation for aij"
 requires-python = ">=3.14"
 dependencies = [
     "aij-core",
+    "PyYAML>=6.0",
 ]
 
 [tool.uv.sources]

@@ -1,7 +1,7 @@
 """Kube rendering and the Podman build/run orchestration.
 
 This module is the Podman side of the ``aij up`` pipeline (ADR-004/006). It
-stays stdlib + ``aij-core`` only: it accepts plain data (manifest file paths,
+accepts plain data (manifest file paths,
 build specs) from the caller and drives everything through the single
 :func:`aij.podman.env.Podman.cmd` chokepoint, so aij's Podman never clashes
 with the system Podman/Docker.
@@ -22,10 +22,11 @@ from __future__ import annotations
 
 import hashlib
 import os
-import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
+
+import yaml
 
 from aij.core.logging import SUCCESS_LEVEL, get_logger
 
@@ -136,22 +137,28 @@ def _ensure_network(podman: Podman, network: str) -> None:
         raise RuntimeError(msg)
 
 
-_KIND_POD_RE = re.compile(r"^kind:\s*Pod\s*$", re.MULTILINE)
-_META_NAME_RE = re.compile(
-    r"^metadata:\s*\n(?:[ \t]+.*\n)*?[ \t]+name:\s*(\S+)", re.MULTILINE
-)
 _SKIP_DIRS = frozenset({"__pycache__", ".venv", ".pytest_cache", ".ruff_cache"})
 
 
 def pod_names(kube_yaml: Path) -> list[str]:
     """Return the ``metadata.name`` of each Pod in a rendered ``kube.yaml``."""
     names: list[str] = []
-    for doc in kube_yaml.read_text().split("\n---"):
-        if not _KIND_POD_RE.search(doc):
+    for raw in yaml.safe_load_all(kube_yaml.read_text()):
+        if not isinstance(raw, dict):
             continue
-        match = _META_NAME_RE.search(doc)
-        if match:
-            names.append(match.group(1))
+        doc = cast("dict[str, object]", raw)
+        if doc.get("kind") != "Pod":
+            continue
+        metadata = doc.get("metadata")
+        name = (
+            cast("dict[str, object]", metadata).get("name")
+            if isinstance(metadata, dict)
+            else None
+        )
+        if not isinstance(name, str) or not name.strip():
+            msg = f"{kube_yaml}: Pod needs metadata.name for ownership"
+            raise ValueError(msg)
+        names.append(name)
     return names
 
 

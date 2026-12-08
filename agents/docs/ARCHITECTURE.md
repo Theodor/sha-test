@@ -23,7 +23,7 @@ AIJ configures and runs opencode and other development services in Podman.
     (a frozen dataclass with an injectable runner) applies a full env overlay
     so aij's Podman never clashes with the system Podman/Docker. Depends on
     `aij-core` only for the shared stdout logger (`aij.core.logging`);
-    everything else is stdlib.
+    PyYAML reads the rendered pod identities used for ownership checks.
   - `aij-catalog` resolves profiles and validates component dependencies,
     payloads and native workloads.
   - `aij-opencode` renders the selected agent tree and configuration.

@@ -12,7 +12,7 @@ the `aij.*` PEP 420 namespace:
   stdout logging shared by the CLI.
 - `core/podman` (`aij-podman`) — bundled Podman bootstrap and isolation.
   Depends on `aij-core` only for the shared stdout logger (`aij.core.logging`);
-  everything else is stdlib. A pinned tarball of statically-linked Podman
+  the runtime reads pod identities from YAML with PyYAML. A pinned tarball of statically-linked Podman
   binaries (from `mgoltzsche/podman-static`, repackaged by `tools/build-podman`
   and staged on a shared tools directory) is extracted under `$AIJ_HOME/.local/podman/` on all
   Ubuntu LTS. The binaries are fully static (Alpine/musl) so they work on any

@@ -100,10 +100,14 @@ version = "0.1.0"
 source = { editable = "core/podman" }
 dependencies = [
     { name = "aij-core" },
+    { name = "pyyaml" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "aij-core", editable = "core/core" }]
+requires-dist = [
+    { name = "aij-core", editable = "core/core" },
+    { name = "pyyaml", specifier = ">=6.0" },
+]
 
 [[package]]
 name = "annotated-doc"

@@ -907,7 +907,7 @@ def _mark_started(
     profile_name: str,
     digests: dict[str, str],
 ) -> str:
-    """Record a successful start: up.json, the profile, the pods' owner."""
+    """Record the successful start time, rendered digests and active profile."""
     import datetime
     import json
 
