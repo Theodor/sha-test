@@ -556,7 +556,14 @@ def test_crossing_repositories_needs_the_contract(tmp_path: Path) -> None:
     (d / "plan.md").write_text(PLAN)
     (d / "architecture.md").write_text("# design\n")
     assert "Contract between repositories" in errors(tmp_path, "review", "002_Fix")
-    (d / "architecture.md").write_text("# design\n\n## Contract between repositories\n\nx\n")
+    for empty in ("", "<the contract\nbetween the teams>", "<!-- comment -->"):
+        (d / "architecture.md").write_text(
+            f"## Contract between repositories\n{empty}\n## Tests\nx"
+        )
+        assert "completed section" in errors(tmp_path, "review", "002_Fix")
+    (d / "architecture.md").write_text(
+        "## Contract between repositories\nReaders accept both versions.\n"
+    )
     assert run(tmp_path, "review", "002_Fix").ok
 
 

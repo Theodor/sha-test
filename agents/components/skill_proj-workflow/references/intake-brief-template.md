@@ -43,7 +43,7 @@ code reading) at the top of `plan.md`:
 
 ## Route
 
-Route: <quick | standard | strict> — <reason in one line> (floor: <none |
+Route: <research | hotfix | quick | standard | strict> — <reason in one line> (floor: <none |
 standard: path | strict: path>)  (see `proj-routes`; for a bug, filled in
 after the investigation)
 
