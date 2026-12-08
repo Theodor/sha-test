@@ -44,6 +44,9 @@ the `aij.*` PEP 420 namespace:
 Catalog errors identify unresolved explicit dependencies, unsupported API versions,
 unsupported workload kinds and host networking. Selected errors block startup.
 
+Workspace checks read existing secrets and compare both generated configuration files.
+Offline checks skip every HTTP probe, including the local server.
+
 ## Commands
 
 ```sh

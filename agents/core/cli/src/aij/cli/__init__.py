@@ -242,7 +242,8 @@ def check(
     offline: Annotated[
         bool,
         typer.Option(
-            "--offline", help="Skip the requests to the model gateway and MCP servers"
+            "--offline",
+            help="Skip all HTTP probes, including the local OpenCode server",
         ),
     ] = False,
 ) -> None:
@@ -350,7 +351,9 @@ def _workspace_checks(
         quiet.setLevel(logging.ERROR)
         try:
             rendered = render_opencode(selection, tmp / "oc", local_oc, env)
-            env_file = render_proj_env(selection, local_env, tmp / "proj_env.yaml")
+            env_file = render_proj_env(
+                selection, local_env, tmp / "oc" / "proj_env.yaml"
+            )
             team_file = render_proj_env(selection, tmp / "none", tmp / "team.yaml")
         except (ValueError, TypeError) as exc:
             return [
@@ -383,7 +386,9 @@ def _workspace_checks(
             team_env = load_yaml_mapping(team_file) if team_file else {}
             results += sc.repositories(proj_env, proj_home)
             results += sc.tools(proj_env, team_env)
-        results += _running_checks(podman, proj_home, selection, oc_text, env_file)
+        results += _running_checks(
+            podman, proj_home, selection, tmp / "oc", offline=offline
+        )
     return results
 
 
@@ -407,12 +412,53 @@ def _network_checks(
     ]
 
 
+def _server_check() -> CheckResult:
+    from aij.cli import setup_check as sc
+
+    status, _ = sc.http("GET", OPENCODE_URL, {}, None)
+    if status is None:
+        return sc.bad(
+            "opencode server",
+            f"no answer at {OPENCODE_URL}",
+            "aij podman logs opencode-opencode; then aij up --force",
+        )
+    return sc.ok("opencode server", f"answers at {OPENCODE_URL}")
+
+
+def _render_drift(live: Path, expected_dir: Path) -> list[CheckResult]:
+    from aij.cli import setup_check as sc
+
+    results: list[CheckResult] = []
+    for name in ("opencode.json", "proj_env.yaml"):
+        expected = expected_dir / name
+        actual = live / name
+        if actual.is_file() != expected.is_file() or (
+            expected.is_file() and actual.read_bytes() != expected.read_bytes()
+        ):
+            results.append(
+                sc.warn(
+                    "configuration", f"{name} changed since the last aij up", "aij up"
+                )
+            )
+    for link in (live / ".opencode").rglob("*"):
+        if link.is_symlink() and not link.exists():
+            results.append(
+                sc.bad(
+                    "configuration",
+                    f"broken rendered symlink: {link}",
+                    "aij up --force",
+                )
+            )
+    return results
+
+
 def _running_checks(
     podman: Podman,
     proj_home: Path,
     selection: Selection,
-    oc_text: str,
-    env_file: Path | None,
+    expected_dir: Path,
+    *,
+    offline: bool,
 ) -> list[CheckResult]:
     """Whether the pods run what the configuration says now."""
     from aij.cli import setup_check as sc
@@ -439,28 +485,13 @@ def _running_checks(
     if down:
         return [sc.bad("pods", "not running: " + ", ".join(down), "aij up")]
     results = [sc.ok("pods", "running: " + ", ".join(states))]
-    if any(c.name == "opencode" for c in selection.pods):
-        status, _ = sc.http("GET", OPENCODE_URL, {}, None)
-        if status is None:
-            results.append(
-                sc.bad(
-                    "opencode server",
-                    f"no answer at {OPENCODE_URL}",
-                    "aij podman logs opencode-opencode; then aij up --force",
-                )
-            )
-        else:
-            results.append(sc.ok("opencode server", f"answers at {OPENCODE_URL}"))
-    live_oc = live / "opencode.json"
-    if not live_oc.is_file() or live_oc.read_text() != oc_text:
-        results.append(
-            sc.warn(
-                "configuration",
-                "changed since the last aij up; the running opencode has the old one",
-                "aij up",
-            )
-        )
-    if env_file is not None:
+    if OPENCODE_POD in states:
+        _write_access_instruction(expected_dir / "opencode.json", proj_home)
+        if not offline:
+            results.append(_server_check())
+    results.extend(_render_drift(live, expected_dir))
+    env_file = expected_dir / "proj_env.yaml"
+    if env_file.is_file():
         the_plan = _access_plan(selection, proj_home, podman.aij_home, env_file)
         drift = _running_drift(podman, the_plan, proj_home) or []
         if drift:
@@ -640,7 +671,9 @@ def _known_env(selection: Selection, proj_home: Path) -> dict[str, str]:
     """Return the declared variables that are set, without asking for the others."""
     from aij.catalog.env import declared_env, resolve_env
 
-    env, _ = resolve_env(declared_env(selection), os.environ, proj_home / ".aij")
+    env, _ = resolve_env(
+        declared_env(selection), os.environ, proj_home / ".aij", generate=False
+    )
     return env
 
 
@@ -1021,8 +1054,6 @@ def _apply_access(
     env: dict[str, str],
 ) -> Plan | None:
     """Mount what the access rules allow into the opencode container."""
-    import json
-
     from aij.catalog import access
     from aij.catalog.env import declared_env
     from aij.podman.kube import pod_names
@@ -1048,7 +1079,13 @@ def _apply_access(
     access.apply_to_kube(kube_yaml, *_OPENCODE, the_plan.mounts, container_env)
     note = rendered / "access.md"
     note.write_text(access.describe(the_plan))
-    config = rendered / "opencode.json"
+    _write_access_instruction(rendered / "opencode.json", proj_home)
+    return the_plan
+
+
+def _write_access_instruction(config: Path, proj_home: Path) -> None:
+    import json
+
     if config.is_file():
         data = cast("dict[str, object]", json.loads(config.read_text()))
         listed = data.get("instructions")
@@ -1061,7 +1098,6 @@ def _apply_access(
         if live_note not in instructions:
             data["instructions"] = [*instructions, live_note]
             config.write_text(json.dumps(data, indent=2) + "\n")
-    return the_plan
 
 
 def _running_access(podman: Podman, kube_yaml: Path) -> dict[str, str] | None:

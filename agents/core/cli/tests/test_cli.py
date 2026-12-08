@@ -1189,3 +1189,27 @@ def test_concurrent_workspaces_cannot_replace_the_same_pod(
         job.join(10)
     assert sorted(str(job.exitcode) for job in jobs) == ["0", "1"]
     assert _plays(fake_podman) == 1
+
+
+def test_offline_check_is_read_only_and_compares_effective_config(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (fake_podman.aij_home / "components").symlink_to(_REPO / "components")
+    monkeypatch.setenv("LLM_BASE_URL", "https://gateway.example.test")
+    monkeypatch.setenv("LLM_API_KEY", "example")
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+
+    def unexpected_http(*_: object) -> None:
+        pytest.fail("offline check attempted an HTTP probe")
+
+    monkeypatch.setattr("aij.cli.setup_check.http", unexpected_http)
+    state = fake_podman.proj_home / ".aij"
+    assert not state.exists()
+    assert "network: skipped" in runner.invoke(app, ["check", "--offline"]).stdout
+    assert not state.exists()
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    result = runner.invoke(app, ["check", "--offline"])
+    assert "network: skipped" in result.stdout
+    assert "changed since the last" not in result.stdout
+    (state / "rendered" / "proj_env.yaml").write_text("repos: {}")
+    assert "proj_env.yaml changed" in runner.invoke(app, ["check", "--offline"]).stdout

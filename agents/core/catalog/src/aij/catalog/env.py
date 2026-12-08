@@ -52,6 +52,8 @@ def resolve_env(
     declared: Mapping[str, EnvVarSpec],
     environ: Mapping[str, str],
     state_dir: Path,
+    *,
+    generate: bool = True,
 ) -> tuple[dict[str, str], list[MissingEnv]]:
     """Return the value of each declared variable, and the missing ones."""
     values: dict[str, str] = {}
@@ -60,7 +62,7 @@ def resolve_env(
         value = environ.get(name) or _stored(state_dir, name)
         if value:
             values[name] = value
-        elif spec.generate:
+        elif spec.generate and generate:
             values[name] = _stored_secret(state_dir, name)
         elif spec.optional:
             values[name] = ""
