@@ -3,10 +3,12 @@ Report template:
 ```md
 # <KEY> Investigation Report
 
-**Issue**: [<KEY>](<issue_url>) - <summary>
-**Parent**: [<parent_key>](<parent_url>) - <parent_summary> (if applicable)
+**Issue**: <KEY> - <summary>
+**Parent**: <parent_key> - <parent_summary> (if applicable)
 **Date**: <today>
 **Build**: <build_config> (if applicable)
+
+Result: <confirmed | refuted | strong indication | inconclusive> — <the cause in one line, or what was ruled out>
 
 ## Summary
 

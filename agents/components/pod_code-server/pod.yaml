@@ -6,15 +6,15 @@ spec:
   containers:
     - name: code-server
       image: localhost/code-server
-      workingDir: /proj
+      workingDir: ${PROJ_HOME}
       env:
         - name: PROJ_HOME
-          value: /proj
+          value: ${PROJ_HOME}
       ports:
         - containerPort: 8080
       volumeMounts:
         - name: home
-          mountPath: /proj
+          mountPath: ${PROJ_HOME}
   volumes:
     - name: home
       hostPath:

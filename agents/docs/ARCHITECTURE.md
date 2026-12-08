@@ -4,7 +4,7 @@ AIJ configures and runs opencode and other development services in Podman.
 
 ## Overview
 
-- **`aij` (repo root)** — a thin bash bootstrap. It ensures `$PROJ_HOME` is a
+- **`aij` (repo root)** — a thin bash bootstrap. It ensures `$AIJ_HOME` is a
   clone of the remote, re-execs the in-repo copy when invoked from elsewhere
   (e.g. a shared launcher copy), bootstraps a pinned `uv` from a shared tools
   directory (never system uv/python), and runs the Python CLI with
@@ -17,7 +17,7 @@ AIJ configures and runs opencode and other development services in Podman.
   - `aij-podman` (`core/podman/`) — bundled Podman bootstrap and isolation.
     A pinned tarball of statically-linked Podman binaries (from
     `mgoltzsche/podman-static`, repackaged by `tools/build-podman` and staged
-    on a shared tools directory) is extracted under `$PROJ_HOME/.local/podman/` on all Ubuntu LTS.
+    on a shared tools directory) is extracted under `$AIJ_HOME/.local/podman/` on all Ubuntu LTS.
     The binaries are fully static (Alpine/musl) so they work on any kernel
     regardless of the host's glibc version. A single `Podman.cmd` chokepoint
     (a frozen dataclass with an injectable runner) applies a full env overlay
@@ -63,7 +63,7 @@ Architecture decisions are recorded as ADRs under `docs/adr/`:
   identity with reusable names; implicit k8s manifest dependencies (image,
   configMap, secret, PVC reference fields); inline opencode metadata;
   k8s-style pydantic object format (one-file-per-component decomposition);
-  a load→resolve→render→build→run pipeline writing to `.local/rendered/`
+  a load→resolve→render→build→run pipeline writing to `$PROJ_HOME/.aij/rendered/`
   (concatenated `kube.yaml`, merged `opencode.json`, relative-symlink
   `.opencode/` tree); MCP components as separate opencode-managed servers
   (each `mcp_$name` has an `mcp.json` fragment merged into `opencode.json`);
@@ -72,7 +72,7 @@ Architecture decisions are recorded as ADRs under `docs/adr/`:
 - [ADR-005: Bundled podman-static on all LTS](adr/ADR-005.md) — _Accepted._
   A pinned tarball of statically-linked Podman 5.8.4 binaries (from
   `mgoltzsche/podman-static`, repackaged by `tools/build-podman`) is extracted
-  under `$PROJ_HOME/.local/podman/` on all Ubuntu LTS. The binaries are fully
+  under `$AIJ_HOME/.local/podman/` on all Ubuntu LTS. The binaries are fully
   static (Alpine/musl) so they work on any kernel regardless of the host's
   glibc version. Isolation via a single `Podman.cmd` chokepoint with an env
   overlay (off-PATH, separate runroot/graphroot/socket). Helpers (conmon, crun,
@@ -84,12 +84,40 @@ Architecture decisions are recorded as ADRs under `docs/adr/`:
   by Kubernetes `Service` (unsupported by `kube play`). `hostNetwork: true` is
   rejected; co-location uses multi-container pods.
 - [ADR-007: Selective redeploy — diff-based reconciliation](adr/ADR-007.md) —
-  _Accepted._ `aij sync` re-renders, hashes each object, and compares against
+  _Accepted, not built; deferred by ADR-009._ `aij sync` re-renders, hashes each object, and compares against
   the previous render (`.hashes.json`). It shows what changed and prompts to
   recreate only the affected pods and their graph dependents (ConfigMap/Secret
   changes cascade to referencing pods). Image digests and running pods are
   queried from podman live state, not from a separate snapshot. `--force` falls
   back to a full `--replace`.
+
+- [ADR-008: Separate the harness (AIJ_HOME) from the workspace
+  (PROJ_HOME)](adr/ADR-008.md) — _Accepted._ `$AIJ_HOME` is aij's clone
+  (catalog, uv, Podman state); `$PROJ_HOME` is any directory of repositories,
+  never required to be a clone, with per-workspace state in
+  `$PROJ_HOME/.aij/`. The opencode pod mounts both at their host paths, the
+  harness read-only.
+- [ADR-009: Restart the whole profile on change; ask only when work would be
+  lost](adr/ADR-009.md) — _Accepted._ `aij up` fingerprints what the pods
+  depend on (`$PROJ_HOME/.aij/up.json`) and restarts all of the profile's
+  pods only when something changed, a pod is down or the access rules
+  drifted; it asks first only when opencode has active sessions or attached
+  terminals. `aij sync` is `aij up`; `aij down` stops the pods and keeps
+  sessions, images and the network.
+- [ADR-010: Jira through the team's mcp-atlassian server](adr/ADR-010.md) —
+  _Accepted._ A config-only `mcp_atlassian` component connects to the team's
+  server (left out while `JIRA_MCP_URL` is unset); all `atlassian_*` tools are
+  denied, five agents may read, only the taskmaster may comment, after the
+  operator's OK, at two points recorded in `worklog.md` and checked by
+  `proj_check_task`. The Jira token's own rights are the hard limit.
+- [ADR-011: The compiler team's workflow: routes per task, records checked by
+  tools](adr/ADR-011.md) — _Accepted._ The taskmaster picks a route per task
+  (research, hotfix, quick, standard, strict) above path and rule floors;
+  `proj_check_task` reads the record lines before each step and answers
+  BLOCKED; approvals name their authority; project records are written by
+  proj tools, not granted by edit permissions; the change map is measured
+  from git; findings, receipts, lessons and post-mortems are kept across
+  tasks under the team's own file names.
 
 ## References
 

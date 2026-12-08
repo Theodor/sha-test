@@ -17,7 +17,8 @@ pipeline and ADR-004 for the design.
 load catalog → resolve profile → render configs → build images → `podman kube
 play` on a shared `aij` network.
 
-**Out of scope (deferred).** ADR-007 diff sync (`aij sync`), `aij down`,
+**Out of scope (deferred).** ADR-007 diff sync (`aij sync`), `aij down`
+(both done later: `down` = `podman kube down`; `sync` = `aij up`, no per-pod diff),
 AijEnv env-var injection into pods, image rebuild skipping, `aij check`
 catalog validation, `Service`/`hostNetwork` rejection, `aij checkout` git
 submodules.

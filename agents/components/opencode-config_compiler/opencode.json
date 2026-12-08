@@ -1,0 +1,487 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "providers": {
+    "gpt-internal": {
+      "name": "Internal model gateway",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "{env:LLM_BASE_URL}",
+        "apiKey": "{env:LLM_API_KEY}"
+      },
+      "models": {
+        "coder-sota": {
+          "name": "coder-sota",
+          "capabilities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 405004,
+            "output": 32768
+          },
+          "variants": [
+            {
+              "id": "t01",
+              "body": {
+                "temperature": 0.1
+              }
+            },
+            {
+              "id": "t02",
+              "body": {
+                "temperature": 0.2
+              }
+            },
+            {
+              "id": "t04",
+              "body": {
+                "temperature": 0.4
+              }
+            },
+            {
+              "id": "t05",
+              "body": {
+                "temperature": 0.5
+              }
+            },
+            {
+              "id": "t075",
+              "body": {
+                "temperature": 0.75
+              }
+            }
+          ]
+        },
+        "multimodal-sota": {
+          "name": "multimodal-sota",
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 405004,
+            "output": 32768
+          },
+          "variants": [
+            {
+              "id": "t01",
+              "body": {
+                "temperature": 0.1
+              }
+            },
+            {
+              "id": "t02",
+              "body": {
+                "temperature": 0.2
+              }
+            },
+            {
+              "id": "t04",
+              "body": {
+                "temperature": 0.4
+              }
+            },
+            {
+              "id": "t05",
+              "body": {
+                "temperature": 0.5
+              }
+            },
+            {
+              "id": "t075",
+              "body": {
+                "temperature": 0.75
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "model": "gpt-internal/coder-sota",
+  "default_agent": "taskmaster",
+  "agents": {
+    "title": {
+      "model": "gpt-internal/coder-sota"
+    },
+    "taskmaster": {
+      "model": "gpt-internal/coder-sota#t01",
+      "permissions": [
+        {
+          "action": "atlassian_jira_get_*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_search*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_batch_get_*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_download_attachments",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_add_comment",
+          "resource": "*",
+          "effect": "ask"
+        }
+      ]
+    },
+    "architect": {
+      "model": "gpt-internal/coder-sota#t02",
+      "permissions": [
+        {
+          "action": "atlassian_jira_get_*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_search*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_batch_get_*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_download_attachments",
+          "resource": "*",
+          "effect": "allow"
+        }
+      ]
+    },
+    "censor": {
+      "model": "gpt-internal/coder-sota#t05"
+    },
+    "developer": {
+      "model": "gpt-internal/coder-sota#t04",
+      "permissions": [
+        {
+          "action": "atlassian_jira_get_*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_search*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_batch_get_*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_download_attachments",
+          "resource": "*",
+          "effect": "allow"
+        }
+      ]
+    },
+    "reviewer": {
+      "model": "gpt-internal/coder-sota#t02"
+    },
+    "tester": {
+      "model": "gpt-internal/coder-sota#t02"
+    },
+    "investigator": {
+      "model": "gpt-internal/coder-sota#t075",
+      "permissions": [
+        {
+          "action": "atlassian_jira_get_*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_search*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_batch_get_*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_download_attachments",
+          "resource": "*",
+          "effect": "allow"
+        }
+      ]
+    },
+    "perf-analyst": {
+      "model": "gpt-internal/coder-sota#t02",
+      "permissions": [
+        {
+          "action": "atlassian_jira_get_*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_search*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_batch_get_*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "atlassian_jira_download_attachments",
+          "resource": "*",
+          "effect": "allow"
+        }
+      ]
+    }
+  },
+  "update": "disable",
+  "share": "disabled",
+  "snapshots": false,
+  "mcp": {
+    "timeout": {
+      "catalog": 600000,
+      "execution": 600000
+    },
+    "servers": {}
+  },
+  "permissions": [
+    {
+      "action": "edit",
+      "resource": "**",
+      "effect": "allow"
+    },
+    {
+      "action": "lsp",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "external_directory",
+      "resource": "*",
+      "effect": "ask"
+    },
+    {
+      "action": "external_directory",
+      "resource": "/tmp/opencode/**",
+      "effect": "allow"
+    },
+    {
+      "action": "external_directory",
+      "resource": "{env:PROJ_HOME}/**",
+      "effect": "allow"
+    },
+    {
+      "action": "external_directory",
+      "resource": "{env:AIJ_HOME}/**",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "git *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "rm *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "grep *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "find *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "ls *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "ninja *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "opt *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "llc *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "sort *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "xargs *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "sed *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "rg *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "head *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "tail *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "update_test_checks.py *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "update_analyze_test_checks.py*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "uv *",
+      "effect": "allow"
+    },
+    {
+      "action": "webfetch",
+      "resource": "*",
+      "effect": "ask"
+    },
+    {
+      "action": "websearch",
+      "resource": "*",
+      "effect": "ask"
+    },
+    {
+      "action": "atlassian_*",
+      "resource": "*",
+      "effect": "deny"
+    }
+  ],
+  "policies": [
+    {
+      "action": "provider.use",
+      "resource": "openai",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "anthropic",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "google",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "google-vertex",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "github-copilot",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "amazon-bedrock",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "azure",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "openrouter",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "mistral",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "gitlab",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "opencode",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "deepseek",
+      "effect": "deny"
+    }
+  ],
+  "lsp": {
+    "clangd": {
+      "command": [
+        "clangd"
+      ],
+      "extensions": [
+        ".cpp",
+        ".hpp",
+        ".c",
+        ".h",
+        ".cc"
+      ]
+    },
+    "llvm-lsp-server": {
+      "command": [
+        "llvm-lsp-server"
+      ],
+      "extensions": [
+        ".ll"
+      ]
+    }
+  }
+}

@@ -2,24 +2,120 @@
 
 Tool that configures and runs opencode and other development services in Podman.
 
-## Get started
+## From scratch (Ubuntu)
 
-Call the `aij` launcher from a shared tools directory (default
-`/opt/aij-tools/aij`) or run `./aij` from a clone, and follow
-instructions. It will either find an existing `$PROJ_HOME` directory
-and verify the installation or will advise to initialize a new one.
+You need `git`, `curl` and a user with `sudo` rights. Everything else is
+installed by aij.
 
-Then call `$PROJ_HOME/aij up` and connect to https://localhost:4096 to access the
-OpenCode Web UI, or use `aij opencode ...` to start a tui or whatever you need.
+```sh
+# 1. Get aij (once). Any location works; this clone is $AIJ_HOME.
+git clone <aij repository URL> ~/aij
+ln -s ~/aij/aij ~/.local/bin/aij     # optional: `aij` on your PATH
 
-`aij checkout ...` will populate `llvm`, `jcomp`, `openjdk`, ... git
-submodules.
+# 2. Make the workspace and put the repositories in it, under these names.
+mkdir -p ~/work && cd ~/work
+git clone <llvm URL> llvm
+git clone <jcomp URL> jcomp
+git clone <openjdk URL> openjdk
 
-Everything is configured in `components/`.
+# 3. Start. The first run installs and configures everything (see below).
+aij opencode                         # the TUI (starts the server first)
+```
 
-> NIT: The directory is wired with
-> the containers setup, so most of the changes will be loaded on the fly. But
-> persistent services like MCP and other services require `aij sync` to reload.
+`aij up` starts only the server, for a browser. Clone the repositories
+yourself: `aij checkout` is not implemented yet. For a workspace other
+than `~/work`, set `PROJ_HOME` to it (aij does not go by the current
+directory).
+
+The first run asks three things, once:
+
+1. to apply host changes rootless Podman needs (on Ubuntu 24.04 and later an
+   AppArmor profile for aij's Podman; on a bare host also packages `uidmap` and
+   `iptables` and `/etc/subuid` ranges): one confirmation, then your sudo
+   password;
+2. `LLM_BASE_URL`, the model endpoint;
+3. `LLM_API_KEY`, its key (not shown while typing).
+
+Answers are saved under `~/work/.aij/secrets/`; environment variables with the
+same names take precedence. The first run also downloads uv, Podman and the
+container's base image, and builds the image, which takes a few minutes. Later
+runs start in seconds.
+
+The server is at http://127.0.0.1:4096 (user `opencode`, password in
+`~/work/.aij/secrets/OPENCODE_SERVER_PASSWORD`).
+
+What the first run fetches, for networks with restricted access: uv and Podman
+from GitHub releases (checksum-pinned; `UV_DOWNLOAD_URL`, `UV_BIN_DIR` and
+`PODMAN_BIN_DIR` point elsewhere), the `ubuntu:20.04` image from Docker Hub,
+Ubuntu packages and a toolchain PPA, the OpenCode installer from
+opencode.ai, and for OpenJDK a Temurin 27 boot JDK (GitHub) and jtreg 8.3
+(builds.shipilev.net), both checksum-pinned (build arguments `BOOT_JDK_URL`,
+`JTREG_URL` in `components/image_opencode/Containerfile`).
+
+Optional, before or after the first run:
+
+- **Jira**: set `JIRA_MCP_URL` (and `JIRA_MCP_AUTH`) to your team's
+  mcp-atlassian server, then `aij up`. Investigation and development agents
+  read tickets; only the taskmaster comments, each time after your OK
+  ([docs/guide/jira.md](docs/guide/jira.md)).
+- **Your own settings** (model, permissions, builds):
+  [docs/guide/customize.md](docs/guide/customize.md). You keep only your
+  changes, in `opencode.local.json` and `proj_env.local.yaml`; aij merges them
+  over the team's configuration. People coming from compiler-agents get their
+  local changes carried over on the first run.
+- **What the agents may see**: the workspace (writable) and the paths you
+  allow, e.g. NFS read-only: `aij access /nfs/tools read`
+  ([docs/guide/access.md](docs/guide/access.md)).
+
+## Your first task
+
+`aij opencode` opens the TUI with the **taskmaster**, the team lead. Describe
+the task in your own words, or give a Jira key. Then:
+
+1. The taskmaster creates `~/work/tasks/<task>/` with `plan.md` and
+   `worklog.md`, and chooses a route by possible harm: quick, standard or
+   strict for a change; research for a question; hotfix when something is
+   broken for others now. It says why; you can ask for another route.
+2. It sends a bug to the **investigator** first and, on the standard and
+   strict routes, the design to the **architect** and the **censor**.
+3. **It stops for your approval before any code.** Answer in your own words;
+   it records them (`USER-APPROVED — user: "…"`). Nothing is approved on your
+   behalf.
+4. The **developer** builds and commits each part; the **reviewer** and the
+   **censor** review it, and the **tester** tests it.
+5. The final report lists what changed, who approved, every acceptance
+   criterion with its evidence, follow-ups and open gaps. The same receipt is
+   appended to `worklog.md`. Agents cannot push or merge: you do.
+
+Between tasks, when it is due, the taskmaster offers `/process-review`:
+proposals from the agents' friction notes, which you decide.
+
+## Day to day
+
+```sh
+aij opencode        # the TUI; starts the server when it is not running
+aij up              # restart only if something changed, and say what
+aij down            # stop (asks first when a session is running)
+aij config          # your local overrides and the effective configuration
+```
+
+Sessions, settings and secrets stay in `~/work/.aij/` across `aij down` and
+restarts.
+
+## When the first start fails
+
+`aij up` ends with what failed (host setup, image build, pod start, opencode
+server) and the last lines of the opencode container's log; the full log is
+`aij podman logs opencode-opencode`. Then:
+
+- `aij check` checks the installation and says what is missing.
+- A wrong model endpoint or key: export the right `LLM_BASE_URL` /
+  `LLM_API_KEY` (they take precedence over the saved ones), or delete the file
+  of the same name under `~/work/.aij/secrets/` and run `aij up` to be asked
+  again.
+- The TUI shows only OpenCode's own agents (`build`, `plan`) and no
+  taskmaster: the configuration did not load; `aij config opencode` shows it.
+- To start clean: `aij down`, then `aij up --force`.
 
 ## Requirements
 
@@ -27,36 +123,57 @@ Running `./aij check` verifies all requirements and prints instructions for
 anything missing. See [docs/guide/install.md](docs/guide/install.md) for full
 setup and troubleshooting.
 
+Two directories are involved ([ADR-008](docs/adr/ADR-008.md)): `$AIJ_HOME`,
+aij itself (the clone `./aij` runs from; the shared launcher
+`/opt/aij-tools/aij` uses `~/.local/share/aij`), and `$PROJ_HOME`, your
+workspace (default `~/work`), which holds aij's state in `.aij/`.
+
 ## Commands
 
-- `aij init` - Set up the `$PROJ_HOME` directory and verify OS requirements.
-- `aij check` - Verify the `$PROJ_HOME` configuration.
-- `aij up [PROFILE]` - Spin up podman containers.
-- `aij down` - Tear down podman containers.
-- `aij sync` - Re-render and reconcile: show what changed and prompt to
-  recreate affected pods.
-- `aij checkout` - Populate working-directory git submodules.
-- `aij opencode ...` - Execute an opencode command.
-- `aij podman ...` - Run an isolated podman command (auto-installs podman
-  first). e.g. `aij podman ps`, `aij podman images`.
+- `aij setup [PROFILE]` - Install and configure everything the profile needs in
+  one go: uv, Podman, host prerequisites (one `sudo` after one confirmation),
+  the workspace, and the values the profile asks for. `aij up` runs it too.
+- `aij up [PROFILE] [--force]` - Make sure the profile's pods run and opencode
+  serves (for a browser or other clients). Pods are restarted only when
+  something they depend on changed (rendered config, selected components,
+  image IDs; tracked in `$PROJ_HOME/.aij/up.json`), one is not running, the
+  running opencode's mounts differ from the access rules, or with `--force`.
+  When a restart would interrupt a running session or an attached TUI, it asks
+  first (without a terminal it refuses); `--force` restarts without asking. It
+  ends with one of: up and unchanged since a given time; (re)started, with the
+  reason; or failed, naming the step, with the last lines of the opencode
+  container's log, exit code 1. Runs setup first when anything is missing.
+- `aij sync [PROFILE] [--force]` - The same as `aij up`.
+- `aij opencode [ARGS]` - Open opencode's TUI in the pod, or run an opencode
+  command there (`aij opencode run …`), starting the pods first when they are
+  not running.
+- `aij down [--force]` - Stop and remove the workspace's pods. Asks first when
+  a session is running or a TUI is attached; keeps `$PROJ_HOME/.aij`, the
+  images and the network.
+- `aij config [opencode|proj-env]` - Show your local overrides and the
+  effective configuration.
+- `aij access [PATH [read|write|hide|reset]]` - Show or change what the
+  agents' pod can see and write (`$PROJ_HOME/access.local.yaml`).
+- `aij init` - Install aij's Podman under `$AIJ_HOME` and verify OS requirements.
+- `aij check` - Verify the `$AIJ_HOME` installation.
+- `aij podman ...` - Run aij's own Podman, e.g. `aij podman ps`,
+  `aij podman logs opencode-opencode`.
+- `aij checkout` - Not implemented yet; clone the repositories by hand (see
+  above).
 
 ## Profiles
 
-- proj (opencode and code-server pods, build environment, the
-  OpenJDK/jcomp/llvm repos, project skills and commands)
-- ws (kdco-workspace agent team, plugins and skills)
-
-## Services
-
-- opencode.
-- code-server (vscode running as a web server).
-- llvm, jcomp and OpenJDK build environment.
-- lsp server (optionally, separate from code-server for opencode needs).
+- `proj` (the default): the compiler team's eight agents (taskmaster,
+  investigator, architect, censor, developer, reviewer, tester,
+  perf-analyst), their skills and commands, the proj MCP tools, the
+  session-state plugin and, when configured, Jira. One opencode pod whose
+  image also builds LLVM, jcomp and OpenJDK. A code-server pod and a separate
+  build pod exist as components but are not started.
 
 ## How it works
 
-The `aij` tool maintains the `$PROJ_HOME` working directory, which is a
-clone of the configured remote (`AIJ_REMOTE_URL`).
+`$AIJ_HOME` is a clone of the configured remote (`AIJ_REMOTE_URL`); the
+workspace `$PROJ_HOME` is independent of it.
 
 The repository acts as a **component catalog**: every component is a directory
 under `components/` named `$kind_$name` (pods, opencode extensions, MCP tool
@@ -77,8 +194,9 @@ The directory structure:
 from the system, always installed independently), passes its configuration, and
 runs python code. All things are implemented in python.
 
-The pinned uv binary is copied from the shared tools directory
-(`UV_BIN_DIR`, default `/opt/aij-tools/uv`) into
-`$PROJ_HOME/.local/bin/uv`. The `aij` script pins a specific `UV_VERSION`; bump
-it (and update the share) to upgrade. See `docs/adr/ADR-001.md` for the
+The pinned uv binary is copied from a shared tools directory
+(`UV_BIN_DIR`, default `/opt/aij-tools/uv`) when there is one, otherwise
+downloaded from `UV_DOWNLOAD_URL` and checked against `UV_SHA256`, into
+`$AIJ_HOME/.local/bin/uv`. The `aij` script pins `UV_VERSION` and its checksum;
+bump both to upgrade. See `docs/adr/ADR-001.md` for the
 architecture.

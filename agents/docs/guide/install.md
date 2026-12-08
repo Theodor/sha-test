@@ -2,28 +2,49 @@
 
 ## Overview
 
-aij runs rootless Podman containers. Some prerequisites cannot be bundled and
-must be present on the host. Running `./aij check` verifies all requirements
-and prints instructions for anything missing.
-
-## Setup
-
-No clone is required — a launcher copy of the `aij` script on a shared tools
-directory sets up `$PROJ_HOME` automatically:
+One command sets everything up:
 
 ```sh
-# 1. Set up $PROJ_HOME (cloned automatically if missing) and install podman.
-/opt/aij-tools/aij init
-
-# 2. Verify everything is ready.
-/opt/aij-tools/aij check
+cd ~/work            # your workspace: any directory of repositories
+/path/to/aij setup   # or straight to `aij up`, which runs setup when needed
 ```
 
-`aij check` prints ✅ for each passing requirement and ❌ for each failure,
-with a copy-paste fix command. If any check fails, it prints a link to this
-guide.
+After that: `aij up` starts opencode's server and waits until it answers at
+http://127.0.0.1:4096 (for a browser); `aij opencode` opens the TUI, starting
+the server first when it is not running.
+
+`aij setup`:
+
+- installs uv (from a shared tools copy at `$UV_BIN_DIR` if there is one,
+  otherwise downloaded and checked against a pinned SHA-256);
+- installs Podman under `$AIJ_HOME/.local/podman` (from a staged tarball at
+  `$PODMAN_BIN_DIR` if there is one, otherwise the pinned upstream release,
+  checksum-verified);
+- checks the host prerequisites rootless Podman needs and, if any are missing,
+  lists the root commands that fix them and runs them all in one `sudo` after
+  one confirmation (packages `uidmap` and `iptables`, `/etc/subuid` and
+  `/etc/subgid` ranges, and on hosts that restrict unprivileged user
+  namespaces — Ubuntu 24.04 and later — an AppArmor profile for aij's Podman);
+- creates the workspace if it is missing (after asking);
+- asks once for each value the profile needs and has not got (for the compiler
+  profile: `LLM_BASE_URL`, `LLM_API_KEY`), saving it under
+  `$PROJ_HOME/.aij/secrets/` (mode 0600). An environment variable of the same
+  name always takes precedence.
+
+Without a terminal (CI), nothing is asked: missing values and host fixes are
+reported and the command fails. `AIJ_ASSUME_YES=1` answers yes to the
+confirmations.
+
+`aij check` verifies the installation without changing anything.
+
+Downloads go to GitHub by default. To use a mirror, set `UV_DOWNLOAD_URL`, or
+stage files in a shared tools directory (`UV_BIN_DIR`, `PODMAN_BIN_DIR`;
+`tools/build-podman` builds the Podman tarball).
 
 ## Troubleshooting
+
+`aij setup` runs these fixes itself; the sections below are the manual
+equivalents.
 
 ### git not found
 
@@ -31,11 +52,17 @@ guide.
 sudo apt install git
 ```
 
-### Shared tools directory not accessible
+### uv download failed
 
-The shared tools directory at `/opt/aij-tools/` must be available (mounted or
-otherwise provisioned). Alternatively set `UV_BIN_DIR` and `PODMAN_BIN_DIR` to
-a location you control. If it is not, contact your sysadmin.
+Set `UV_DOWNLOAD_URL` to a reachable copy of the uv release tarball, or
+`UV_BIN_DIR` to a directory holding `<version>/uv`.
+
+### AppArmor: the host restricts unprivileged user namespaces
+
+`aij setup` writes `/etc/apparmor.d/aij-podman-<hash>`, a profile that lets
+aij's own Podman binary create user namespaces (the system Podman package
+ships the same profile for `/usr/bin/podman`), and loads it with
+`apparmor_parser -r`.
 
 ### kernel.unprivileged_userns_clone is not 1
 

@@ -1,0 +1,8 @@
+{
+  "name": "proj-session-state",
+  "type": "module",
+  "main": "./index.ts",
+  "exports": {
+    ".": "./index.ts"
+  }
+}

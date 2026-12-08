@@ -17,15 +17,16 @@ tests).
 
 When `aij --help` (or `aij -h`) is passed, the bootstrap attempts the full
 setup. If the environment is already configured, `--help` is forwarded to the
-Python CLI, which prints the real help. If setup fails (e.g. `$PROJ_HOME` is
+Python CLI, which prints the real help. If setup fails (e.g. `$AIJ_HOME` is
 missing or not a valid clone, or the pinned uv is unavailable), the bootstrap
 prints a short help stub to stderr followed by the actual error messages, then
 exits non-zero.
 
 | Variable | Default | Description |
 |---|---|---|
-| `PROJ_HOME` | `$HOME/proj` | Path to the aij repo clone. A single trailing slash, if present, is stripped. |
-| `AIJ_REMOTE_URL` | `https://example.com/aij.git` | Git remote that `$PROJ_HOME` must be a clone of. Cloned into `$PROJ_HOME` when absent; a directory that is a clone of a different remote is rejected. Identity is compared by URL tail, so ssh and https forms of the same repo match. |
+| `AIJ_HOME` | the clone the script runs from, else `$HOME/.local/share/aij` | Path to the aij repo clone. A single trailing slash, if present, is stripped. |
+| `PROJ_HOME` | `$HOME/work` | The workspace: any directory of repositories (not required to be a clone). Per-workspace state goes to `$PROJ_HOME/.aij/`. A trailing slash is stripped. |
+| `AIJ_REMOTE_URL` | `https://example.com/aij.git` | Git remote that `$AIJ_HOME` must be a clone of. Cloned into `$AIJ_HOME` when absent; a directory that is a clone of a different remote is rejected. Identity is compared by URL tail, so ssh and https forms of the same repo match. |
 | `UV_VERSION` | `0.12.7` | Pinned `uv` version to install. The binary is sourced from `$UV_BIN_DIR/$UV_VERSION/uv`. |
 | `UV_LATEST` | `0.12.7` | Latest known `uv` version. When `UV_VERSION` differs from this, the bootstrap warns that the pinned version is behind latest. |
 | `UV_BIN_DIR` | `/opt/aij-tools/uv` | Directory holding per-version `uv` binaries at `$UV_BIN_DIR/<version>/uv` (a shared, world-readable copy on a shared tools directory). This is the only source of `uv`; the system `uv` is never used. |
@@ -45,18 +46,22 @@ These are not user-configurable; they are part of the bootstrap contract.
 
 The Python `aij` command (`core/cli`, entry point `aij.cli:main`) is a
 Typer app (see [ADR-003](../adr/ADR-003.md)). `init`, `check`, and `podman`
-are implemented: they bootstrap and run the isolated Podman from `aij-podman`
-(`core/podman`, see [ADR-005](../adr/ADR-005.md)). The remaining subcommands
-are empty stubs that log `not implemented yet` (error) and exit with code 1.
+bootstrap and run the isolated Podman from `aij-podman` (`core/podman`, see
+[ADR-005](../adr/ADR-005.md)). Only `checkout` is still a stub that logs `not
+implemented yet` (error) and exits with code 1.
 
 | Command | Arguments | Description |
 |---|---|---|
-| `aij init` | — | Set up the `$PROJ_HOME` directory and verify OS requirements. On failure, prints a clean error with a link to [install.md](../guide/install.md). |
-| `aij check` | — | Verify the `$PROJ_HOME` configuration. Prints ✅ for each passing requirement and ❌ for each failure, with a copy-paste fix command. Does not install or reinstall. On failure, prints a link to [install.md](../guide/install.md). |
-| `aij up` | `[PROFILE]` | Spin up podman containers. |
-| `aij down` | — | Tear down podman containers. |
-| `aij sync` | — | Re-render and reconcile: show what changed and prompt to recreate affected pods. |
-| `aij checkout` | — | Populate working-directory git submodules. |
+| `aij init` | — | Install aij's Podman under `$AIJ_HOME` and verify OS requirements. On failure, prints a clean error with a link to [install.md](../guide/install.md). |
+| `aij check` | — | Verify the `$AIJ_HOME` installation. Prints ✅ for each passing requirement and ❌ for each failure, with a copy-paste fix command. Does not install or reinstall. On failure, prints a link to [install.md](../guide/install.md). |
+| `aij setup` | `[PROFILE]` | Install and configure everything a profile needs (asks once for sudo); `aij up` runs it when needed. |
+| `aij ls` | — | List all components and their direct dependencies (pods first). |
+| `aij up` | `[PROFILE] [--force]` | Set up when needed, render, build, and restart the profile's pods when something changed (asks first when opencode is in use); then wait for the opencode server. See [ADR-009](../adr/ADR-009.md). |
+| `aij config` | `[opencode\|proj-env] [--profile P]` | Show the effective configuration and your local overrides, or print that effective file. |
+| `aij access` | `[PATH [read\|write\|hide\|reset]]` | Show the access rules for the agents' pod, what applies to `PATH`, or set your rule for `PATH` in `$PROJ_HOME/access.local.yaml`. See [access.md](../guide/access.md). |
+| `aij down` | `[--force]` | Stop and remove the workspace's pods (asks first when opencode is in use); sessions, settings, images and the network stay. |
+| `aij sync` | `[PROFILE] [--force]` | The same as `aij up`. |
+| `aij checkout` | — | Not implemented yet: clone the project's repositories by hand (see the README). |
 | `aij opencode` | `[args...]` | Execute an opencode command (pass-through args). |
 | `aij podman` | `[args...]` | Run an isolated podman command (pass-through args; auto-installs podman and renders configs first). The podman binary is off-PATH and invoked by absolute path via `aij.podman.env.Podman.cmd`, so aij's Podman never clashes with the system Podman/Docker. e.g. `aij podman ps`, `aij podman images`. |
 
@@ -67,7 +72,7 @@ telemetry and logging via a Typer callback before the command runs.
 
 The Python CLI bootstraps Podman from a pinned tarball of statically-linked
 binaries (from `mgoltzsche/podman-static`, repackaged by `tools/build-podman`
-and staged on a shared tools directory) extracted into `$PROJ_HOME/.local/podman/`. The binaries are
+and staged on a shared tools directory) extracted into `$AIJ_HOME/.local/podman/`. The binaries are
 fully static (Alpine/musl) so they work on any Linux kernel regardless of the
 host's glibc version — no `sudo apt install podman` is needed on any Ubuntu
 LTS. These pins live in the Python code (`aij.podman.env`), not the bash
@@ -79,7 +84,7 @@ bootstrap. All have sensible defaults and are overridable via the environment
 | `PODMAN_VERSION` | `5.8.4` | Pinned podman version. The tarball is sourced from `$PODMAN_BIN_DIR/$PODMAN_VERSION/podman-$PODMAN_VERSION-amd64.tar.gz`. |
 | `PODMAN_LATEST` | `5.8.4` | Latest known podman version. When `PODMAN_VERSION` differs from this and a reinstall is needed, the CLI warns that the pinned version is behind latest. |
 | `PODMAN_BIN_DIR` | `/opt/aij-tools/podman` | Directory holding per-version podman tarballs at `$PODMAN_BIN_DIR/<version>/podman-<version>-amd64.tar.gz` (a shared, world-readable copy on a shared tools directory). |
-| `PROJ_HOME` | `$HOME/proj` | Path to the aij repo clone; podman is extracted under `$PROJ_HOME/.local/podman/`. Read at call time (same as the bash bootstrap). |
+| `AIJ_HOME` | `$HOME/.local/share/aij` | Path to the aij repo clone; podman is extracted under `$AIJ_HOME/.local/podman/`. Read at call time (same as the bash bootstrap). |
 
 Podman isolation is enforced via an env overlay (`CONTAINERS_*` configs,
 separate `XDG_RUNTIME_DIR` at `/run/user/$UID/aij`, `XDG_CONFIG_HOME` under

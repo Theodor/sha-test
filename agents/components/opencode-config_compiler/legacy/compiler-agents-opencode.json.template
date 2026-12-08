@@ -1,0 +1,130 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "gpt-internal": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Internal model gateway",
+      "options": {
+        "baseURL": "{env:LLM_BASE_URL}",
+        "apiKey": "{env:LLM_API_KEY}"
+      },
+      "models": {
+        "coder-sota": {
+          "name": "coder-sota",
+          "limit": {
+            "context": 405004,
+            "output": 32768
+          }
+        },
+        "multimodal-sota": {
+          "name": "multimodal-sota",
+          "limit": {
+            "context": 405004,
+            "output": 32768
+          }
+        },
+        "coder": {
+          "name": "coder"
+        }
+      }
+    }
+  },
+  "autoupdate": false,
+  "share": "disabled",
+  "default_agent": "taskmaster",
+  "snapshot": false,
+  "skills": {
+    "paths": [
+      ".opencode/skills"
+    ]
+  },
+  "mcp": {
+    "proj": {
+      "type": "local",
+      "command": [
+        ".opencode/mcp/proj-tools/.venv/bin/python",
+        ".opencode/mcp/proj-tools/server.py"
+      ],
+      "enabled": true,
+      "environment": {}
+    }
+  },
+  "permission": {
+    "edit": {
+      "**": "allow"
+    },
+    "lsp": "allow",
+    "external_directory": {
+      "/tmp/opencode/**": "allow",
+      "${PROJ_HOME}/**": "allow"
+    },
+    "bash": {
+      "*": "ask",
+      "git *": "allow",
+      "rm *": "ask",
+      "grep *": "allow",
+      "find *": "allow",
+      "ls *": "allow",
+      "ninja *": "allow",
+      "opt *": "allow",
+      "llc *": "allow",
+      "sort *": "allow",
+      "xargs *": "ask",
+      "sed *": "allow",
+      "rg *": "allow",
+      "head *": "allow",
+      "tail *": "allow",
+      "update_test_checks.py *": "allow",
+      "update_analyze_test_checks.py*": "allow",
+      "uv *": "allow"
+    },
+    "python3": {
+      "update_test_checks.py *": "allow",
+      "update_analyze_test_checks.py *": "allow"
+    },
+    "webfetch": "ask",
+    "websearch": "ask"
+  },
+  "disabled_providers": [
+    "openai",
+    "anthropic",
+    "google",
+    "google-vertex",
+    "github-copilot",
+    "amazon-bedrock",
+    "azure",
+    "openrouter",
+    "mistral",
+    "gitlab",
+    "opencode",
+    "deepseek"
+  ],
+  "plugin": [
+    "./.opencode/plugins/proj-session-state"
+  ],
+  "model": "gpt-internal/coder-sota",
+  "small_model": "gpt-internal/coder",
+  "agent": {
+    "title": {
+      "model": "gpt-internal/coder"
+    }
+  },
+  "sandcode": {
+    "opencode_writable": true,
+    "read": ["~/.config"],
+    "write": []
+  },
+  "lsp": {
+    "clangd": {
+      "command": ["clangd"],
+      "extensions": [".cpp", ".hpp", ".c", ".h", ".cc"]
+    },
+    "llvm-lsp-server": {
+      "command": ["llvm-lsp-server"],
+      "extensions": [".ll"]
+    }
+  },
+  "experimental": {
+    "mcp_timeout": 600000
+  }
+}

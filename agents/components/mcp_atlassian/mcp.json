@@ -1,0 +1,8 @@
+{
+  "type": "remote",
+  "url": "{env:JIRA_MCP_URL}",
+  "headers": {
+    "Authorization": "{env:JIRA_MCP_AUTH}"
+  },
+  "codemode": false
+}

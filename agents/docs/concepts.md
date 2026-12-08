@@ -187,10 +187,12 @@ acyclic graph. AIJ detects cycles and rejects them.
 
 ## Rendering pipeline
 
-`aij up PROFILE` runs the following pipeline. `aij sync` re-runs rendering,
-shows what changed, and prompts to recreate only affected pods and their
-dependents (see [ADR-007](adr/ADR-007.md)); `aij check` runs it
-in a dry-run validation mode.
+`aij up PROFILE` runs the following pipeline. Run again, it re-renders,
+says what changed, and restarts the pods only when something they depend on
+changed (asking first when that would interrupt a session); `aij sync` is the
+same command. Restarting only the affected pods and their dependents
+([ADR-007](adr/ADR-007.md)) is not built: today a change restarts all of the
+profile's pods ([ADR-009](adr/ADR-009.md)). `aij check` runs the pipeline in a dry-run validation mode.
 
 ```
 1. LOAD
@@ -206,7 +208,7 @@ in a dry-run validation mode.
    k8s manifest's reference fields (image, configMap, secret, PVC, envFrom,
    env.valueFrom) recursively. Detect cycles. Collect the transitive closure.
 
-4. RENDER  →  .local/rendered/
+4. RENDER  →  .aij/rendered/
    ┌─ kube.yaml ──────────── real file
     │  Concatenation of all selected native-k8s manifests (pods, configmaps,
     │  PVCs, secrets, …). Passed to `podman kube play`.
@@ -230,7 +232,7 @@ in a dry-run validation mode.
 
  6. RUN
     podman network create aij   # idempotent
-    podman kube play --network=aij .local/rendered/kube.yaml
+    podman kube play --network=aij .aij/rendered/kube.yaml
 ```
 
 ### Networking
@@ -243,8 +245,9 @@ named network. See [ADR-006](adr/ADR-006.md) for the full decision.
 
 - **One network: `aij`.** `aij up` creates it (`podman network create aij`,
   idempotent); every `podman kube play` passes `--network=aij`. `aij down`
-  removes it. `aij sync` reuses it (`--replace` recreates pods, not the
-  network).
+  removes the workspace's pods (`podman kube down`) and keeps the network,
+  which other workspaces may share. A restart reuses it (`--replace`
+  recreates pods, not the network).
 - **DNS name = pod `metadata.name`.** The DNS plugin (dnsname/aardvark-dns)
   registers the **pod** name,
   not container names. `pod_db` with `metadata.name: db` is
@@ -263,7 +266,7 @@ named network. See [ADR-006](adr/ADR-006.md) for the full decision.
 
 The rendered `.opencode/` directory uses **relative symlinks** to source files,
 not copies. Edits to source files are immediately live in the running container
-(the container mounts `$PROJ_HOME` as a single volume, so symlinks resolve inside
+(the container mounts `$PROJ_HOME` and `$AIJ_HOME` at their host paths, so symlinks resolve inside
 the mount).
 
 Symlink targets are computed at render time via `os.path.relpath` from the
@@ -273,7 +276,7 @@ layout change. `aij check` verifies every symlink resolves (see §Symlink
 integrity).
 
 ```
-$PROJ_HOME/                              ← mounted at /proj in the container
+$PROJ_HOME/                              ← mounted at the same path in the container
 ├── components/
 │   ├── agent_coder/
 │   │   └── agent.md                    ← real source file
@@ -281,7 +284,7 @@ $PROJ_HOME/                              ← mounted at /proj in the container
 │   │   └── SKILL.md                    ← real source file
 │   └── pod_opencode/
 │       └── pod.yaml
-├── .local/rendered/
+├── .aij/rendered/
 │   ├── opencode.json                   ← rendered (real file, merged)
 │   ├── kube.yaml                       ← rendered (real file)
 │   └── .opencode/
@@ -292,7 +295,7 @@ $PROJ_HOME/                              ← mounted at /proj in the container
 ```
 
 The opencode pod must **not** overlay-mount `.opencode/` to a different path —
-that would break relative symlinks. Instead, mount `$PROJ_HOME` once and point
+that would break relative symlinks. Instead, mount `$PROJ_HOME` and `$AIJ_HOME` at their host paths and point
 opencode at the rendered files via environment variables:
 
 ```yaml
@@ -303,10 +306,10 @@ spec:
       image: ghcr.io/opencode-ai/opencode:latest
       env:
         - name: OPENCODE_CONFIG
-          value: /proj/.local/rendered/opencode.json
+          value: ${PROJ_HOME}/.aij/rendered/opencode.json
       volumeMounts:
         - name: home
-          mountPath: /proj
+          mountPath: ${PROJ_HOME}
   volumes:
     - name: home
       hostPath:
@@ -318,24 +321,25 @@ spec:
 | Action                                                            | Hot?    | How                                                                   |
 | ----------------------------------------------------------------- | ------- | --------------------------------------------------------------------- |
 | Edit existing agent / skill / tool / plugin / command source file | **Yes** | Symlink resolves to the edited file; no restart                       |
-| Edit `opencode-config_$name/opencode.json`                               | **No**  | `aij sync` (re-renders `opencode.json`, prompts to recreate opencode pod) |
-| Edit a `pod_$name/pod.yaml` or other k8s manifest                  | **No**  | `aij sync` (re-renders `kube.yaml`, prompts to recreate changed pods + dependents) |
-| Edit an `mcp_$name/mcp.json` server fragment                      | **No**  | `aij sync` (re-renders `opencode.json`, prompts to recreate opencode pod) |
-| Edit an `image_$name/Containerfile`                               | **No**  | `aij sync` (rebuilds the image, prompts to recreate pods using it)   |
-| Add or remove a component from a profile                          | **No**  | `aij sync` (reconciles `kube.yaml`, symlinks, `opencode.json`; prompts to add/remove affected pods) |
-| Add a new component to the catalog                                 | **No**  | `aij sync` (creates new objects; existing pods untouched)            |
+| Edit `opencode-config_$name/opencode.json`                               | **No**  | `aij up` (re-renders `opencode.json`, restarts the pods) |
+| Edit a `pod_$name/pod.yaml` or other k8s manifest                  | **No**  | `aij up` (re-renders `kube.yaml`, restarts the pods) |
+| Edit an `mcp_$name/mcp.json` server fragment                      | **No**  | `aij up` (re-renders `opencode.json`, restarts the pods) |
+| Edit an `image_$name/Containerfile`                               | **No**  | `aij up` (rebuilds the image, restarts the pods) |
+| Add or remove a component from a profile                          | **No**  | `aij up` (re-renders `kube.yaml`, symlinks, `opencode.json`; restarts the pods) |
+| Add a new component to the catalog                                 | **No**  | Nothing until a profile selects it                               |
 
 "Hot" means the change is visible in the running pod immediately, with no
-restart. All non-hot changes go through `aij sync`, which re-renders, shows
-what changed, and prompts to recreate only the affected pods. Affected pods
-are still fully recreated (stop + start), not live-updated. Use `aij sync
---force` (or `aij up --force`) to recreate every selected pod regardless of
-the diff. See [ADR-007](adr/ADR-007.md) for the diff algorithm and `--force`
-semantics.
+restart. All non-hot changes go through `aij up` (or `aij sync`, the same
+command), which re-renders, says what changed, and restarts all of the
+profile's pods, asking first only when opencode has running sessions or
+attached terminals. Pods are recreated (stop + start), not live-updated. Use
+`aij up --force` to restart them when nothing changed. See
+[ADR-009](adr/ADR-009.md); restarting only the affected pods is
+[ADR-007](adr/ADR-007.md), deferred.
 
 ### Symlink integrity
 
-`aij check` verifies that every symlink in `.local/rendered/.opencode/` points
+`aij check` verifies that every symlink in `.aij/rendered/.opencode/` points
 to an existing source file. `aij sync` cleans up stale symlinks (orphaned when a
 component is removed from a profile) and creates new ones (when a component is
 added).
@@ -366,6 +370,8 @@ containers:
 - [ADR-006: Cross-pod networking](adr/ADR-006.md) (shared `aij` network,
   pod-name DNS via dnsname/aardvark-dns)
 - [ADR-007: Selective redeploy](adr/ADR-007.md) (diff-based reconciliation;
-  how `aij sync` avoids recreating unchanged pods)
+  deferred)
+- [ADR-009: Restart the whole profile on change](adr/ADR-009.md) (what
+  `aij up`, `aij sync` and `aij down` do today)
 - [Architecture overview](ARCHITECTURE.md)
 - [README](../README.md)

@@ -1,20 +1,29 @@
 ---
-description: Run tests for the project repos. Supports lit tests (LLVM/jcomp) and jtreg (OpenJDK). Use /test llvm, /test jcomp, /test jtreg compiler.
+description: Run tests for the toolchain. Supports lit tests (LLVM/jcomp) and jtreg (OpenJDK).
+agent: developer
 ---
 
-Run tests for the project repos.
+Run tests for the toolchain.
 
 **Arguments**: $ARGUMENTS
 
-Select the appropriate test approach based on the arguments; follow the
-`proj-test` skill for the test procedures and scoping rules.
+Use `proj_env()` to discover available repos and flavors, then run the
+project's own test driver as a shell command (see the `proj-test` skill).
 
-- `/test llvm [flavor]` - LLVM lit tests
-- `/test jcomp [flavor]` - jcomp tests
-- `/test jtreg <path> [flavor]` - jtreg tests
+## LLVM / jcomp
+
+- `/test llvm [flavor]` → run the full LLVM lit suite for the flavor
+- `/test jcomp [flavor]` → run the full jcomp lit suite for the flavor
+- If no argument: run the llvm + jcomp suites for all available flavors
+
+## OpenJDK
+
+- `/test jtreg <path> [flavor]` → run jtreg for the given test path
   - Common paths: `test/hotspot/jtreg/compiler`, `test/hotspot/jtreg/gc`,
     `test/hotspot/jtreg/runtime`, `test/jdk`
-- `/test jtreg all [flavor]` - full hotspot jtreg suite
-- If no argument: run the default scope for all available flavors
-  (typical developer check)
-- `/test all [flavor]` - run the full test scope
+- `/test jtreg all [flavor]` → full hotspot jtreg suite
+- If no argument: run `test/hotspot/jtreg` for the default flavor (fastdebug)
+
+## All
+
+- `/test all [flavor]` → run the full test scope for the flavor

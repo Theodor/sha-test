@@ -1,0 +1,7 @@
+# What the agents' pod can see and write: path -> read | write | hide.
+# Paths not covered by any rule do not exist in the pod: NFS and the rest of
+# the host stay out unless listed. The deepest rule containing a path decides.
+# aij adds: each repo home in proj_env.yaml and its worktrees (write), each
+# existing tools path (read), its own files ($PROJ_HOME/.aij hidden).
+# Change it for yourself in $PROJ_HOME/access.local.yaml (or: aij access).
+${PROJ_HOME}: write

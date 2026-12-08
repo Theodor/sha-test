@@ -54,8 +54,20 @@ class BuildConfigSpec(_BaseSpec):
     """BuildConfig spec: build-tool configuration (no deps)."""
 
 
+class EnvVarSpec(_BaseSpec):
+    """One environment variable an ``AijEnv`` declares for pods."""
+
+    description: str = ""
+    obtain: str = ""
+    pods: list[str] = Field(default_factory=list)
+    generate: bool = False
+    optional: bool = False
+
+
 class AijEnvSpec(_BaseSpec):
-    """AijEnv spec: required environment variables for pods (no deps)."""
+    """AijEnv spec: environment variables for pods (no deps)."""
+
+    env_vars: dict[str, EnvVarSpec] = Field(default_factory=dict)
 
 
 class _BaseObject(BaseModel):

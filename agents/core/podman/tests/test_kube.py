@@ -1,13 +1,22 @@
 from __future__ import annotations
 
 import subprocess
+import unittest.mock
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 import pytest
 
 from aij.podman.env import Podman
-from aij.podman.kube import ImageBuildSpec, build_images, play, render_kube_yaml
+from aij.podman.kube import (
+    ImageBuildSpec,
+    build_images,
+    changed,
+    fingerprints,
+    play,
+    pod_names,
+    render_kube_yaml,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -43,7 +52,7 @@ class _FakeRunner:
 
 
 def _podman(tmp_path: Path, runner: _FakeRunner) -> Podman:
-    return Podman(proj_home=tmp_path, runner=runner)
+    return Podman(aij_home=tmp_path, runner=runner)
 
 
 def test_render_substitutes_proj_home(tmp_path: Path) -> None:
@@ -158,3 +167,49 @@ def test_play_raises_on_kube_play_failure(tmp_path: Path) -> None:
 
     with pytest.raises(RuntimeError, match="kube play failed"):
         play(podman, kube)
+
+
+def test_render_substitutes_env_and_is_private(tmp_path: Path) -> None:
+    manifest = tmp_path / "pod.yaml"
+    manifest.write_text("a: ${KEY}\nb: ${OTHER}\n")
+    out = tmp_path / "out" / "kube.yaml"
+
+    render_kube_yaml([manifest], tmp_path, out, {"KEY": "v1"})
+
+    assert out.read_text() == "a: v1\nb: ${OTHER}\n"
+    assert out.stat().st_mode & 0o777 == 0o600
+
+
+def test_pod_names_reads_pods_only(tmp_path: Path) -> None:
+    kube = tmp_path / "kube.yaml"
+    kube.write_text(
+        "apiVersion: v1\nkind: Pod\nmetadata:\n  labels:\n    a: b\n  name: one\n"
+        "---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: cfg\n"
+        "---\nmetadata:\n  name: two\nkind: Pod\n"
+    )
+    assert pod_names(kube) == ["one", "two"]
+
+
+def test_fingerprints_follow_symlinks_and_skip_caches(tmp_path: Path) -> None:
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "a.md").write_text("a")
+    (src / "__pycache__").mkdir()
+    (src / "__pycache__" / "x.pyc").write_text("1")
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "link").symlink_to(src)
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "b.md").write_text("b")
+    podman = Podman(aij_home=tmp_path, runner=unittest.mock.Mock())
+    inputs = {"tree": tree, "other": other}
+    first = fingerprints(podman, inputs, [])
+    (src / "__pycache__" / "x.pyc").write_text("2")
+    assert fingerprints(podman, inputs, []) == first
+    (src / "a.md").write_text("changed")
+    assert changed(first, fingerprints(podman, inputs, [])) == ["tree"]
+
+
+def test_changed_reports_added_and_removed() -> None:
+    assert changed({"a": "1", "b": "2"}, {"b": "2", "c": "3"}) == ["a", "c"]
