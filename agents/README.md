@@ -30,6 +30,14 @@ yourself: `aij checkout` is not implemented yet. For a workspace other
 than `~/work`, set `PROJ_HOME` to it (aij does not go by the current
 directory).
 
+To check what the host needs before starting containers, run
+`aij check --offline` (or `./agents/aij check --offline` in the packaged
+checkout). It checks local prerequisites and configuration and skips HTTP
+probes. On a fresh machine, a missing prerequisite or Podman installation
+can produce exit code 1. For example, missing `newuidmap` or `newgidmap`
+comes with the package command `sudo apt install uidmap`. Run `aij setup`
+in a host terminal to review and apply the proposed fixes with sudo.
+
 The first run asks three things, once:
 
 1. to apply host changes rootless Podman needs (on Ubuntu 24.04 and later an
