@@ -4,6 +4,7 @@ import os
 import subprocess
 import tarfile
 import unittest.mock
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -13,7 +14,6 @@ from aij.podman.env import CheckResult, Podman, Runner
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
 
 def _write_stub_podman(prefix: Path, version: str) -> None:
@@ -577,3 +577,21 @@ def test_install_upstream_layout(tmp_path: Path) -> None:
 def test_download_rejects_unpinned_version(tmp_path: Path) -> None:
     with pytest.raises(RuntimeError, match="no pinned checksum"):
         fetch.download("0.0.0", tmp_path)
+
+
+@pytest.mark.parametrize("flag", [0, 1])
+def test_host_check_identifies_restricted_launcher(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flag: int
+) -> None:
+    monkeypatch.setattr("os.geteuid", lambda: 1000)
+    with unittest.mock.patch.object(
+        Path, "read_text", return_value=f"NoNewPrivs:\t{flag}\nCapEff:\t0000\n"
+    ):
+        failures = [
+            r
+            for r in Podman(aij_home=tmp_path).check_host()
+            if r.label == "rootless UID/GID mapping"
+        ]
+    assert bool(failures) == bool(flag)
+    if failures:
+        assert not failures[0].ok and "host terminal" in failures[0].detail

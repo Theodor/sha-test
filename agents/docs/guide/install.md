@@ -99,3 +99,9 @@ sudo apt install iptables
 ```
 
 See also [ADR-005](../adr/ADR-005.md) for the bundled Podman bootstrap design.
+
+
+When an agent terminal reports `NoNewPrivs=1`, its process cannot gain the
+privileges that the UID/GID mapping helpers need. Run `aij check --offline`
+and `aij up` from your regular host terminal. This starts the rootless pods
+under your account.

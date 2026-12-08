@@ -300,6 +300,7 @@ class Podman:
         from working.  Items with ``severity="warning"`` are recommendations.
         """
         results: list[CheckResult] = []
+        self._check_mapping_privileges(results)
         self._check_userns(results)
         self._check_helper("newuidmap", "uidmap", results)
         self._check_helper("newgidmap", "uidmap", results)
@@ -339,6 +340,27 @@ class Podman:
                     label="userns",
                     ok=True,
                     detail="not checked (file unavailable)",
+                )
+            )
+
+    def _check_mapping_privileges(self, results: list[CheckResult]) -> None:
+        """Detect launchers that prevent setuid mapping helpers from working."""
+        if os.geteuid() == 0:
+            return
+        try:
+            status = Path("/proc/self/status").read_text()
+        except OSError:
+            return
+        if re.search(r"^NoNewPrivs:\s*1$", status, re.MULTILINE) and re.search(
+            r"^CapEff:\s*0+$", status, re.MULTILINE
+        ):
+            results.append(
+                CheckResult(
+                    label="rootless UID/GID mapping",
+                    ok=False,
+                    detail="NoNewPrivs=1 and no effective capabilities. "
+                    "run aij from a regular host terminal so the uidmap helpers "
+                    "can create the container namespace",
                 )
             )
 
