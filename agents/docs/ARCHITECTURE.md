@@ -118,6 +118,14 @@ Architecture decisions are recorded as ADRs under `docs/adr/`:
   proj tools, not granted by edit permissions; the change map is measured
   from git; findings, receipts, lessons and post-mortems are kept across
   tasks under the team's own file names.
+- [ADR-012: Profiles per workspace; a shared workflow base; one source per
+  repository](adr/ADR-012.md) — _Accepted._ A workspace remembers its
+  profile (`.aij/profile`); pods belong to the workspace that started them
+  (`$AIJ_HOME/.local/pods.json`) and are not replaced from another;
+  `profile_workflow` is the team-independent base; the team's
+  `proj_env.yaml.template` lives in its config component and `repos:` is
+  written from `repo_*` components; environment split into `aij_opencode`,
+  `aij_gateway`, `aij_jira`.
 
 ## References
 

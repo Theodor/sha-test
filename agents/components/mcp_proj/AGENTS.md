@@ -46,7 +46,6 @@ task is done. It exits non-zero if any step fails or emits warnings.
 server.py                 # MCP entry point: imports projtools.tools, runs FastMCP on stdio
 pyproject.toml            # project + ruff + pyright config (uv-managed, package=false)
 check.sh                  # sync + lint + typecheck + test
-proj_env.yaml.template    # bundled fallback config (real config lives at PROJ_HOME/proj_env.yaml)
 projtools/                # the server package
   config.py               # config discovery/loading/caching, path expansion (proj_env.yaml)
   mcp_server.py           # shared FastMCP instance, ToolCtx type alias
@@ -81,7 +80,8 @@ Any change must pass all gates below before committing. No exceptions.
 2. **Ensure tests cover new functionality** — every new tool, helper, or
    behavior change gets corresponding unit tests in `tests/`.
 3. **Update relevant docs** — keep this `AGENTS.md` and the
-   `proj_env.yaml.template` comments in sync with the code.
+   the team's `proj_env.yaml.template` (in its `opencode-config_*` component,
+   e.g. `opencode-config_compiler`) comments in sync with the code.
 
 ## Conventions
 

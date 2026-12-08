@@ -122,6 +122,16 @@ spec:
 ```
 
 Each entry is a direct lookup — there is no priority order, no fallback chain.
+
+The catalog's profiles: `profile_workflow`, the team-independent base
+(records checks, routes, the worklog tool; not run on its own), and
+`profile_proj`, the compiler team's, which includes it. A team's profile
+carries its `opencode-config_<team>` with the team's
+`proj_env.yaml.template` (exactly one per profile), its `repo_*`
+components (aij writes the `repos:` section of `proj_env.yaml` from them),
+and its `aij_*` environment components. `aij up <profile>` records the
+workspace's profile in `.aij/profile`; commands without a profile use it.
+See [ADR-012](adr/ADR-012.md).
 `pod_opencode` is a pod because the prefix says so; `agent_coder` is an
 agent because the prefix says so.
 
