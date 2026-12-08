@@ -157,6 +157,8 @@ tarball once with `tools/build-podman` and stages it on the shared tools directo
   `opencode-config_*` (one per profile) and `aij.catalog.projenv` writes its
   `repos:` from the selected `repo_*` components. Env components: `aij_opencode`,
   `aij_gateway`, `aij_jira`.
+- Startup stages the candidate configuration beside the live render. An unchanged
+  start or declined restart preserves its mounted directories and service state.
 - Before a restart, `aij up` (unless `--force`) checks whether opencode is in
   use: `GET /api/session/active` on the server (basic auth `opencode` and the
   server password) and the container's `ExecIDs` (attached `aij opencode`).

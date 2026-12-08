@@ -20,6 +20,7 @@ import contextlib
 import logging
 import os
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, NoReturn, cast
@@ -707,9 +708,11 @@ def _in_use(podman: Podman, proj_home: Path) -> list[str]:
     found: list[str] = []
     password = _server_password(proj_home)
     active = _api_get("/api/session/active", password)
-    if active is None:
-        logger.warning("could not ask opencode for running sessions")
-    for sid in _data(active):
+    if not isinstance(active, dict) or not isinstance(
+        cast("dict[str, object]", active).get("data"), dict
+    ):
+        found.append("could not determine active sessions")
+    for sid in _data(cast("object", active)):
         title = _data(_api_get(f"/api/session/{sid}", password)).get("title")
         found.append(f"running session: {title if isinstance(title, str) else sid}")
     result = podman.cmd(
@@ -721,7 +724,9 @@ def _in_use(podman: Podman, proj_home: Path) -> list[str]:
         capture_output=True,
     )
     attached = result.stdout.strip() if result.returncode == 0 else ""
-    if attached.isdigit() and int(attached) > 0:
+    if not attached.isdigit():
+        found.append("could not determine attached terminals")
+    elif int(attached) > 0:
         found.append(f"attached terminals (aij opencode): {attached}")
     return found
 
@@ -773,7 +778,9 @@ def _fail(podman: Podman, step: str, detail: str) -> NoReturn:
     raise typer.Exit(code=1)
 
 
-def _render_and_build(ready: _Ready) -> tuple[Path, Plan | None, list[str]]:
+def _render_and_build(
+    ready: _Ready, rendered: Path
+) -> tuple[Path, Plan | None, list[str]]:
     """Render the profile into ``.aij/rendered`` and build its images.
 
     Returns the ``kube.yaml``, the access plan and the image tags.
@@ -783,7 +790,6 @@ def _render_and_build(ready: _Ready) -> tuple[Path, Plan | None, list[str]]:
     from aij.podman.kube import ImageBuildSpec, build_images, render_kube_yaml
 
     podman, proj_home, selection = ready.podman, ready.proj_home, ready.selection
-    rendered = proj_home / ".aij" / "rendered"
     env = {"AIJ_HOME": str(podman.aij_home), **ready.env}
     try:
         render_opencode(selection, rendered, proj_home / LOCAL_OPENCODE, env)
@@ -845,26 +851,42 @@ def _mark_started(
 
 def _up(profile_name: str, *, force: bool = False) -> _Up:
     """Render, build and (re)start a profile's pods when needed (after setup)."""
-    import json
-
-    from aij.podman.kube import fingerprints, play, pod_names, pod_states
-
     ready = _setup(profile_name)
-    podman, proj_home, selection = ready.podman, ready.proj_home, ready.selection
-    rendered = proj_home / ".aij" / "rendered"
-    previous = _stored_profile(proj_home)
+    previous = _stored_profile(ready.proj_home)
     if previous and previous != profile_name:
         logger.info(
             "switching this workspace from profile %s to %s", previous, profile_name
         )
-    old_kube = rendered / "kube.yaml"
-    old_names: set[str] = set(pod_names(old_kube)) if old_kube.is_file() else set()
-    old_names.update(
+    state = ready.proj_home / ".aij"
+    state.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="candidate-", dir=state) as candidate:
+        return _start_candidate(ready, profile_name, Path(candidate), force=force)
+
+
+def _previous_pods(podman: Podman, proj_home: Path) -> set[str]:
+    from aij.podman.kube import pod_names
+
+    kube = proj_home / ".aij" / "rendered" / "kube.yaml"
+    names: set[str] = set(pod_names(kube)) if kube.is_file() else set()
+    return names.union(
         name
         for name, owner in _owners(podman).items()
         if owner.get("workspace") == str(proj_home)
     )
-    kube_yaml, the_plan, tags = _render_and_build(ready)
+
+
+def _start_candidate(
+    ready: _Ready, profile_name: str, candidate: Path, *, force: bool
+) -> _Up:
+    import json
+
+    from aij.catalog import access
+    from aij.podman.kube import fingerprints, play, pod_names, pod_states
+
+    podman, proj_home, selection = ready.podman, ready.proj_home, ready.selection
+    rendered = proj_home / ".aij" / "rendered"
+    old_names = _previous_pods(podman, proj_home)
+    kube_yaml, the_plan, tags = _render_and_build(ready, candidate)
     local_config = proj_home / LOCAL_OPENCODE
     local_env = proj_home / LOCAL_PROJ_ENV
     stamp = proj_home / ".aij" / "up.json"
@@ -873,7 +895,7 @@ def _up(profile_name: str, *, force: bool = False) -> _Up:
         with contextlib.suppress(ValueError):
             old = cast("dict[str, object]", json.loads(stamp.read_text()))
     inputs = {
-        "rendered config": rendered,
+        "rendered config": candidate,
         LOCAL_OPENCODE: local_config,
         LOCAL_PROJ_ENV: local_env,
         LOCAL_ACCESS: proj_home / LOCAL_ACCESS,
@@ -897,7 +919,23 @@ def _up(profile_name: str, *, force: bool = False) -> _Up:
         (proj_home / ".aij" / "profile").write_text(profile_name + "\n")
         return _Up(ready, restarted=False, since=str(old.get("time", "?")))
 
-    _announce_restart(podman, proj_home, f"{reason}", drift, force=force)
+    _announce_restart(
+        podman,
+        proj_home,
+        f"{reason}",
+        drift,
+        force=force or OPENCODE_POD not in old_names.union(names),
+    )
+    if the_plan:
+        access.create_missing_dirs(
+            _access_plan(
+                selection, proj_home, podman.aij_home, candidate / "proj_env.yaml"
+            ),
+            proj_home,
+        )
+        (candidate / ".opencode").mkdir(exist_ok=True)
+    _publish_candidate(candidate, rendered)
+    kube_yaml = rendered / "kube.yaml"
     stamp.unlink(missing_ok=True)
     _stop_left_over(podman, proj_home, sorted(old_names.difference(names)))
     try:
@@ -910,6 +948,20 @@ def _up(profile_name: str, *, force: bool = False) -> _Up:
         _fail(podman, "pod start", "not running: " + ", ".join(down))
     now = _mark_started(podman, proj_home, profile_name, names, digests)
     return _Up(ready, restarted=True, since=now)
+
+
+def _publish_candidate(candidate: Path, rendered: Path) -> None:
+    """Move the approved tree into place, preserving relative symlink targets."""
+    with tempfile.TemporaryDirectory(dir=rendered.parent) as tmp:
+        previous = Path(tmp) / "previous"
+        if rendered.exists():
+            rendered.rename(previous)
+        try:
+            candidate.rename(rendered)
+        except OSError:
+            if previous.exists():
+                previous.rename(rendered)
+            raise
 
 
 def _access_plan(
@@ -946,7 +998,7 @@ def _apply_access(
         return None
     rendered = kube_yaml.parent
     try:
-        the_plan = access.create_missing_dirs(
+        the_plan = access.planned_dirs(
             _access_plan(selection, proj_home, aij_home, rendered / "proj_env.yaml"),
             proj_home,
         )
@@ -972,8 +1024,9 @@ def _apply_access(
             if isinstance(listed, list)
             else []
         )
-        if str(note) not in instructions:
-            data["instructions"] = [*instructions, str(note)]
+        live_note = str(proj_home / ".aij" / "rendered" / "access.md")
+        if live_note not in instructions:
+            data["instructions"] = [*instructions, live_note]
             config.write_text(json.dumps(data, indent=2) + "\n")
     return the_plan
 

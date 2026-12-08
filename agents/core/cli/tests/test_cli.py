@@ -95,6 +95,7 @@ def fake_podman(
     def _no_host_errors(_self: Podman) -> list[CheckResult]:
         return [CheckResult(label="mocked", ok=True, detail="ok")]
 
+    monkeypatch.setattr("aij.cli._api_get", _idle_api)
     monkeypatch.setattr(Podman, "check_host", _no_host_errors)
     return FakePodman(
         aij_home=aij_home,
@@ -869,6 +870,14 @@ def test_up_asks_before_interrupting_and_force_skips(
     _with_opencode_pod(components)
     monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
     assert runner.invoke(app, ["up"]).exit_code == 0
+    live = fake_podman.proj_home / ".aij" / "rendered"
+    service = live / ".opencode" / "service.json"
+    service.write_text("active")
+    inode = service.parent.stat().st_ino
+    previous = (live / "kube.yaml").read_bytes()
+    monkeypatch.setenv("FAKE_MOUNTS", _running_mounts_json(fake_podman.proj_home))
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    assert service.parent.stat().st_ino == inode
     (fake_podman.proj_home / "access.local.yaml").write_text("/: read\n")
     monkeypatch.setattr("aij.cli._api_get", _busy_api)
     monkeypatch.setenv("FAKE_EXECS", "1")
@@ -880,6 +889,19 @@ def test_up_asks_before_interrupting_and_force_skips(
     assert "attached terminals (aij opencode): 1" in refused.stdout
     assert "aij up --force" in refused.stdout
     assert not any("kube play" in c for c in fake_podman.calls()[before:])
+
+    assert service.read_text() == "active"
+    assert service.parent.stat().st_ino == inode
+    assert (live / "kube.yaml").read_bytes() == previous
+
+    def unavailable(*_: object) -> None:
+        return None
+
+    monkeypatch.setattr("aij.cli._api_get", unavailable)
+    monkeypatch.setenv("FAKE_EXECS", "0")
+    unknown = runner.invoke(app, ["up"])
+    assert unknown.exit_code == 1
+    assert "could not determine active sessions" in unknown.stdout
 
     monkeypatch.setenv("AIJ_ASSUME_YES", "1")
     assert runner.invoke(app, ["up"]).exit_code == 0

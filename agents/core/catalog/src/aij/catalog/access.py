@@ -243,7 +243,7 @@ def _deepest(rules: Sequence[Rule], path: str) -> Rule | None:
     return best
 
 
-def _mounts(rules: tuple[Rule, ...]) -> Plan:
+def _mounts(rules: tuple[Rule, ...], planned: frozenset[str] = frozenset()) -> Plan:
     mounts: list[Rule] = []
     missing: list[Rule] = []
     for rule in rules:  # sorted by path: parents come first
@@ -254,7 +254,7 @@ def _mounts(rules: tuple[Rule, ...]) -> Plan:
             continue
         if parent is not None and parent.mode == rule.mode:
             continue
-        if os.path.exists(rule.path):  # noqa: PTH110
+        if rule.path in planned or os.path.exists(rule.path):  # noqa: PTH110
             mounts.append(rule)
         else:
             missing.append(rule)
@@ -267,16 +267,29 @@ def create_missing_dirs(the_plan: Plan, proj_home: Path) -> Plan:
     Repo homes are not created (an absent repo is just not cloned); an
     explicit ``write`` rule inside the workspace (e.g. ``tasks``) is.
     """
-    created = False
-    for rule in the_plan.missing:
-        if (
-            rule.mode == "write"
-            and not rule.source.startswith("repo ")
-            and _within(rule.path, str(proj_home))
-        ):
-            Path(rule.path).mkdir(parents=True, exist_ok=True)
-            created = True
-    return _mounts(the_plan.rules) if created else the_plan
+    for path in _workspace_dirs(the_plan, proj_home):
+        Path(path).mkdir(parents=True, exist_ok=True)
+    return _mounts(the_plan.rules)
+
+
+def _workspace_dirs(the_plan: Plan, proj_home: Path) -> list[str]:
+    return [
+        rule.path
+        for rule in the_plan.missing
+        if rule.mode == "write"
+        and not rule.source.startswith("repo ")
+        and _within(rule.path, str(proj_home))
+    ]
+
+
+def planned_dirs(the_plan: Plan, proj_home: Path) -> Plan:
+    """Preview mounts after creating the workspace's writable directories."""
+    planned = {
+        parent
+        for path in _workspace_dirs(the_plan, proj_home)
+        for parent in (path, *(str(p) for p in Path(path).parents))
+    }
+    return _mounts(the_plan.rules, frozenset(planned))
 
 
 def apply_to_kube(
