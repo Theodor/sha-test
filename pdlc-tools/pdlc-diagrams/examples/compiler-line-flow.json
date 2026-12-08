@@ -1,0 +1,29 @@
+{
+  "title": "Compiler line: one task through three gates",
+  "subtitle": "each box says who does the step · right: the file it leaves in the work folder",
+  "steps": [
+    {"id": "task", "title": "Task", "sub": "a person, in their own words", "kind": "person"},
+    {"id": "path", "title": "Choose the path", "sub": "by possible harm", "file": {"name": "state.md", "note": "where the work is now"}},
+    {"id": "research", "title": "Research, if unclear", "sub": "investigator reads code · perf-analyst measures", "file": {"name": "finding.md", "note": "experiment and result"}},
+    {"id": "contract", "title": "Contract", "sub": "lead: goal, criteria, way back", "file": {"name": "decision.md", "note": "the task itself"}},
+    {"id": "design", "title": "Design and plan", "sub": "architect", "kind": "added", "file": {"name": "architecture.md", "note": "how to build it, by parts"}},
+    {"id": "creview", "title": "Contract and design review", "sub": "censor, before gate 1", "kind": "added", "file": {"name": "review-decision.md", "note": "what the reviewer found"}},
+    {"id": "gate1", "title": "Gate 1: what we do", "sub": "a person: yes, or changes", "kind": "person", "file": {"name": "gate-1.md", "note": "signed: contract accepted"}},
+    {"id": "build", "title": "Build a part", "sub": "developer builds and tests it", "file": {"name": "commits · log.md", "note": "code and progress notes"}},
+    {"id": "reviews", "title": "Two reviews of the part", "sub": "reviewer: code · censor: against design", "kind": "added", "file": {"name": "review_NNN.md · censor_NNN.md", "note": "problems found"}},
+    {"id": "test", "title": "Test the part", "sub": "tester runs the tests", "kind": "added", "file": {"name": "testing_NNN.md", "note": "failures, if any"}},
+    {"id": "final", "title": "Final run", "sub": "tester, on the final revision", "file": {"name": "measure.md", "note": "results for each criterion"}},
+    {"id": "closing", "title": "Closing review", "sub": "censor, the whole work", "kind": "added", "file": {"name": "review.md", "note": "verdict"}},
+    {"id": "gate2", "title": "Gate 2: ready to release", "sub": "a person or a standing decision", "kind": "person", "file": {"name": "gate-2.md", "note": "signed: can release"}},
+    {"id": "release", "title": "Release and receipt", "sub": "releaser: what went out, how to undo", "file": {"name": "receipt.md", "note": "what went where"}},
+    {"id": "gate3", "title": "Gate 3: result accepted", "sub": "it works where it is needed", "kind": "person", "file": {"name": "gate-3.md", "note": "signed: result accepted"}}
+  ],
+  "loops": [
+    {"from": "gate1", "to": "contract", "label": "changes:\nfix the\ncontract", "color": "blue"},
+    {"from": "test", "to": "build", "label": "problem:\nback to\ndeveloper"},
+    {"from": "test", "to": "build", "side": "inner", "dashed": true, "label": "next part"}
+  ],
+  "returns": {"from": ["gate1", "gate2", "gate3"], "to": ["research", "contract", "build"], "label": "\"not right\": back to any earlier step"},
+  "legend": {"added": "a step the compiler line adds to the standard cycle"},
+  "notes": ["\"signed\": who decided, on what authority, and what is still unchecked"]
+}

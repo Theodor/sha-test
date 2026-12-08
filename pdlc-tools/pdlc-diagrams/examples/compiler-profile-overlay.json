@@ -1,0 +1,25 @@
+{
+  "title": "Where the compiler profile overlays the kit",
+  "subtitle": "One process, one lead (<code>conductor</code>), the same records. The profile changes who performs a step and which skills that executor loads.",
+  "columns": ["Cycle step", "Default kit (any project)", "Compiler profile"],
+  "rows": [
+    {"step": "Task and path", "sub": "by possible harm", "cells": ["lead · <code>classify-change</code>, <code>work-state</code>", "same"]},
+    {"step": "Research, if unclear", "sub": "hypothesis and thresholds first", "cells": ["<code>experimenter</code> · <code>research-finding</code>", {"kind": "changed", "html": "<code>investigator</code> (code reading) · <code>proj-bug-investigation</code><br><code>perf-analyst</code> (measurement) · <code>proj-perf-analysis</code>"}]},
+    {"step": "Contract", "sub": "decision.md", "cells": ["<code>planner</code> or lead · <code>decision-record</code>", {"kind": "changed", "html": "lead · <code>proj-lead</code> (lead's skill for this line)"}]},
+    {"step": "2a · Contract review", "sub": "review-decision.md", "cells": ["optional; required on the strict path if <code>contract_review: on</code> · <code>reviewer</code>", {"kind": "changed", "tag": "ON", "html": "<code>censor</code> · <code>proj-review-checklist</code> — before gate 1 for code changes on the normal and strict paths (a mini-task skips it)"}]},
+    {"step": "Gate 1 · what we do", "sub": "gate-1.md", "gate": true, "cells": ["owner, standing decision, or lead by criteria (normal path)", {"kind": "changed", "html": "for code changes on the normal and strict paths: owner or standing decision only"}]},
+    {"step": "Design and plan", "sub": "architecture.md", "cells": [{"kind": "base", "none": true, "html": "— no such step"}, {"kind": "new", "tag": "NEW", "html": "<code>architect</code> · <code>proj-workflow</code>, <code>proj-map</code>, <code>repo-*</code>"}]},
+    {"step": "Build and author's checks", "sub": "commits · log.md", "cells": ["<code>builder</code> · <code>change-map</code>, <code>measure-before-after</code>, <code>long-run</code>", {"kind": "changed", "html": "<code>developer</code> · <code>proj-build</code>, <code>proj-test</code>, <code>proj-clang-format</code>, commit and code conventions; change map by the lead"}]},
+    {"step": "Independent review", "sub": "review.md", "cells": ["one <code>reviewer</code> by risk · <code>independent-review</code>", {"kind": "changed", "html": "every part twice: <code>reviewer</code> (code) and <code>censor</code> (against the design) · <code>proj-review-checklist</code>, <code>proj-issue-ranking</code>"}]},
+    {"step": "5a · Run on the final revision", "sub": "measure.md", "cells": ["author, if <code>final_revision_check: on</code>", {"kind": "changed", "tag": "ON", "html": "<code>tester</code> · <code>proj-test</code>"}]},
+    {"step": "Closing review", "sub": "review.md", "cells": [{"kind": "base", "none": true, "html": "— no such step"}, {"kind": "new", "tag": "NEW", "html": "<code>censor</code> reviews the whole range after the final run"}]},
+    {"step": "Gate 2 · ready to release", "sub": "gate-2.md", "gate": true, "cells": ["owner, standing decision, or lead by criteria", "same"]},
+    {"step": "Rollout and receipt", "sub": "rollout.md · receipt.md", "cells": ["<code>releaser</code> · <code>staged-rollout</code>, <code>release-receipt</code>", {"kind": "same", "html": "same kit role"}]},
+    {"step": "Gate 3 · result accepted", "sub": "gate-3.md", "gate": true, "cells": ["owner or authorized party", "same"]}
+  ],
+  "bands": [
+    {"kind": "k", "html": "<b>Kept from the kit in both:</b> registry (<code>invariant-keeper</code>), failure review (<code>failure-analyst</code>), process review (<code>process-keeper</code>); records and gates; <code>work-state</code>, <code>role-dispatch</code>, <code>friction-note</code>; log only through <code>append_log.py</code>."},
+    {"kind": "c", "html": "<b>Loaded by every compiler executor:</b> <code>proj-workflow</code> (shared rules of the line), <code>proj-map</code>, <code>repo-jcomp</code>, <code>repo-llvm</code>, code and commit conventions. Seven team agents replace four kit roles: <code>planner</code>, <code>builder</code>, <code>reviewer</code>, <code>experimenter</code>."}
+  ],
+  "legend": {"base": "kit default", "changed": "profile overlay: other executor or skills", "new": "step the profile adds", "tag_ON": "kit switch the profile turns on"}
+}

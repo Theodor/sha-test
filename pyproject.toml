@@ -14,6 +14,7 @@ dev = [
 target-version = "py314"
 line-length = 88
 src = ["core/*/src", "components/mcp_*/src"]
+extend-exclude = ["pdlc-tools"]  # not aij: tools for the process diagrams
 
 [tool.ruff.lint]
 # Curated subset — each category chosen for a reason, not ALL-minus-N.

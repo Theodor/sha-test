@@ -1,0 +1,230 @@
+{
+ "title": "Compiler team in aij (branch pdlc, d37efca): one task through the gates",
+ "subtitle": "each box says who does the step · right: the record it leaves · compared with the kit's compiler line",
+ "steps": [
+  {
+   "id": "task",
+   "title": "Task",
+   "sub": "you, in your own words, or a Jira ticket",
+   "kind": "person",
+   "file": {
+    "name": "plan.md",
+    "note": "Ticket: <KEY>, read from Jira"
+   }
+  },
+  {
+   "id": "inv",
+   "title": "Investigate, for a bug",
+   "sub": "investigator · route research",
+   "file": {
+    "name": "investigation.md · findings.md",
+    "note": "Result: …; later research starts from it",
+    "fresh": true
+   }
+  },
+  {
+   "id": "route",
+   "title": "Choose the route",
+   "sub": "taskmaster: research, hotfix, quick, …",
+   "kind": "changed",
+   "file": {
+    "name": "plan.md · worklog.md",
+    "note": "Route: … — reason (floor: …)"
+   }
+  },
+  {
+   "id": "brief",
+   "title": "Plan",
+   "sub": "taskmaster: intake brief, or mini-brief",
+   "file": {
+    "name": "plan.md",
+    "note": "AC1, AC2 … each with its check"
+   }
+  },
+  {
+   "id": "design",
+   "title": "Design",
+   "sub": "architect · not on the quick route",
+   "kind": "skipped",
+   "file": {
+    "name": "architecture.md",
+    "note": "+ contract between repositories"
+   }
+  },
+  {
+   "id": "dreview",
+   "title": "Design review",
+   "sub": "censor · not on the quick route",
+   "kind": "skipped",
+   "file": {
+    "name": "censor_NNN.md",
+    "note": "verdict, issues"
+   }
+  },
+  {
+   "id": "gate1",
+   "title": "Gate 1: your approval",
+   "sub": "before any code",
+   "kind": "person",
+   "file": {
+    "name": "worklog.md",
+    "note": "USER-APPROVED — your words or SD-n"
+   }
+  },
+  {
+   "id": "build",
+   "title": "Build a subtask",
+   "sub": "developer builds and commits",
+   "file": {
+    "name": "commits · change_map.md",
+    "note": "size, floor, repos, rules touched"
+   }
+  },
+  {
+   "id": "reviews",
+   "title": "Two reviews of the subtask",
+   "sub": "reviewer: code · censor: against plan",
+   "kind": "added",
+   "file": {
+    "name": "review_NNN.md · censor_NNN.md",
+    "note": "problems found"
+   }
+  },
+  {
+   "id": "test",
+   "title": "Test the subtask",
+   "sub": "tester runs the tests",
+   "kind": "added",
+   "file": {
+    "name": "testing_NNN.md",
+    "note": "Criterion ACn · Rule INV-n: kept"
+   }
+  },
+  {
+   "id": "final",
+   "title": "Final run",
+   "sub": "tester · strict route only",
+   "kind": "skipped",
+   "file": {
+    "name": "testing_NNN.md",
+    "note": "strict: every criterion, none waiting"
+   }
+  },
+  {
+   "id": "closing",
+   "title": "Closing review",
+   "sub": "censor, the whole work",
+   "kind": "missing",
+   "file": {
+    "name": "review of the whole",
+    "note": "not kept yet",
+    "kind": "missing"
+   }
+  },
+  {
+   "id": "gate2",
+   "title": "Gate 2: release go",
+   "sub": "you · strict route only",
+   "kind": "person",
+   "file": {
+    "name": "worklog.md",
+    "note": "Release go — your words or SD-n"
+   }
+  },
+  {
+   "id": "report",
+   "title": "Final report; you merge",
+   "sub": "taskmaster reports · Jira comment, your OK",
+   "file": {
+    "name": "worklog.md · lessons_learned.md",
+    "note": "Receipt · How the cycle went, if you want",
+    "fresh": true
+   }
+  },
+  {
+   "id": "gate3",
+   "title": "Gate 3: result accepted",
+   "sub": "hardly applies: work ends at a merge",
+   "kind": "missing"
+  }
+ ],
+ "loops": [
+  {
+   "from": "dreview",
+   "to": "design",
+   "label": "FAIL: revise",
+   "color": "orange",
+   "side": "inner"
+  },
+  {
+   "from": "gate1",
+   "to": "brief",
+   "label": "changes:\nfix the\nplan",
+   "color": "blue"
+  },
+  {
+   "from": "test",
+   "to": "build",
+   "label": "problem:\nback to\ndeveloper"
+  },
+  {
+   "from": "test",
+   "to": "build",
+   "side": "inner",
+   "dashed": true,
+   "label": "next subtask"
+  }
+ ],
+ "returns": {
+  "from": [
+   "gate1",
+   "gate2"
+  ],
+  "to": [
+   "brief"
+  ],
+  "label": "3rd rejection at a gate: back to the plan"
+ },
+ "legend": {
+  "changed": "new on branch pdlc: the route decides which steps run",
+  "added": "a step the compiler line adds to the standard cycle",
+  "skipped": "a step some routes skip (named in the box)",
+  "missing": "in the kit's compiler line, not here yet"
+ },
+ "notes": [
+  {
+   "text": "the workflow (records check, routes, findings, worklog tool) is the base profile workflow; the team's profile proj adds agents, skills, image, repositories",
+   "fresh": true
+  },
+  {
+   "text": "Jira (team's mcp-atlassian): investigator, architect, developer, perf-analyst read tickets; reviewer, censor, tester do not"
+  },
+  {
+   "text": "only the taskmaster comments: at approval and at the receipt, each after your OK → worklog.md: Jira comment: …"
+  },
+  {
+   "text": "your choice in opencode.local.json: no posting, after your OK (default), or without asking"
+  },
+  {
+   "text": "postmortem.md only for a failure: after a hotfix, a defect that got past the team, or on your request",
+   "fresh": true
+  },
+  "the team's own file names: lessons_learned.md (task and project), plan.md § Provenance",
+  "findings.md, standing_decisions.md, invariants.md: written only by proj tools, which set the IDs and format",
+  "rules that are expensive to break: PROJ_HOME/invariants.md, rechecked whenever a change map touches them",
+  "work for upstream (OpenJDK, LLVM): plan.md § Provenance — origin, license, AI involvement, the upstream's policy",
+  "hotfix route: What breaks / Way back, one go, both reviews, quick tests; Debt: lines with owner and date; postmortem.md",
+  {
+   "text": "research route: search proj_findings first; a finding holds for its setup — reused where it matches, measured again where it differs",
+   "fresh": true
+  },
+  "records check (proj_check_task) before every step: a missing record blocks the step",
+  "between tasks, when due: /process-review — friction notes and numbers across tasks →",
+  "      proposals you decide → PROJ_HOME/lessons_learned.md, each change checked for its effect later",
+  "standing decisions: you approve a kind of work once, e.g. quick fixes (proj_add_standing_decision)",
+  "a criterion is waived only in your words; approving the work does not waive it",
+  "2nd design FAIL: the decision goes to you · same failure twice needs new evidence or your word",
+  "every stop is recorded in worklog.md as STOP: …"
+ ],
+ "fresh_label": "changed since the last diagrams (1b77e35 → d37efca, three steps)"
+}

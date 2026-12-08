@@ -1,0 +1,292 @@
+{
+ "title": "Where the compiler team in aij stands against the kit's compiler line",
+ "subtitle": "Reference: three-gate-cycle v17 with the compiler profile (methodology 1.1). Compared: the team's own set in aij, branch <code>pdlc</code> at <code>d37efca</code>, with its own names.",
+ "columns": [
+  "Cycle step",
+  "Kit, compiler profile",
+  "Compiler team in aij (pdlc)"
+ ],
+ "widths": [
+  "240px",
+  "330px",
+  "1fr"
+ ],
+ "rows": [
+  {
+   "step": "Task and path",
+   "sub": "by possible harm",
+   "cells": [
+    "lead · four paths: normal, research, hotfix, strict; <code>critical_paths</code>",
+    {
+     "kind": "changed",
+     "tag": "PARTLY",
+     "html": "<code>taskmaster</code> · <code>proj-routes</code>: research, hotfix, quick, standard, strict (first that fits); path floors in <code>proj_env.yaml</code> <code>process:</code>, lists still empty; no registry check"
+    }
+   ]
+  },
+  {
+   "step": "Task tracker (Jira)",
+   "sub": "ticket · comments",
+   "cells": [
+    "not in the kit; <code>autonomy</code>: anything sent outside, a tracker included, needs the owner's word",
+    {
+     "kind": "new",
+     "tag": "NEW",
+     "html": "the team's mcp-atlassian server; <code>Ticket: &lt;KEY&gt;</code> in <code>plan.md</code>; <code>investigator</code>, <code>architect</code>, <code>developer</code>, <code>perf-analyst</code> read; only <code>taskmaster</code> comments, at approval and receipt, each after your OK (your choice: none, ask, or without asking); no status moves; recorded as <code>Jira comment:</code> lines"
+    }
+   ]
+  },
+  {
+   "step": "Research, if unclear",
+   "sub": "finding.md",
+   "cells": [
+    "<code>investigator</code>, <code>perf-analyst</code> · finding + shared findings log",
+    {
+     "kind": "ok",
+     "fresh": true,
+     "html": "research route: <code>investigator</code>, <code>perf-analyst</code> with a <code>Result:</code> line; <code>proj_findings</code> searches <code>findings.md</code> first — a finding is a starting point: reused where its setup matches, measured again where it differs or decides something; rows added only by <code>proj_add_finding</code>, withdrawn by <code>proj_set_finding_state</code>"
+    }
+   ]
+  },
+  {
+   "step": "Contract",
+   "sub": "decision.md / plan.md",
+   "cells": [
+    "lead · goal, criteria with a check each, worst case, way back",
+    {
+     "kind": "ok",
+     "html": "intake brief in <code>plan.md</code>; criteria with IDs and a check each (<code>AC1: … — check: …</code>); quick: mini-brief, other findings as follow-ups; strict: worst case and way back"
+    }
+   ]
+  },
+  {
+   "step": "2a · Contract review",
+   "sub": "before gate 1",
+   "cells": [
+    "<span class=\"tag sw\">ON</span><code>censor</code>, normal and strict; a mini-task skips it",
+    {
+     "kind": "ok",
+     "html": "<code>censor</code> design review on standard and strict; quick skips it; after 2 FAILs the decision goes to you"
+    }
+   ]
+  },
+  {
+   "step": "Gate 1 · what we do",
+   "sub": "gate-1.md / worklog.md",
+   "gate": true,
+   "cells": [
+    "owner or standing decision; signed: who, on what authority, what is unchecked",
+    {
+     "kind": "ok",
+     "html": "you approve; the record says who and on what authority: <code>USER-APPROVED — user: \"…\"</code>, <code>— standing decision SD-n</code> or <code>— assignment</code>; standing decisions recorded only by <code>proj_add_standing_decision</code> with your words"
+    }
+   ]
+  },
+  {
+   "step": "Design and plan",
+   "sub": "architecture.md",
+   "cells": [
+    "<code>architect</code>",
+    {
+     "kind": "ok",
+     "html": "<code>architect</code> on standard and strict; none on quick"
+    }
+   ]
+  },
+  {
+   "step": "Build and author's checks",
+   "sub": "commits",
+   "cells": [
+    "<code>developer</code>; change map by the lead",
+    {
+     "kind": "ok",
+     "html": "<code>developer</code> per subtask; <code>proj_change_map</code> writes <code>change_map.md</code> from git before the reviews: size, floor, repositories, rules touched; the records check stops a change above its route"
+    }
+   ]
+  },
+  {
+   "step": "Independent review",
+   "sub": "review_NNN · censor_NNN",
+   "cells": [
+    "every part twice: <code>reviewer</code> and <code>censor</code>",
+    {
+     "kind": "ok",
+     "html": "the same, on every route"
+    }
+   ]
+  },
+  {
+   "step": "Test each part",
+   "sub": "testing_NNN.md",
+   "cells": [
+    "<code>tester</code>",
+    {
+     "kind": "ok",
+     "html": "<code>tester</code> per subtask, on every route"
+    }
+   ]
+  },
+  {
+   "step": "5a · Run on the final revision",
+   "sub": "measure.md",
+   "cells": [
+    "<span class=\"tag sw\">ON</span><code>tester</code>; a status for every criterion",
+    {
+     "kind": "changed",
+     "tag": "PARTLY",
+     "html": "every criterion gets a status before the report (<code>Criterion AC1: passed — …</code>); the final run is on the strict route only, where nothing may wait"
+    }
+   ]
+  },
+  {
+   "step": "Closing review",
+   "sub": "review.md",
+   "cells": [
+    "<code>censor</code> reviews the whole range",
+    {
+     "kind": "missing",
+     "tag": "MISSING",
+     "html": "not yet"
+    }
+   ]
+  },
+  {
+   "step": "Gate 2 · ready to release",
+   "sub": "gate-2.md / worklog.md",
+   "gate": true,
+   "cells": [
+    "owner or standing decision",
+    {
+     "kind": "changed",
+     "tag": "PARTLY",
+     "html": "strict only: <code>Release status: USER-APPROVED — &lt;who&gt;</code>, no criterion waiting; otherwise the final report"
+    }
+   ]
+  },
+  {
+   "step": "Release and receipt",
+   "sub": "receipt.md / worklog.md",
+   "cells": [
+    "<code>releaser</code>: what went out, how to undo",
+    {
+     "kind": "changed",
+     "html": "agents cannot push or merge; you merge; the report step appends the receipt to <code>worklog.md</code> itself (<code>Receipt:</code> line): route, who approved, every criterion with evidence, follow-ups and gaps; the receipt names the ticket, and goes there as a comment after your OK"
+    }
+   ]
+  },
+  {
+   "step": "Gate 3 · result accepted",
+   "sub": "gate-3.md",
+   "gate": true,
+   "cells": [
+    "owner or authorized party",
+    {
+     "kind": "missing",
+     "html": "hardly applies: the team's work ends at your merge"
+    }
+   ]
+  },
+  {
+   "step": "Records check",
+   "sub": "before each step",
+   "cells": [
+    "<code>check_work.py</code>: required record per step, gate authority, criterion statuses",
+    {
+     "kind": "ok",
+     "html": "<code>proj_check_task</code>: route, approvals and who approved, criteria and their statuses, verdicts, stops and files per step; on the report step appends the receipt to <code>worklog.md</code>; warns on a second Jira comment at a point or one on another ticket"
+    }
+   ]
+  },
+  {
+   "step": "Stop rules",
+   "sub": "returning work",
+   "cells": [
+    "3rd rejection → contract; same failure twice stops the method",
+    {
+     "kind": "ok",
+     "html": "the same, plus <code>design_review_rounds</code> (2); each stop recorded as <code>STOP:</code> in <code>worklog.md</code>"
+    }
+   ]
+  },
+  {
+   "step": "Hotfix and failure review",
+   "sub": "failure.md / postmortem.md",
+   "cells": [
+    "<code>hotfix-path</code>: gates 1+2 in one, debt with owner and date; <code>failure-analyst</code>",
+    {
+     "kind": "ok",
+     "fresh": true,
+     "html": "hotfix route: <code>What breaks:</code> / <code>Way back:</code>, one <code>Hotfix status:</code> go, both reviews, quick tests; <code>Debt:</code> lines, overdue shown to you; <code>postmortem.md</code> only for failures (after a hotfix, an escaped defect, or on your request); how the cycle went goes to <code>lessons_learned.md</code>"
+    }
+   ]
+  },
+  {
+   "step": "Process review",
+   "sub": "friction.md / lessons_learned.md",
+   "cells": [
+    "<code>process-keeper</code>: every 10 works or 2 weeks",
+    {
+     "kind": "ok",
+     "html": "<code>proj_process_review</code>: due every 10 closed tasks or 14 days, or when notes in two tasks blame the same agent or skill; <code>/process-review</code> by <code>taskmaster</code>: proposals you decide, kept in <code>PROJ_HOME/lessons_learned.md</code> with an effect check per change"
+    }
+   ]
+  },
+  {
+   "step": "Costly rules registry",
+   "sub": "invariants/",
+   "cells": [
+    "<code>invariant-keeper</code>, <code>check_registry.py --touched</code>",
+    {
+     "kind": "changed",
+     "tag": "PARTLY",
+     "html": "<code>PROJ_HOME/invariants.md</code>: rule, level, paths, check, owner; added or replaced only by <code>proj_add_rule</code> with your words; touched rules need <code>Rule INV-n: kept — …</code>; no rules entered yet, no search for new places of the same kind"
+    }
+   ]
+  },
+  {
+   "step": "Repositories and provenance",
+   "sub": "contracts · provenance",
+   "cells": [
+    "<code>interface-contract</code>: owner, version, consumers, scenario; <code>code-provenance</code>",
+    {
+     "kind": "ok",
+     "html": "a change across repositories needs the design's <code>Contract between repositories</code> and is never quick; <code>Upstream:</code> work needs a <code>## Provenance</code> section in <code>plan.md</code>"
+    }
+   ]
+  },
+  {
+   "step": "Core and team profile",
+   "sub": "what other teams reuse",
+   "fresh": true,
+   "cells": [
+    "one core cycle; per-line profiles (compiler line) switch parts on and name the executors",
+    {
+     "kind": "ok",
+     "fresh": true,
+     "html": "base profile <code>workflow</code>: <code>mcp_proj</code> (records check, findings, change map), routes, the worklog tool, <code>/process-review</code>; <code>proj</code> (compiler team) includes it and adds agents, skills, image, repositories and its <code>proj_env.yaml</code> template; each workspace remembers its profile (ADR-012)"
+    }
+   ]
+  }
+ ],
+ "bands": [
+  {
+   "kind": "k",
+   "html": "<b>Kept from the kit's ideas:</b> strictness per task with a floor only you can lower, your approval before any code with who and on what authority, two independent reviews and a test per part, a status per criterion, stop rules, research and hotfix paths with a shared findings log, friction notes."
+  },
+  {
+   "kind": "c",
+   "html": "<b>Different by decision:</b> the team's own names and records (<code>taskmaster</code>, <code>plan.md</code>, <code>worklog.md</code>, <code>postmortem.md</code> (failures only), <code>lessons_learned.md</code>, <code>USER-APPROVED</code>); shared logs and registers written by proj tools rather than fenced by edit permissions, no kit <code>conductor</code> or <code>process-keeper</code>: the <code>taskmaster</code> runs the review and you decide every change; settings in <code>proj_env.yaml</code>; the quick route has no closing review and no gate 2."
+  }
+ ],
+ "legend": {
+  "base": "kit, compiler profile",
+  "ok": "covered, in the team's own form",
+  "changed": "other form, or only partly",
+  "missing": "not there yet",
+  "tag_ON": "kit switch the profile turns on",
+  "tag_PARTLY": "part of it is missing",
+  "tag_MISSING": "step missing"
+ },
+ "footnote": "My reading of the team's cards and skills on branch pdlc against the kit v17 adapter; not measured on the team's model yet.",
+ "fresh_label": "changed since the last diagrams (1b77e35 → d37efca, three steps)"
+}
