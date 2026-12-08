@@ -75,10 +75,11 @@ Both images are based on `ubuntu:20.04` (focal) for binary compatibility
 with the build toolchain. The PPA `ubuntu-toolchain-r/test` is used for
 gcc-11. On newer base images, this may not be needed.
 
-### `aij_env`
+### `aij_*` environment components
 
-`aij up` reads the variables `aij_env` declares (`LLM_BASE_URL`,
-`LLM_API_KEY`, `OPENCODE_SERVER_PASSWORD`) from the environment and puts
+`aij up` reads the variables the selected `aij_*` components declare
+(`aij_opencode`: `OPENCODE_SERVER_PASSWORD`; `aij_gateway`: `LLM_BASE_URL`,
+`LLM_API_KEY`; `aij_jira`: the Jira variables) from the environment and puts
 them into `kube.yaml` (mode 0600). A `generate: true` variable that is unset
 gets a random value, kept in `.local/secrets/`. A missing required variable
 stops `aij up` with its `obtain` hint. The `pods` field is informational:

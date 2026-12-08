@@ -18,12 +18,11 @@ config_cache: dict[str, Any] | None = None
 
 
 def _find_config() -> Path:
-    """Discover proj_env.yaml via 4-tier lookup:
-    0. $PROJ_ENV_FILE (set by aij: the team template merged with the user's
-       proj_env.local.yaml)
+    """Discover proj_env.yaml via 3-tier lookup:
+    0. $PROJ_ENV_FILE (set by aij: the team template, the repos of the
+       selected repo_* components, and the user's proj_env.local.yaml)
     1. $PROJ_HOME/proj_env.yaml (env var override)
     2. $HOME/work/proj_env.yaml (default workspace)
-    3. bundled template at .opencode/mcp/proj-tools/proj_env.yaml.template (fallback)
     """
     # 0. Explicit file (aij)
     explicit = os.environ.get("PROJ_ENV_FILE", "")
@@ -47,14 +46,9 @@ def _find_config() -> Path:
         if p.exists():
             return p
 
-    # 3. Bundled template (backward compat, migration)
-    bundled = Path(__file__).resolve().parent.parent / "proj_env.yaml.template"
-    if bundled.exists():
-        return bundled
-
     raise FileNotFoundError(
-        "proj_env.yaml not found. Run setup.sh to create one at PROJ_HOME/proj_env.yaml, "
-        "or set PROJ_HOME env var."
+        "proj_env.yaml not found: aij sets PROJ_ENV_FILE; outside aij, put one at "
+        "PROJ_HOME/proj_env.yaml"
     )
 
 
