@@ -11,6 +11,9 @@ across tasks `proj_process_review` (`proj-workflow` →
 `proj_change_map` (writes `change_map.md` from git; registry format:
 `references/rules-registry.md`).
 
+The quick-route budget sums non-test lines and repository keys across the current
+implementation subtask maps at review, test, done and report.
+
 ## Toolchain
 
 - **Python**: managed by **uv** (`.python-version` pins 3.14). Do not invoke
