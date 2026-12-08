@@ -1,6 +1,6 @@
 ---
 name: pdlc-diagrams
-description: Draw the two PDLC diagrams for an agent set (here, the compiler team in aij) against the whole PDLC methodology — a flow of the full cycle (every step from task to gate 3 and learning, who does it, the record it leaves, loops back; covered / partly / skipped by some routes / missing) as SVG/PNG, and a methodology map (one row per section, what it asks, what the set does) as HTML/PNG — with the last step's changes marked in green. Use after any change to the team's process (a step, gate, record, route or agent role), and whenever someone asks where the agent set stands against the PDLC methodology.
+description: Draw the two PDLC diagrams for an agent set (here, the JDK team in aij) against the whole PDLC methodology — a flow of the full cycle (every step from task to gate 3 and learning, who does it, the record it leaves, loops back; covered / partly / skipped by some routes / missing) as SVG/PNG, and a methodology map (one row per section, what it asks, what the set does) as HTML/PNG — with the last step's changes marked in green. Use after any change to the team's process (a step, gate, record, route or agent role), and whenever someone asks where the agent set stands against the PDLC methodology.
 ---
 
 # PDLC diagrams: the full-cycle flow and the methodology map

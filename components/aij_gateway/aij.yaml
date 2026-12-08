@@ -1,4 +1,4 @@
-# The model gateway the compiler team's opencode-config_compiler uses ({env:LLM_BASE_URL}).
+# The model gateway the JDK team's opencode-config_jdk uses ({env:LLM_BASE_URL}).
 # A team with another gateway declares its own variables in its own aij_ component.
 apiVersion: aij/v1
 kind: AijEnv

@@ -1,5 +1,5 @@
 ---
-description: Writes code and unit tests for compiler projects. Builds and runs tests with the project's own toolchain.
+description: Writes code and unit tests for the JDK team's projects (OpenJDK VM, jcomp, llvm). Builds and runs tests with the project's own toolchain.
 mode: subagent
 temperature: 0.4
 permission:

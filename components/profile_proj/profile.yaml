@@ -8,7 +8,7 @@ spec:
     - profile_workflow
 
     # Opencode config and the team's proj_env.yaml.template
-    - opencode-config_compiler
+    - opencode-config_jdk
 
     # Pods (one image for agents and builds; code-server and the separate
     # build pod are available as components but not started by default)
@@ -17,7 +17,7 @@ spec:
     # Images (pulled in by the pods implicitly, but list for clarity)
     - image_opencode
 
-    # Compiler team agents
+    # JDK team agents
     - agent_taskmaster
     - agent_architect
     - agent_censor
@@ -61,6 +61,6 @@ spec:
     - repo_jcomp
     - repo_openjdk
 
-    # The model gateway (opencode-config_compiler's providers use it)
+    # The model gateway (opencode-config_jdk's providers use it)
     - aij_gateway
 

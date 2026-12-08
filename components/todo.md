@@ -5,7 +5,7 @@ partially implemented, or have open questions.
 
 ## MCP services
 
-`mcp_proj` is the compiler team's proj-tools server (`proj_env()` and
+`mcp_proj` is the JDK team's proj-tools server (`proj_env()` and
 friends), a uv workspace member. Its `mcp.json` fragment starts it with
 `uv run --project`; in the opencode pod `UV_PROJECT_ENVIRONMENT` keeps its
 venv inside the container, apart from the host's `.venv`.

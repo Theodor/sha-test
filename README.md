@@ -196,7 +196,7 @@ workspace (default `~/work`), which holds aij's state in `.aij/`.
 
 ## Profiles
 
-- `proj` (the default): the compiler team's eight agents (taskmaster,
+- `proj` (the default): the JDK team's eight agents (taskmaster,
   investigator, architect, censor, developer, reviewer, tester,
   perf-analyst), their skills and commands, the LLVM, jcomp and OpenJDK
   repositories and, when configured, Jira, on top of `workflow`. One

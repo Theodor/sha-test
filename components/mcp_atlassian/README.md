@@ -13,7 +13,7 @@ server is the team's, reached over streamable HTTP.
 
 Tool names are `atlassian_<tool>` (e.g. `atlassian_jira_get_issue`); the
 server name is this component's name. Which agent may use which tool is set
-in `opencode-config_compiler/opencode.json`: all `atlassian_*` tools are
+in `opencode-config_jdk/opencode.json`: all `atlassian_*` tools are
 denied, Jira reading is allowed for taskmaster, investigator, architect,
 developer and perf-analyst, and only the taskmaster may comment, after the
 operator's OK. How to change that: docs/guide/jira.md.

@@ -1,10 +1,10 @@
 {
- "title": "Where the compiler team in aij stands against methodology 1.1, chapter by chapter",
+ "title": "Where the JDK team in aij stands against methodology 1.1, chapter by chapter",
  "subtitle": "Reference: PDLC methodology 1.1 (agreed text), chapters 3–13. Compared: the team's set in aij, branch <code>pdlc</code> at <code>bf806e2</code>. The flow <code>2026-12-08b-aij-flow</code> shows the same cycle step by step.",
  "columns": [
   "Methodology section",
   "What it asks",
-  "Compiler team in aij (pdlc)"
+  "JDK team in aij (pdlc)"
  ],
  "widths": [
   "230px",

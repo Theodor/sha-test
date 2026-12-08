@@ -5,7 +5,7 @@ Not part of aij: nothing here is a component, nothing is rendered into the
 agents' configuration, and aij's checks and tests do not cover it.
 
 - [`pdlc-diagrams/`](pdlc-diagrams/SKILL.md) — two diagrams of the
-  compiler team's process against the whole PDLC methodology: the flow of
+  JDK team's process against the whole PDLC methodology: the flow of
   the full cycle and a map, section by section:
   instructions (usable as an agent skill), scripts, the original style
   examples, and the latest specs in `current/`.

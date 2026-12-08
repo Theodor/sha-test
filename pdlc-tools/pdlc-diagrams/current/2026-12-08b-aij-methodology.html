@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset="utf-8"><title>Where the compiler team in aij stands against methodology 1.1, chapter by chapter</title><style>
+<!doctype html><html><head><meta charset="utf-8"><title>Where the JDK team in aij stands against methodology 1.1, chapter by chapter</title><style>
 body{font-family:"DejaVu Sans",Arial,sans-serif;margin:0;padding:28px 34px;background:#fff;color:#1d1d1f;width:1240px}
 h1{font-size:23px;margin:0 0 4px} .sub{color:#555;font-size:14px;margin-bottom:18px}
 .g{display:grid;grid-template-columns:230px 360px 1fr;gap:7px 12px;align-items:stretch}
@@ -26,9 +26,9 @@ code{font-family:"DejaVu Sans Mono",monospace;font-size:12px;background:rgba(0,0
 .legend{margin-top:14px;font-size:13px;color:#444;line-height:1.9}
 .sq{display:inline-block;width:26px;height:14px;border-radius:4px;vertical-align:middle;margin-right:6px}
 </style></head><body>
-<h1>Where the compiler team in aij stands against methodology 1.1, chapter by chapter</h1>
+<h1>Where the JDK team in aij stands against methodology 1.1, chapter by chapter</h1>
 <div class="sub">Reference: PDLC methodology 1.1 (agreed text), chapters 3–13. Compared: the team's set in aij, branch <code>pdlc</code> at <code>bf806e2</code>. The flow <code>2026-12-08b-aij-flow</code> shows the same cycle step by step.</div>
-<div class="g"><div class="h">Methodology section</div><div class="h">What it asks</div><div class="h">Compiler team in aij (pdlc)</div>
+<div class="g"><div class="h">Methodology section</div><div class="h">What it asks</div><div class="h">JDK team in aij (pdlc)</div>
 <div class="s">Map of the whole system<small>ch. 3</small></div><div class="k">one page: the significant parts, links between them, who answers for each; shared limits</div><div class="c"><span class="tag part">PARTLY</span><code>project-map</code> skill and <code>proj_env.yaml</code> <code>repos:</code> with dependencies: where each repository is and which skill covers it; no owners, no shared limits</div>
 <div class="s">Contract at a joint<small>ch. 3 · interfaces</small></div><div class="k">a contract between parts, an owner of the joint, its consumers; a change mid-work as one new version both sides use</div><div class="c"><span class="tag part">PARTLY</span>section <code>Contract between repositories</code> in <code>architecture.md</code> when a change crosses repositories (required by the records check): what each side provides, old meets new, merge order, a cross-repository test as a criterion; no named owner of the joint, no rule for changing it mid-work</div>
 <div class="s">Several streams at once<small>ch. 3</small></div><div class="k">each stream keeps its own state; one end-to-end scenario across the parts</div><div class="c">one task at a time: subtasks run in order under the <code>taskmaster</code>; the cross-repository test is the end-to-end scenario</div>

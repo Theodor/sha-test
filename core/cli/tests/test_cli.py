@@ -610,11 +610,11 @@ def test_up_substitutes_env_and_keeps_generated_secret(
 
 
 _REPO = Path(__file__).resolve().parents[3]
-_LEGACY = _REPO / "components" / "opencode-config_compiler" / "legacy"
+_LEGACY = _REPO / "components" / "opencode-config_jdk" / "legacy"
 
 
 def _with_legacy_templates(components: Path) -> None:
-    dest = components / "opencode-config_compiler" / "legacy"
+    dest = components / "opencode-config_jdk" / "legacy"
     dest.mkdir(parents=True)
     for f in _LEGACY.iterdir():
         (dest / f.name).write_text(f.read_text())
