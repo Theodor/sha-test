@@ -142,6 +142,17 @@ tarball once with `tools/build-podman` and stages it on the shared tools directo
   reports it, `aij opencode` warns and offers a restart. `aij config` and
   `aij access` render into a scratch directory, never the live
   `.aij/rendered`. See `docs/guide/access.md`.
+- Profiles per workspace (ADR-012): `aij up PROFILE` writes
+  `$PROJ_HOME/.aij/profile` (and `profile` in `up.json`); `_pick_profile`
+  gives every command the workspace's profile, else `proj`. A profile change
+  restarts and removes the old profile's left-over pods.
+  `$AIJ_HOME/.local/pods.json` records the workspace and profile of each pod
+  aij started; `up` refuses another workspace's existing pods, `down` skips
+  them, `opencode` will not attach to them. `profile_workflow` is the
+  team-independent base; `proj_env.yaml.template` lives in the team's
+  `opencode-config_*` (one per profile) and `aij.catalog.projenv` writes its
+  `repos:` from the selected `repo_*` components. Env components: `aij_opencode`,
+  `aij_gateway`, `aij_jira`.
 - Before a restart, `aij up` (unless `--force`) checks whether opencode is in
   use: `GET /api/session/active` on the server (basic auth `opencode` and the
   server password) and the container's `ExecIDs` (attached `aij opencode`).

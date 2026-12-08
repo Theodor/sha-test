@@ -50,6 +50,11 @@ bootstrap and run the isolated Podman from `aij-podman` (`core/podman`, see
 [ADR-005](../adr/ADR-005.md)). Only `checkout` is still a stub that logs `not
 implemented yet` (error) and exits with code 1.
 
+`PROFILE` defaults to the workspace's profile (the last `aij up
+PROFILE`, recorded in `$PROJ_HOME/.aij/profile`), else `proj`. Pods belong
+to the workspace that started them: commands refuse to replace or attach to
+another workspace's pods ([ADR-012](../adr/ADR-012.md)).
+
 | Command | Arguments | Description |
 |---|---|---|
 | `aij init` | — | Install aij's Podman under `$AIJ_HOME` and verify OS requirements. On failure, prints a clean error with a link to [install.md](../guide/install.md). |
@@ -62,7 +67,7 @@ implemented yet` (error) and exits with code 1.
 | `aij down` | `[--force]` | Stop and remove the workspace's pods (asks first when opencode is in use); sessions, settings, images and the network stay. |
 | `aij sync` | `[PROFILE] [--force]` | The same as `aij up`. |
 | `aij checkout` | — | Not implemented yet: clone the project's repositories by hand (see the README). |
-| `aij opencode` | `[args...]` | Execute an opencode command (pass-through args). |
+| `aij opencode` | `[args...]` | Execute an opencode command (pass-through args); with none, the TUI. Starts the workspace's profile when opencode is not running. |
 | `aij podman` | `[args...]` | Run an isolated podman command (pass-through args; auto-installs podman and renders configs first). The podman binary is off-PATH and invoked by absolute path via `aij.podman.env.Podman.cmd`, so aij's Podman never clashes with the system Podman/Docker. e.g. `aij podman ps`, `aij podman images`. |
 
 `aij` with no subcommand prints help. Every invocation initialises core

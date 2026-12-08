@@ -8,7 +8,7 @@ time, so updates to the team's configuration reach you, and your changes stay.
 | File | Overrides | Format |
 |---|---|---|
 | `opencode.local.json` | OpenCode's `opencode.json` | OpenCode 2.x JSON, same keys |
-| `proj_env.local.yaml` | `proj_env.yaml` (repos, builds) | YAML, same keys |
+| `proj_env.local.yaml` | `proj_env.yaml`: the team's template plus the profile's repositories (from its `repo_*` components) | YAML, same keys |
 | `access.local.yaml` | what the agents can see and write | YAML, path: mode ([access.md](access.md)) |
 
 Each file uses the format of the file it overrides, so snippets from OpenCode's

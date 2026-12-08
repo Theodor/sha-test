@@ -169,10 +169,17 @@ workspace (default `~/work`), which holds aij's state in `.aij/`.
 
 - `proj` (the default): the compiler team's eight agents (taskmaster,
   investigator, architect, censor, developer, reviewer, tester,
-  perf-analyst), their skills and commands, the proj MCP tools, the
-  session-state plugin and, when configured, Jira. One opencode pod whose
-  image also builds LLVM, jcomp and OpenJDK. A code-server pod and a separate
-  build pod exist as components but are not started.
+  perf-analyst), their skills and commands, the LLVM, jcomp and OpenJDK
+  repositories and, when configured, Jira, on top of `workflow`. One
+  opencode pod whose image also builds the three. A code-server pod and a
+  separate build pod exist as components but are not started.
+- `workflow`: the team-independent part every team's profile includes
+  (records checks, routes, findings, the worklog tool). Not run on its own.
+
+`aij up <profile>` starts a profile and the workspace remembers it: later
+commands without a profile use it. One machine runs one workspace's pods at
+a time; `aij up` in a second workspace says which one runs and how to stop
+it. A new team's profile: [ADR-012](docs/adr/ADR-012.md).
 
 ## How it works
 
