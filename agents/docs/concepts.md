@@ -8,8 +8,8 @@ selectable **component**. Every component lives in its own directory under
 A **profile** selects which components are active for a given task. AIJ resolves
 the full transitive closure, renders the selected set into concrete
 configuration (a concatenated Kubernetes YAML file for Podman, an
-`opencode.json`, a symlinked `.opencode/` file tree, and an MCP group selection
-file), builds any required images, and runs it in Podman.
+`opencode.json` containing the selected MCP servers, and a symlinked
+`.opencode/` file tree), builds any required images, and runs it in Podman.
 
 ## Component discovery
 
@@ -83,7 +83,7 @@ component self-contained: one directory, one component, all of its metadata.
 ### MCP components
 
 An `mcp_$name` directory holds a single MCP server that opencode connects to
-directly. Every `mcp_$name` has an `mcp.json` fragment — a single entry from
+directly. Every `mcp_$name` supplies an `mcp.json` object fragment — a single entry from
 opencode's `mcp` config section. The profile selects it; aij merges it into
 the rendered `opencode.json` `mcp` section so opencode launches and manages
 the server itself (e.g. a remote server like `context7`, or a local stdio
@@ -117,7 +117,7 @@ spec:
     - skill_llvm-build     # opencode skill (file)
     - mcp_build            # MCP tool group (Python package)
     - mcp_context7         # MCP server (external)
-    - opencode_default     # base opencode config
+    - opencode-config_compiler  # base OpenCode config
     - repo_llvm            # git submodule
 ```
 
@@ -356,18 +356,17 @@ added).
 
 ## Validation
 
-`aij check` verifies the entire catalog without rendering or starting
-containers:
+`aij check` checks the catalog and renders the selected workspace configuration in a temporary directory.
 
 | Check                | Description                                                                                                                  |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | Parse                | All component files parse in their native format                                                                              |
 | Schema               | aij-custom kinds (`profile`, `repo`, `image`) validate against the pydantic models                                              |
-| Reference resolution | Every `$kind_$name` in profile `spec.dependencies` and every k8s manifest reference field (image, configMap, secret, PVC) resolves to an existing component |
+| Reference resolution | Explicit profile and repository dependencies must exist. Native references add edges when they match catalog entries. |
 | No cycles            | The full dependency graph (profiles + k8s manifest references) is acyclic                                                          |
 | Opencode base        | A profile that includes a pod running opencode selects exactly one `opencode-config_$name`                                           |
-| MCP config           | Every `mcp_$name` has an `mcp.json`                                                                                          |
-| Pod images           | Container `image:` fields referencing an `image_$name` component are in the transitive closure (warning if missing)          |
+| MCP config           | Every `mcp_$name` supplies an `mcp.json` object                                                                                          |
+| Pod images           | Container `image:` fields referencing an `image_$name` component are in the transitive closure when the catalog supplies that image          |
 | Native k8s kinds     | Native manifests use only kinds `podman kube play` supports (Pod, Deployment, PVC, ConfigMap, Secret, DaemonSet, Job); `Service`/`NetworkPolicy` rejected |
 | Host networking      | No selected pod manifest sets `hostNetwork: true`                                                                            |
 | File existence       | Every file-based component referenced by a profile exists on disk                                                            |

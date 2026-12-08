@@ -208,32 +208,7 @@ On every change:
 
 ## Status
 
-Early scaffold. Done: the thin shell bootstrap (`aij`, see `docs/adr/ADR-001.md`)
-and its integration tests; core OpenTelemetry + stdout logging and its unit
-tests (`docs/adr/ADR-002.md`); the Typer CLI with `init`/`check`/`podman`/`ls`/`up`
-implemented (Podman bootstrap wired via `aij-podman`, catalog listing + profile
-resolution via `aij-catalog`, opencode/kube rendering via `aij-opencode`/
-`aij-podman`) and the remaining subcommands (`down`/`sync`/`checkout`/`opencode`)
-(`checkout` remains an exit-1 stub), telemetry wired per invocation, and unit tests
-(`docs/adr/ADR-003.md`); the bundled Podman bootstrap + isolation package
-(`core/podman`, `aij-podman`) with unit tests, and the maintainer
-`tools/build-podman` download+repackage script (`docs/adr/ADR-005.md`);
-`aij.podman.kube` (kube.yaml rendering with `${PROJ_HOME}` substitution, image
-builds, `podman network create aij` + `podman kube play --network=aij`); the
-Docker-based cross-LTS (20.04, 22.04, 24.04) podman smoke tests
-(`test/integration/cross/run.sh`) that exercise the full `./aij podman`
-production path inside `--privileged` containers (bundled statically-linked
-tarball on all LTS); the component catalog package (`core/catalog`,
-`aij-catalog`) with component discovery (scan `components/` for `$kind_$name`
-dirs, parse aij-custom objects + native k8s manifests), dependency resolution
-(transitive closure + cycle detection, the ADR-004/007 foundation), profile
-selection (`aij.catalog.selection.resolve_profile`), and `aij ls` (lists all
-components with direct deps, pods first), covered by unit tests
-(`docs/adr/ADR-004.md`); the opencode config rendering package (`core/opencode`,
-`aij-opencode`) — `opencode.json` (base + `mcp_$name` merge) and the `.opencode/`
-relative-symlink tree — covered by unit tests. `aij up [PROFILE]` (default
-`proj`) runs the full load→resolve→render→build→play pipeline. Per `README.md`,
-forthcoming: `aij check` catalog validation, `aij down`/`sync`, ADR-007
-diff-based selective redeploy, MCP tool
-group packages (FastMCP servers with `mcp.json` fragments), and git submodule
-management (`aij checkout`).
+The CLI implements setup, inspection, profile lifecycle and OpenCode attach.
+Repository checkout remains deferred. The compiler profile includes its project
+MCP server, agent cards and workflow skills. The current restart policy and
+deferred selective redeploy are documented in [ADR-009](docs/adr/ADR-009.md).

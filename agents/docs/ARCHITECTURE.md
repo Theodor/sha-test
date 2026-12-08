@@ -7,7 +7,7 @@ AIJ configures and runs opencode and other development services in Podman.
 - **`aij` (repo root)** — a thin bash bootstrap. It ensures `$AIJ_HOME` is a
   clone of the remote, re-execs the in-repo copy when invoked from elsewhere
   (e.g. a shared launcher copy), bootstraps a pinned `uv` from a shared tools
-  directory (never system uv/python), and runs the Python CLI with
+  directory or a checksum-verified release, and runs the Python CLI with
   `UV_SYSTEM_CERTS=1 UV_MANAGED_PYTHON=1`. It contains no business logic.
 - **Python workspace** (`core/`) — all real logic, under the `aij.*` PEP 420
   namespace:
@@ -24,12 +24,14 @@ AIJ configures and runs opencode and other development services in Podman.
     so aij's Podman never clashes with the system Podman/Docker. Depends on
     `aij-core` only for the shared stdout logger (`aij.core.logging`);
     everything else is stdlib.
-  - `aij-cli` (`core/cli/`) — the `aij` command (Typer). Depends on core and
-    podman; `init`/`check`/`podman` bootstrap and run the isolated Podman.
+  - `aij-catalog` resolves profiles and validates component dependencies,
+    payloads and native workloads.
+  - `aij-opencode` renders the selected agent tree and configuration.
+  - `aij-cli` orchestrates setup, validation, previews and pod lifecycle.
 - **Component catalog** (`components/`) — every component is a directory named
   `$kind_$name` (e.g. `pod_opencode`, `agent_coder`, `mcp_build`).
   Profiles select components; aij renders the selected set and runs it in
-  Podman. MCP tool group packages, when added, live here as `components/mcp_*`.
+  Podman. The `mcp_proj` package serves the workflow tools over stdio.
 
 ## Concepts
 
@@ -49,15 +51,15 @@ Architecture decisions are recorded as ADRs under `docs/adr/`:
 
 - [ADR-001: Thin shell bootstrap, all logic in Python](adr/ADR-001.md) —
   _Accepted._ Minimal shell, testable, deterministic; a pinned `uv` is
-  self-provisioned from a shared tools copy and downloads its own Python; the
+  provisioned from a shared copy or verified download and installs its own Python; the
   launcher copy is a pure launcher that re-execs the in-repo script.
 - [ADR-002: OpenTelemetry and logging](adr/ADR-002.md) — _Accepted._ Core owns
   a single `aij` logger (stdout, minimally colored) bridged to local OTel
   trace/metric/log providers; export is OTLP/HTTP only when an endpoint is
   configured, with no console/stdout fallback.
 - [ADR-003: CLI framework — Typer](adr/ADR-003.md) — _Accepted._ The `aij`
-  command is a Typer app with the README's seven subcommands as exit-1 stubs;
-  a Typer callback wires telemetry on every invocation.
+  command uses Typer. A callback initializes telemetry on each invocation.
+  The [CLI reference](reference/cli.md) covers the implemented commands.
 - [ADR-004: Component catalog, rendering, and Podman runtime](adr/ADR-004.md)
   — _Accepted._ One discovery source (`components/$kind_$name/`); kind-prefixed
   identity with reusable names; implicit k8s manifest dependencies (image,
@@ -84,12 +86,8 @@ Architecture decisions are recorded as ADRs under `docs/adr/`:
   by Kubernetes `Service` (unsupported by `kube play`). `hostNetwork: true` is
   rejected; co-location uses multi-container pods.
 - [ADR-007: Selective redeploy — diff-based reconciliation](adr/ADR-007.md) —
-  _Accepted, not built; deferred by ADR-009._ `aij sync` re-renders, hashes each object, and compares against
-  the previous render (`.hashes.json`). It shows what changed and prompts to
-  recreate only the affected pods and their graph dependents (ConfigMap/Secret
-  changes cascade to referencing pods). Image digests and running pods are
-  queried from podman live state, not from a separate snapshot. `--force` falls
-  back to a full `--replace`.
+  _Deferred by ADR-009._ The proposal describes per-object fingerprints and
+  selective restarts. The current lifecycle restarts the selected profile.
 
 - [ADR-008: Separate the harness (AIJ_HOME) from the workspace
   (PROJ_HOME)](adr/ADR-008.md) — _Accepted._ `$AIJ_HOME` is aij's clone
@@ -101,8 +99,8 @@ Architecture decisions are recorded as ADRs under `docs/adr/`:
   lost](adr/ADR-009.md) — _Accepted._ `aij up` fingerprints what the pods
   depend on (`$PROJ_HOME/.aij/up.json`) and restarts all of the profile's
   pods only when something changed, a pod is down or the access rules
-  drifted; it asks first only when opencode has active sessions or attached
-  terminals. `aij sync` is `aij up`; `aij down` stops the pods and keeps
+  drifted; a staged render preserves live state until approval. Active sessions,
+  attached terminals and unknown activity trigger confirmation. `aij sync` is `aij up`; `aij down` stops the pods and keeps
   sessions, images and the network.
 - [ADR-010: Jira through the team's mcp-atlassian server](adr/ADR-010.md) —
   _Accepted._ A config-only `mcp_atlassian` component connects to the team's

@@ -11,8 +11,7 @@ YAML inline. Removed — there are only ~3 aij-custom models (Profile,
 Repository, Image), so the export / publish / IDE-association pipeline is
 disproportionate.
 
-Instead: **all configs are type-checked.** `aij check` validates aij-custom
-kinds against the pydantic models directly (no JSON-schema export). Native
-Kubernetes manifests are validated by k8s tooling, not by aij. The pydantic
-discriminated union (drives parsing) and the `apiVersion` guard (schema-drift
-migration path) remain.
+AIJ validates custom kinds with Pydantic and rejects unsupported API
+versions. For native manifests it checks supported workload kinds and
+host networking, then extracts component references. Podman handles
+runtime validation when it plays the rendered manifests.

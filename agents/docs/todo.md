@@ -6,6 +6,10 @@
 > `opencode.json` + `.opencode/` + `kube.yaml`, builds images, and runs
 > `podman kube play --network=aij`. Kept as a design record.
 
+The scope below records the original implementation milestone. Current
+catalog validation, environment injection and whole-profile lifecycle are
+described in the [architecture overview](ARCHITECTURE.md).
+
 Implement `./aij up [PROFILE]` (default profile `proj`) end-to-end: resolve a
 profile, render `opencode.json` + `.opencode/` symlinks + `kube.yaml`, build
 selected images, and run them in Podman. See `docs/concepts.md` §Rendering

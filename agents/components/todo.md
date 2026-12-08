@@ -10,9 +10,8 @@ friends), a uv workspace member. Its `mcp.json` fragment starts it with
 `uv run --project`; in the opencode pod `UV_PROJECT_ENVIRONMENT` keeps its
 venv inside the container, apart from the host's `.venv`.
 
-Open: `proj_env()` reads `proj_env.yaml` (or its bundled template), not
-the `repo_$name` components, so the two can disagree (today jcomp's
-fastdebug flavor is only in `repo_jcomp`).
+The team's selected repository components supply the generated `repos:` section
+of the workspace configuration that `proj_env()` reads.
 
 ## Implemented — aij rendering pipeline
 
@@ -37,22 +36,15 @@ implemented in the Python CLI (`aij up [PROFILE]`, default `proj`):
 - **Podman runtime**: `podman network create aij`, `podman kube play
   --network=aij` — **done**.
 - **`aij up`**: the full load→resolve→render→build→play pipeline — **done**.
-- **Templating** (D3): `${PROJ_HOME}` substitution on kube.yaml hostPaths —
-  **done** (PROJ_HOME only; broader env-var expansion is future work).
+- The CLI substitutes the workspace, kit and resolved environment values
+  into the manifests. The OpenCode pod receives its declared variables.
+- `aij check` validates the catalog and the workspace. `aij down` stops
+  the workspace pods. `aij sync` reconciles the whole selected profile.
 
-## Not yet implemented — aij rendering pipeline
+## Deferred work
 
-The following features are designed (see `docs/concepts.md`, ADR-004,
-ADR-006, ADR-007) but not yet implemented in the Python CLI:
-
-- **`aij check`**: catalog validation (parse, schema, reference
-  resolution, no cycles, MCP config, pod images, native k8s kinds,
-  host networking, file existence, symlink integrity).
-- **`aij down`/`sync`**: teardown and ADR-007 diff-based selective redeploy.
-- **AijEnv env-var injection** into pods.
-- **`aij checkout`**: git submodule management for `repo_$name` components.
-- **MCP tool group packages** (FastMCP servers with `mcp.json` fragments) —
-  see the MCP section above.
+Repository checkout and per-pod selective redeployment remain deferred.
+[ADR-009](../docs/adr/ADR-009.md) describes the active lifecycle.
 
 ## Partially implemented — components with caveats
 
