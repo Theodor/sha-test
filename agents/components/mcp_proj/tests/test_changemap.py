@@ -14,7 +14,7 @@ TODAY = date(2026, 12, 6)
 REGISTRY = (
     "# Rules\n\n## INV-1: long shift counts are masked to 6 bits\n"
     "- Level: critical\n- Paths: jcomp/src/fold.c\n- Check: make test (fold.t)\n"
-    "- Owner: compiler lead\n\n## INV-2: the IR printer is stable\n- Paths: jcomp/src/print/**\n"
+    "- Owner: JDK lead\n\n## INV-2: the IR printer is stable\n- Paths: jcomp/src/print/**\n"
 )
 
 

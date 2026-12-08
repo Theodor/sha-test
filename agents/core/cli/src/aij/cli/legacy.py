@@ -5,7 +5,7 @@ people edited the copies: ``$PROJ_HOME/proj_env.yaml`` and
 ``$PROJ_HOME/opencode.json``. aij uses neither (the pod ignores a workspace
 ``opencode.json``; the MCP server reads aij's rendered ``proj_env.yaml``).
 This module compares each copy with the compiler-agents template it came
-from (kept in ``opencode-config_compiler/legacy/``) and returns only the
+from (kept in ``opencode-config_jdk/legacy/``) and returns only the
 local changes.
 
 - ``proj_env.yaml`` has the same format in aij, so its changes are exactly
@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 
     _Loader = Callable[[str], dict[str, object]]
 
-LEGACY_DIR = ("opencode-config_compiler", "legacy")
+LEGACY_DIR = ("opencode-config_jdk", "legacy")
 PROJ_ENV_TEMPLATE = "compiler-agents-proj_env.yaml.template"
 OPENCODE_TEMPLATE = "compiler-agents-opencode.json.template"
 

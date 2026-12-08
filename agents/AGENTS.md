@@ -61,7 +61,8 @@ test/integration/cross/run.sh      # maintainer: cross-LTS Docker podman smoke t
 
 `$AIJ_HOME` is aij's own clone; `$PROJ_HOME` is the user's workspace, any
 directory of repositories, with aij's per-workspace state in `$PROJ_HOME/.aij/`
-(`rendered/`, `secrets/`, `opencode-data/`). See `docs/adr/ADR-008.md`.
+(`rendered/`, `secrets/`, `opencode-data/` with the sessions, `opencode-state/`).
+See `docs/adr/ADR-008.md`. `aij opencode` with only flags adds `--server`.
 
 `aij` (repo root) is a thin bash bootstrap. It ensures `$AIJ_HOME` is a clone
 of the remote, re-execs the in-repo copy when invoked from elsewhere (e.g. a

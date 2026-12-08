@@ -81,7 +81,7 @@ Any change must pass all gates below before committing. No exceptions.
    behavior change gets corresponding unit tests in `tests/`.
 3. **Update relevant docs** — keep this `AGENTS.md` and the
    the team's `proj_env.yaml.template` (in its `opencode-config_*` component,
-   e.g. `opencode-config_compiler`) comments in sync with the code.
+   e.g. `opencode-config_jdk`) comments in sync with the code.
 
 ## Conventions
 

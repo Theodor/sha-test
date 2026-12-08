@@ -42,11 +42,19 @@ spec:
       # The workspace and other host paths are added by aij from the access
       # rules (access.yaml here, $PROJ_HOME/access.local.yaml): see
       # docs/guide/access.md.
+      # Sessions (opencode.db) and OpenCode's state (TUI history) live in the
+      # workspace, so they survive restarts, aij down and image rebuilds.
       volumeMounts:
         - name: opencode-data
           mountPath: /root/.local/share/opencode
+        - name: opencode-state
+          mountPath: /root/.local/state/opencode
   volumes:
     - name: opencode-data
       hostPath:
         path: ${PROJ_HOME}/.aij/opencode-data
+        type: DirectoryOrCreate
+    - name: opencode-state
+      hostPath:
+        path: ${PROJ_HOME}/.aij/opencode-state
         type: DirectoryOrCreate

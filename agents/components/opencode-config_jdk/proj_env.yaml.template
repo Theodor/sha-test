@@ -1,4 +1,4 @@
-# proj_env.yaml — the compiler team's project environment, read by the proj
+# proj_env.yaml — the JDK team's project environment, read by the proj
 # MCP server's proj_env(). aij renders it on every `aij up`: this template,
 # the repos: section from the selected repo_* components, then the user's
 # proj_env.local.yaml. Exactly one selected component may carry a template.

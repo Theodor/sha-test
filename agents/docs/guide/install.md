@@ -26,7 +26,7 @@ the server first when it is not running.
   `/etc/subgid` ranges, and on hosts that restrict unprivileged user
   namespaces — Ubuntu 24.04 and later — an AppArmor profile for aij's Podman);
 - creates the workspace if it is missing (after asking);
-- asks once for each value the profile needs and has not got (for the compiler
+- asks once for each value the profile needs and has not got (for the JDK team's
   profile: `LLM_BASE_URL`, `LLM_API_KEY`), saving it under
   `$PROJ_HOME/.aij/secrets/` (mode 0600). An environment variable of the same
   name always takes precedence.

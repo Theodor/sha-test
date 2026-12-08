@@ -122,7 +122,7 @@ def jira_effect(agent: str, tool: str) -> str:
     """OpenCode's decision for an mcp-atlassian tool: the last matching rule wins,
     team rules first, then the agent's own (checked against OpenCode 2.4.3)."""
     config = json.loads(
-        (COMPONENTS / "opencode-config_compiler" / "opencode.json").read_text(encoding="utf-8")
+        (COMPONENTS / "opencode-config_jdk" / "opencode.json").read_text(encoding="utf-8")
     )
     rules = config["permissions"] + config["agents"].get(agent, {}).get("permissions", [])
     effect = "ask"  # no rule matches

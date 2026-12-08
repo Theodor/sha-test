@@ -136,6 +136,24 @@ def test_opencode_forwards_extra_args(fake_podman: FakePodman) -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("args", "tail"),
+    [
+        (["--continue"], "opencode --server http://127.0.0.1:4096 --continue"),
+        (["-s", "ses_1"], "opencode --server http://127.0.0.1:4096 -s ses_1"),
+        (["--standalone", "-c"], "opencode --standalone -c"),
+        (["--server", "http://x", "-c"], "opencode --server http://x -c"),
+        (["session", "list"], "opencode session list"),
+    ],
+)
+def test_opencode_adds_the_server_to_flags_only(
+    fake_podman: FakePodman, args: list[str], tail: str
+) -> None:
+    result = runner.invoke(app, ["opencode", *args])
+    assert result.exit_code == 0
+    assert fake_podman.calls()[-1].endswith(f"opencode-opencode {tail}")
+
+
 def test_opencode_starts_pods_when_not_running(
     fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -592,11 +610,11 @@ def test_up_substitutes_env_and_keeps_generated_secret(
 
 
 _REPO = Path(__file__).resolve().parents[3]
-_LEGACY = _REPO / "components" / "opencode-config_compiler" / "legacy"
+_LEGACY = _REPO / "components" / "opencode-config_jdk" / "legacy"
 
 
 def _with_legacy_templates(components: Path) -> None:
-    dest = components / "opencode-config_compiler" / "legacy"
+    dest = components / "opencode-config_jdk" / "legacy"
     dest.mkdir(parents=True)
     for f in _LEGACY.iterdir():
         (dest / f.name).write_text(f.read_text())
