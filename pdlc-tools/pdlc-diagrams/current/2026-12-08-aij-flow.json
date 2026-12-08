@@ -1,6 +1,6 @@
 {
  "title": "Compiler team in aij (branch pdlc, d37efca): one task through the gates",
- "subtitle": "each box says who does the step · right: the record it leaves · compared with the kit's compiler line",
+ "subtitle": "one task's cycle against the kit's compiler line · each box says who does the step · right: the record it leaves",
  "steps": [
   {
    "id": "task",
@@ -224,7 +224,8 @@
   "standing decisions: you approve a kind of work once, e.g. quick fixes (proj_add_standing_decision)",
   "a criterion is waived only in your words; approving the work does not waive it",
   "2nd design FAIL: the decision goes to you · same failure twice needs new evidence or your word",
-  "every stop is recorded in worklog.md as STOP: …"
+  "every stop is recorded in worklog.md as STOP: …",
+  "Scope: one task's cycle, as in the kit's compiler line. The rest of methodology 1.1 is in 2026-12-08-aij-methodology."
  ],
  "fresh_label": "changed since the last diagrams (1b77e35 → d37efca, three steps)"
 }

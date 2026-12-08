@@ -1,6 +1,6 @@
 {
  "title": "Where the compiler team in aij stands against the kit's compiler line",
- "subtitle": "Reference: three-gate-cycle v17 with the compiler profile (methodology 1.1). Compared: the team's own set in aij, branch <code>pdlc</code> at <code>d37efca</code>, with its own names.",
+ "subtitle": "Reference: three-gate-cycle v17 with the compiler profile (methodology 1.1). Compared: the team's own set in aij, branch <code>pdlc</code> at <code>d37efca</code>, with its own names. Scope: one task's cycle and the kit's shared logs; methodology 1.1 chapter by chapter is in the coverage map <code>2026-12-08-aij-methodology</code>.",
  "columns": [
   "Cycle step",
   "Kit, compiler profile",
@@ -287,6 +287,6 @@
   "tag_PARTLY": "part of it is missing",
   "tag_MISSING": "step missing"
  },
- "footnote": "My reading of the team's cards and skills on branch pdlc against the kit v17 adapter; not measured on the team's model yet.",
+ "footnote": "My reading of the team's cards and skills on branch pdlc against the kit v17 adapter (one task's cycle, not the whole methodology); not measured on the team's model yet.",
  "fresh_label": "changed since the last diagrams (1b77e35 → d37efca, three steps)"
 }

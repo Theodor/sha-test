@@ -1,12 +1,16 @@
 ---
 name: pdlc-diagrams
-description: Draw the two PDLC comparison diagrams for an agent set (here, the compiler team in aij) — a flow of one task through the gates (who does each step, the record it leaves, the loops back) as SVG/PNG, and an overlay table (each cycle step against the reference methodology, marked covered / other form / added / missing) as HTML/PNG — with the last step's changes marked in green. Use after any change to the team's process (a step, gate, record, route or agent role), and whenever someone asks where the agent set stands against the PDLC methodology.
+description: Draw the three PDLC comparison diagrams for an agent set (here, the compiler team in aij) — a flow of one task through the gates (who does each step, the record it leaves, the loops back) as SVG/PNG, an overlay of that cycle against the kit's compiler line, and a coverage map of the whole methodology chapter by chapter (each as HTML/PNG, marked covered / other form / partly / missing) — with the last step's changes marked in green. Use after any change to the team's process (a step, gate, record, route or agent role), and whenever someone asks where the agent set stands against the PDLC methodology.
 ---
 
-# PDLC diagrams: flow and overlay
+# PDLC diagrams: flow, overlay and methodology map
 
-Two diagrams describe where an agent set stands against the PDLC
-three-gate cycle:
+Three diagrams describe where an agent set stands against PDLC. The first
+two cover **one task's cycle**, compared with the three-gate-cycle kit's
+compiler line; the third covers **the whole methodology** (version 1.1,
+chapters 3–13), which is wider than one task: joints between parts,
+release in the target environment and gate 3, readiness and evidence,
+limits and data sent outside, learning, adoption, provenance.
 
 - **Flow** — one task from request to merge: a box per step saying **who**
   does it, the **record** (file) it leaves on the right, loops back for
@@ -14,8 +18,16 @@ three-gate cycle:
 - **Overlay** — a table: each cycle step, what the reference methodology
   does there, and what this agent set does, marked by kind (covered in its
   own form, other form, added, missing).
+- **Methodology map** — a table with one row per section of the
+  methodology: what it asks, and what this agent set does, marked covered,
+  partly, other form or missing. Same script and format as the overlay.
 
-Both are generated from JSON specs by the scripts in this skill's
+Never present the flow or the overlay as "the full PDLC cycle": their
+reference is the kit's one-task cycle. When someone asks how complete the
+set is against PDLC, the map answers it. Each diagram says its scope in
+its subtitle or notes.
+
+All three are generated from JSON specs by the scripts in this skill's
 directory (Python 3 standard library; PNGs need headless Chrome or
 Chromium). The latest specs are in `current/`; `examples/` holds the two
 original diagrams' specs (the style reference: regenerating them must look
@@ -31,9 +43,9 @@ specs and pictures in an output directory of your own, e.g.
 ## When to make them
 
 - After a change to the process: a step, gate, record, route or agent role
-  added, removed, reordered or changed. Regenerate both and mark what changed.
+  added, removed, reordered or changed. Regenerate all three and mark what changed.
 - When asked where the agent set stands against the methodology.
-- If a change does not alter either diagram (tooling, docs, refactoring),
+- If a change alters none of the diagrams (tooling, docs, refactoring),
   say the last ones still hold instead of making new ones.
 
 ## Steps
@@ -48,34 +60,46 @@ specs and pictures in an output directory of your own, e.g.
    - the profiles (`components/profile_*/profile.yaml`) and the ADRs
      (`docs/adr/`, ADR-011 for the workflow);
    - `git log` since the commit named in the last diagrams' title.
+   For the map, also the methodology text itself (PDLC methodology 1.1,
+   `pdlc-methodology-1.1-en.docx`, or the version the owner names; ask
+   where it is if you do not have it). The map's "What it asks" column is a
+   short reading of it; check a row against the text before you change its
+   mark, and add rows when the methodology adds sections.
    Use the team's own names everywhere (`taskmaster`, `plan.md`,
    `worklog.md`, `postmortem.md`, `lessons_learned.md`, …).
 2. **Start from the latest specs.** The newest pair in `$OUT` if there is
-   one, else `$SKILL/current/`. Copy both JSON files into `$OUT` under
-   today's date (`YYYY-MM-DD-aij-flow.json`, `…-aij-overlay.json`; add a
+   one, else `$SKILL/current/`. Copy the three JSON files into `$OUT` under
+   today's date (`YYYY-MM-DD-aij-flow.json`, `…-aij-overlay.json`,
+   `…-aij-methodology.json`; add a
    letter for a second set on one day: `2026-12-08b-…`). Keep the old pair:
    it shows the previous state.
 3. **Edit only what changed.**
-   - Update the commit in the flow `title` and the overlay `subtitle`.
+   - Update the commit in the flow `title` and the overlay and map
+     `subtitle`.
    - Remove every old `"fresh": true` (marks belong to one step only).
    - Change or add steps, records, notes, rows, cells for this step and set
      `"fresh": true` on each (see "Mark what changed").
-   - Set `"fresh_label"` at the top of both specs to one short line:
+   - Set `"fresh_label"` at the top of each spec to one short line:
      `"changed in the last step: <what> (<commit>)"`. Long labels are cut
      off in the legend; keep it under ~80 characters.
-   - The overlay's reference column (the methodology) does not change with
-     the agent set; leave it unless the reference itself changed.
+   - The reference columns (the kit in the overlay, the methodology in the
+     map) do not change with the agent set; leave them unless the
+     reference itself changed.
+   - Keep the three consistent: a step the flow shows as missing is not
+     "covered" in the map, and the other way round.
 4. **Generate and render** (in `$OUT`):
    ```sh
    python3 "$SKILL/scripts/flow_svg.py"     <date>-aij-flow.json    <date>-aij-flow.svg
    python3 "$SKILL/scripts/overlay_html.py" <date>-aij-overlay.json <date>-aij-overlay.html
+   python3 "$SKILL/scripts/overlay_html.py" <date>-aij-methodology.json <date>-aij-methodology.html
    bash "$SKILL/scripts/render_png.sh" <date>-aij-flow.svg     <date>-aij-flow.png
    bash "$SKILL/scripts/render_png.sh" <date>-aij-overlay.html <date>-aij-overlay.png
+   bash "$SKILL/scripts/render_png.sh" <date>-aij-methodology.html <date>-aij-methodology.png
    ```
    `render_png.sh` uses `$CHROME`, else `google-chrome`, `chromium` or
    `chromium-browser`. Without a browser, skip the PNGs: the SVG and HTML
    are the diagrams.
-5. **Look at both PNGs before handing them over** (open the image). Check:
+5. **Look at all three PNGs before handing them over** (open the image). Check:
    no label on top of a box or line; nothing cut off at the right or the
    bottom (the legend line of the green mark is the usual victim); loops
    point from the later step back to the earlier one; text fits its box
@@ -93,9 +117,9 @@ older: a green outline with a green "+" badge, and a legend line.
 
 - Flow: `"fresh": true` on a step, on a step's `file`, or on a note written
   as `{"text": "…", "fresh": true}`.
-- Overlay: `"fresh": true` on a row (marks its step cell) and/or on a cell
+- Overlay and map: `"fresh": true` on a row (marks its step cell) and/or on a cell
   object.
-- Top level of both: `"fresh_label": "changed in the last step: …"`.
+- Top level of each: `"fresh_label": "changed in the last step: …"`.
 
 ## Flow spec (`scripts/flow_svg.py`)
 
@@ -164,6 +188,12 @@ older: a green outline with a green "+" badge, and a legend line.
   a tag appears in the legend only if `legend` has `tag_<TAG>`.
 - `gate: true` draws the step cell as a gate (blue).
 - Bands: `k` grey, `c` orange, `missing` red dashed; two per row.
+- The methodology map uses the same format: columns `Methodology section`,
+  `What it asks`, the agent set; `sub` gives the chapter (`ch. 7`); `gate:
+  true` on the rows of the three decisions; the cells are `ok`, `changed`
+  (with `tag: "PARTLY"` when part is missing) or `missing` (`tag:
+  "MISSING"`). Its bands say what is covered well and what is missing or
+  thin.
 
 ## Style rules
 
