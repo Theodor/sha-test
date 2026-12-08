@@ -1000,6 +1000,16 @@ def _wait_for_server(timeout: float = 60.0) -> bool:
             return True
 
 
+def _with_server(args: list[str]) -> list[str]:
+    """Return ``args`` for the TUI on the pod's server when they are only flags."""
+    if args and not args[0].startswith("-"):
+        return args
+    chosen = any(
+        a in ("--server", "--standalone") or a.startswith("--server=") for a in args
+    )
+    return args if chosen else ["--server", OPENCODE_URL, *args]
+
+
 def _attach(podman: Podman, proj_home: Path, args: list[str]) -> None:
     tty = ["-t"] if sys.stdin.isatty() and sys.stdout.isatty() else []
     result = podman.cmd(
@@ -1327,9 +1337,12 @@ def opencode(
 ) -> None:
     """Run opencode in its pod (starting the pods first when they are not running).
 
-    With no arguments, open its TUI against the pod's server.
+    With no arguments, open its TUI against the pod's server. With only flags
+    (e.g. ``--continue``, ``--session <id>``), the same TUI with those flags:
+    ``--server`` is added unless given (or ``--standalone``). A subcommand
+    (``session list``, ``run …``) is passed as it is.
     """
-    forwarded = args or ["--server", OPENCODE_URL]
+    forwarded = _with_server(args or [])
     with _command_span("opencode", args_count=len(args or [])):
         from aij.podman.env import Podman
 

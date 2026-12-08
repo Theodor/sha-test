@@ -105,6 +105,35 @@ aij check           # is everything set up and running? what to fix
 Sessions, settings and secrets stay in `~/work/.aij/` across `aij down` and
 restarts.
 
+## Sessions
+
+OpenCode keeps every session of a workspace in one database,
+`~/work/.aij/opencode-data/opencode.db`; its TUI state (prompt history) is in
+`~/work/.aij/opencode-state/`. Both are on your machine, not in the
+container, so they survive restarts, `aij down`, image rebuilds and aij
+updates. The agents cannot see them (`.aij` is hidden from them).
+
+```sh
+aij opencode                      # the TUI; its session list has the old sessions
+aij opencode --continue           # continue the last session
+aij opencode --session <id>       # continue that session
+aij opencode session list         # list them (ids, titles)
+```
+
+- **One database per workspace**, shared by its profiles. A session records
+  its agent and model, not the profile: to continue a session of another
+  profile, start that profile first (`aij up <profile>`).
+- **Another workspace** has its own database. To move a session, export it
+  into the other workspace, then import it there (the container sees only
+  its own workspace): `aij opencode session export <id> > ~/other/s.json`,
+  then with `PROJ_HOME=~/other`: `aij opencode session import s.json`.
+  (OpenCode 2.4.3's commands; not yet tried under aij.)
+- **Sessions from before aij** (compiler-agents, OpenCode 1.x, in
+  `~/.local/share/opencode`) are not carried over. The task files in
+  `~/work/tasks/` are, so a task's record survives where its chat does not.
+- **Back up** with opencode stopped (`aij down`), then copy
+  `~/work/.aij/opencode-data/`: a copy of the live database may be broken.
+
 ## When the first start fails
 
 `aij up` ends with what failed (host setup, image build, pod start, opencode

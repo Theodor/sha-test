@@ -136,6 +136,24 @@ def test_opencode_forwards_extra_args(fake_podman: FakePodman) -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("args", "tail"),
+    [
+        (["--continue"], "opencode --server http://127.0.0.1:4096 --continue"),
+        (["-s", "ses_1"], "opencode --server http://127.0.0.1:4096 -s ses_1"),
+        (["--standalone", "-c"], "opencode --standalone -c"),
+        (["--server", "http://x", "-c"], "opencode --server http://x -c"),
+        (["session", "list"], "opencode session list"),
+    ],
+)
+def test_opencode_adds_the_server_to_flags_only(
+    fake_podman: FakePodman, args: list[str], tail: str
+) -> None:
+    result = runner.invoke(app, ["opencode", *args])
+    assert result.exit_code == 0
+    assert fake_podman.calls()[-1].endswith(f"opencode-opencode {tail}")
+
+
 def test_opencode_starts_pods_when_not_running(
     fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
 ) -> None:
