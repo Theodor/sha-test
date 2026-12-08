@@ -1,0 +1,18 @@
+# The model gateway the compiler team's opencode-config_compiler uses ({env:LLM_BASE_URL}).
+# A team with another gateway declares its own variables in its own aij_ component.
+apiVersion: aij/v1
+kind: AijEnv
+metadata:
+  name: gateway
+spec:
+  env_vars:
+    LLM_BASE_URL:
+      description: OpenAI-compatible base URL of the model gateway
+      obtain: Set to your LLM gateway's base URL (ending in /v1)
+      pods:
+      - pod_opencode
+    LLM_API_KEY:
+      description: API key for the model gateway
+      obtain: Set to the API key of your LLM gateway
+      pods:
+      - pod_opencode

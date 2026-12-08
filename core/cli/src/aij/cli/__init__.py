@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 
     from aij.catalog.access import Plan
     from aij.catalog.selection import Selection
-    from aij.podman.env import Podman
+    from aij.podman.env import CheckResult, Podman
 
 app = typer.Typer(
     name="aij",
@@ -49,6 +49,8 @@ _NOT_IMPLEMENTED = "not implemented yet"
 
 OPENCODE_CONTAINER = "opencode-opencode"
 OPENCODE_URL = "http://127.0.0.1:4096"
+OPENCODE_POD = "opencode"
+DEFAULT_PROFILE = "proj"
 LOCAL_OPENCODE = "opencode.local.json"
 LOCAL_PROJ_ENV = "proj_env.local.yaml"
 LOCAL_ACCESS = "access.local.yaml"
@@ -66,6 +68,90 @@ def _proj_home() -> Path:
         logger.error("workspace %s does not exist (set PROJ_HOME)", home)
         raise typer.Exit(code=1)
     return home
+
+
+def _workspace_dir() -> Path:
+    """Return ``$PROJ_HOME`` (default ``~/work``) without requiring it to exist."""
+    return Path(os.getenv("PROJ_HOME") or Path.home() / "work")
+
+
+def _stored_profile(proj_home: Path) -> str | None:
+    """Return the profile the workspace last started (``.aij/profile``)."""
+    path = proj_home / ".aij" / "profile"
+    name = path.read_text().strip() if path.is_file() else ""
+    return name or None
+
+
+def _pick_profile(arg: str | None) -> str:
+    """Return the named profile, else the workspace's, else ``proj``."""
+    return arg or _stored_profile(_workspace_dir()) or DEFAULT_PROFILE
+
+
+def _owners_file(podman: Podman) -> Path:
+    return podman.aij_home / ".local" / "pods.json"
+
+
+def _owners(podman: Podman) -> dict[str, dict[str, str]]:
+    """Which workspace and profile started each pod (shared by all workspaces).
+
+    All workspaces of one ``$AIJ_HOME`` share its Podman, and pods have fixed
+    names (the opencode pod also a fixed port), so one workspace's ``aij up``
+    would replace another's pods; this record lets aij refuse instead.
+    """
+    import json
+
+    path = _owners_file(podman)
+    try:
+        data: object = json.loads(path.read_text()) if path.is_file() else {}
+    except ValueError:
+        return {}
+    return cast("dict[str, dict[str, str]]", data) if isinstance(data, dict) else {}
+
+
+def _set_owners(podman: Podman, names: list[str], owner: dict[str, str] | None) -> None:
+    """Record ``owner`` for ``names`` (``None``: forget them)."""
+    import json
+
+    owners = _owners(podman)
+    for name in names:
+        if owner is None:
+            owners.pop(name, None)
+        else:
+            owners[name] = owner
+    path = _owners_file(podman)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(owners, indent=1, sort_keys=True) + "\n")
+
+
+def _foreign_pods(
+    podman: Podman, proj_home: Path, states: dict[str, str]
+) -> dict[str, dict[str, str]]:
+    """Existing pods among ``states`` that another workspace started."""
+    owners = _owners(podman)
+    return {
+        name: owners[name]
+        for name, state in states.items()
+        if state != "missing"
+        and name in owners
+        and owners[name].get("workspace") != str(proj_home)
+    }
+
+
+def _refuse_foreign(foreign: dict[str, dict[str, str]]) -> NoReturn:
+    for name, owner in foreign.items():
+        logger.error(
+            "pod %s runs for workspace %s (profile %s)",
+            name,
+            owner.get("workspace", "?"),
+            owner.get("profile", "?"),
+        )
+    workspace = next(iter(foreign.values())).get("workspace", "?")
+    logger.error(
+        "one workspace's pods run at a time (fixed pod names, port 4096); "
+        "stop them there first: PROJ_HOME=%s aij down",
+        workspace,
+    )
+    raise typer.Exit(code=1)
 
 
 def _not_implemented() -> None:
@@ -122,16 +208,222 @@ def init() -> None:
 
 
 @app.command()
-def check() -> None:
-    """Verify the $AIJ_HOME installation."""
-    with _command_span("check") as span:
+def check(
+    profile: Annotated[str | None, typer.Argument(help="Profile name")] = None,
+    *,
+    offline: Annotated[
+        bool,
+        typer.Option(
+            "--offline", help="Skip the requests to the model gateway and MCP servers"
+        ),
+    ] = False,
+) -> None:
+    """Check the installation, then the workspace's configuration and pods.
+
+    Changes nothing. Each item says what was found; each problem says how to
+    fix it. Exit 1 when something is wrong (warnings do not count).
+    """
+    with _command_span("check", offline=offline) as span:
         from aij.podman.env import Podman
 
-        if not Podman().check():
-            span.set_status(Status(StatusCode.ERROR, "check failed"))
+        podman = Podman()
+        installed = podman.check()
+        if not installed:
             logger.error("see docs/guide/install.md for setup instructions")
+        workspace_ok = True
+        if (podman.aij_home / "components").is_dir():
+            logger.info("workspace and configuration:")
+            results = _workspace_checks(_pick_profile(profile), podman, offline=offline)
+            for r in results:
+                _log_check(r)
+            errors = sum(1 for r in results if not r.ok and r.severity == "error")
+            warnings = sum(1 for r in results if not r.ok and r.severity != "error")
+            workspace_ok = errors == 0
+            if errors or warnings:
+                logger.info("%d problem(s), %d warning(s)", errors, warnings)
+        if not (installed and workspace_ok):
+            span.set_status(Status(StatusCode.ERROR, "check failed"))
             raise typer.Exit(code=1)
         logger.log(SUCCESS_LEVEL, "all checks passed")
+
+
+def _log_check(r: CheckResult) -> None:
+    if r.ok:
+        logger.log(SUCCESS_LEVEL, "%s: %s", r.label, r.detail)
+    elif r.severity == "error":
+        logger.error("%s: %s", r.label, r.detail)
+    else:
+        logger.warning("%s: %s", r.label, r.detail)
+
+
+def _workspace_checks(
+    profile: str, podman: Podman, *, offline: bool
+) -> list[CheckResult]:
+    """Everything after the installation; see :mod:`aij.cli.setup_check`."""
+    import json
+    import tempfile
+
+    from aij.catalog.catalog import Catalog
+    from aij.catalog.projenv import load_yaml_mapping, render_proj_env
+    from aij.catalog.selection import resolve_profile
+    from aij.cli import setup_check as sc
+    from aij.opencode.render import render_opencode
+
+    proj_home = Path(os.getenv("PROJ_HOME") or Path.home() / "work")
+    if not proj_home.is_dir():
+        return [
+            sc.bad(
+                "workspace",
+                f"{proj_home} does not exist",
+                f"mkdir -p {proj_home} and clone the repositories into it, "
+                "or set PROJ_HOME",
+            )
+        ]
+    stored = _stored_profile(proj_home)
+    results = [
+        sc.ok(
+            "workspace",
+            f"{proj_home}; profile {profile}"
+            + ("" if stored in (None, profile) else f" (the workspace runs {stored})"),
+        )
+    ]
+    try:
+        selection = resolve_profile(
+            Catalog.load(podman.aij_home / "components"), profile
+        )
+    except (ValueError, KeyError, OSError) as exc:
+        return [*results, sc.bad("profile", str(exc), "aij ls lists the components")]
+    env = {"AIJ_HOME": str(podman.aij_home), **_known_env(selection, proj_home)}
+    local_oc, local_env = proj_home / LOCAL_OPENCODE, proj_home / LOCAL_PROJ_ENV
+    with tempfile.TemporaryDirectory(prefix="aij-check-") as tmp_name:
+        tmp = Path(tmp_name)
+        quiet = logging.getLogger("aij.opencode")
+        level = quiet.level
+        quiet.setLevel(logging.ERROR)
+        try:
+            rendered = render_opencode(selection, tmp / "oc", local_oc, env)
+            env_file = render_proj_env(selection, local_env, tmp / "proj_env.yaml")
+            team_file = render_proj_env(selection, tmp / "none", tmp / "team.yaml")
+        except (ValueError, TypeError) as exc:
+            return [
+                *results,
+                sc.bad("configuration", str(exc), "fix the file named; aij config"),
+            ]
+        finally:
+            quiet.setLevel(level)
+        mine = [
+            p.name
+            for p in (local_oc, local_env, proj_home / LOCAL_ACCESS)
+            if p.is_file()
+        ]
+        results.append(
+            sc.ok(
+                "configuration",
+                "renders; your overrides: " + (", ".join(mine) or "none"),
+            )
+        )
+        oc_text = rendered.opencode_json.read_text() if rendered.opencode_json else "{}"
+        config = cast("dict[str, object]", json.loads(oc_text))
+        results += sc.agents(config, rendered.opencode_dir)
+        results += sc.models(config)
+        if offline:
+            results.append(sc.ok("network", "skipped (--offline)"))
+        else:
+            results += _network_checks(selection, config, env)
+        if env_file is not None:
+            proj_env = load_yaml_mapping(env_file)
+            team_env = load_yaml_mapping(team_file) if team_file else {}
+            results += sc.repositories(proj_env, proj_home)
+            results += sc.tools(proj_env, team_env)
+        results += _running_checks(podman, proj_home, selection, oc_text, env_file)
+    return results
+
+
+def _network_checks(
+    selection: Selection, config: dict[str, object], env: dict[str, str]
+) -> list[CheckResult]:
+    """Ask the model gateways and the remote MCP servers."""
+    import json
+
+    from aij.cli import setup_check as sc
+    from aij.opencode.render import drop_unset_servers
+
+    fragments: dict[str, object] = {}
+    for m in selection.mcp_servers:
+        with contextlib.suppress(OSError, ValueError):
+            fragments[m.name] = json.loads((m.path / "mcp.json").read_text())
+    left_out = dict(drop_unset_servers({"mcp": {"servers": fragments}}, env))
+    return [
+        *sc.gateways(config, env, sc.http),
+        *sc.remote_servers(config, left_out, env, sc.http),
+    ]
+
+
+def _running_checks(
+    podman: Podman,
+    proj_home: Path,
+    selection: Selection,
+    oc_text: str,
+    env_file: Path | None,
+) -> list[CheckResult]:
+    """Whether the pods run what the configuration says now."""
+    from aij.cli import setup_check as sc
+    from aij.podman.kube import pod_names, pod_states
+
+    live = proj_home / ".aij" / "rendered"
+    kube_yaml = live / "kube.yaml"
+    if not (proj_home / ".aij" / "up.json").is_file() or not kube_yaml.is_file():
+        return [sc.warn("pods", "not started", "aij up (or aij opencode)")]
+    if podman.installed_version() is None:
+        return [sc.warn("pods", "aij's Podman is not installed", "aij up installs it")]
+    states = pod_states(podman, pod_names(kube_yaml))
+    foreign = _foreign_pods(podman, proj_home, states)
+    if foreign:
+        workspace = next(iter(foreign.values())).get("workspace", "?")
+        return [
+            sc.bad(
+                "pods",
+                f"{', '.join(foreign)} run for another workspace, {workspace}",
+                f"PROJ_HOME={workspace} aij down, then aij up here",
+            )
+        ]
+    down = [f"{n} {s}" for n, s in states.items() if s != "Running"]
+    if down:
+        return [sc.bad("pods", "not running: " + ", ".join(down), "aij up")]
+    results = [sc.ok("pods", "running: " + ", ".join(states))]
+    if any(c.name == "opencode" for c in selection.pods):
+        status, _ = sc.http("GET", OPENCODE_URL, {}, None)
+        if status is None:
+            results.append(
+                sc.bad(
+                    "opencode server",
+                    f"no answer at {OPENCODE_URL}",
+                    "aij podman logs opencode-opencode; then aij up --force",
+                )
+            )
+        else:
+            results.append(sc.ok("opencode server", f"answers at {OPENCODE_URL}"))
+    live_oc = live / "opencode.json"
+    if not live_oc.is_file() or live_oc.read_text() != oc_text:
+        results.append(
+            sc.warn(
+                "configuration",
+                "changed since the last aij up; the running opencode has the old one",
+                "aij up",
+            )
+        )
+    if env_file is not None:
+        the_plan = _access_plan(selection, proj_home, podman.aij_home, env_file)
+        drift = _running_drift(podman, the_plan, proj_home) or []
+        if drift:
+            results.append(
+                sc.warn(
+                    "access",
+                    "the running opencode's file access differs: " + "; ".join(drift),
+                    "aij up",
+                )
+            )
+    return results
 
 
 @app.command()
@@ -310,7 +602,7 @@ def setup(
 ) -> None:
     """Install and configure everything a profile needs (asks once for sudo)."""
     with _command_span("setup", profile=profile or ""):
-        ready = _setup(profile or "proj")
+        ready = _setup(_pick_profile(profile))
         logger.log(
             SUCCESS_LEVEL,
             "ready: workspace %s; next: aij up, then aij opencode",
@@ -460,53 +752,91 @@ def _fail(podman: Podman, step: str, detail: str) -> NoReturn:
     raise typer.Exit(code=1)
 
 
-def _up(profile_name: str, *, force: bool = False) -> _Up:
-    """Render, build and (re)start a profile's pods when needed (after setup)."""
-    import datetime
-    import json
+def _render_and_build(ready: _Ready) -> tuple[Path, Plan | None, list[str]]:
+    """Render the profile into ``.aij/rendered`` and build its images.
 
+    Returns the ``kube.yaml``, the access plan and the image tags.
+    """
     from aij.catalog.projenv import render_proj_env
     from aij.opencode.render import render_opencode
-    from aij.podman.kube import (
-        ImageBuildSpec,
-        build_images,
-        fingerprints,
-        play,
-        pod_names,
-        pod_states,
-        render_kube_yaml,
-    )
+    from aij.podman.kube import ImageBuildSpec, build_images, render_kube_yaml
 
-    ready = _setup(profile_name)
     podman, proj_home, selection = ready.podman, ready.proj_home, ready.selection
     rendered = proj_home / ".aij" / "rendered"
-    local_config = proj_home / LOCAL_OPENCODE
-    local_env = proj_home / LOCAL_PROJ_ENV
+    env = {"AIJ_HOME": str(podman.aij_home), **ready.env}
     try:
-        render_opencode(
-            selection,
-            rendered,
-            local_config,
-            {"AIJ_HOME": str(podman.aij_home), **ready.env},
+        render_opencode(selection, rendered, proj_home / LOCAL_OPENCODE, env)
+        render_proj_env(
+            selection, proj_home / LOCAL_PROJ_ENV, rendered / "proj_env.yaml"
         )
-        render_proj_env(selection, local_env, rendered / "proj_env.yaml")
     except (ValueError, TypeError) as exc:
         logger.error("%s", exc)
         raise typer.Exit(code=1) from exc
     kube_yaml = rendered / "kube.yaml"
-    render_kube_yaml(
-        selection.native_k8s_manifest_paths,
-        proj_home,
-        kube_yaml,
-        {"AIJ_HOME": str(podman.aij_home), **ready.env},
-    )
+    render_kube_yaml(selection.native_k8s_manifest_paths, proj_home, kube_yaml, env)
     the_plan = _apply_access(selection, proj_home, podman.aij_home, kube_yaml)
     specs = [ImageBuildSpec(f"localhost/{c.name}", c.path) for c in selection.images]
     try:
         build_images(podman, specs)
     except RuntimeError as exc:
         _fail(podman, "image build", str(exc))
+    return kube_yaml, the_plan, [s.tag for s in specs]
 
+
+def _stop_left_over(podman: Podman, proj_home: Path, names: list[str]) -> None:
+    """Remove this workspace's pods that the new profile does not have."""
+    from aij.podman.kube import pod_states
+
+    states = pod_states(podman, names)
+    foreign = _foreign_pods(podman, proj_home, states)
+    mine = [n for n, s in states.items() if s != "missing" and n not in foreign]
+    for name in mine:
+        logger.info("stopping pod %s: not in this profile", name)
+        podman.cmd("pod", "rm", "--force", name)
+    _set_owners(podman, mine, None)
+
+
+def _mark_started(
+    podman: Podman,
+    proj_home: Path,
+    profile_name: str,
+    names: list[str],
+    digests: dict[str, str],
+) -> str:
+    """Record a successful start: up.json, the profile, the pods' owner."""
+    import datetime
+    import json
+
+    stamp = proj_home / ".aij" / "up.json"
+    now = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+    stamp.write_text(
+        json.dumps({"time": now, "profile": profile_name, "digests": digests}, indent=1)
+        + "\n"
+    )
+    (proj_home / ".aij" / "profile").write_text(profile_name + "\n")
+    _set_owners(podman, names, {"workspace": str(proj_home), "profile": profile_name})
+    return now
+
+
+def _up(profile_name: str, *, force: bool = False) -> _Up:
+    """Render, build and (re)start a profile's pods when needed (after setup)."""
+    import json
+
+    from aij.podman.kube import fingerprints, play, pod_names, pod_states
+
+    ready = _setup(profile_name)
+    podman, proj_home, selection = ready.podman, ready.proj_home, ready.selection
+    rendered = proj_home / ".aij" / "rendered"
+    previous = _stored_profile(proj_home)
+    if previous and previous != profile_name:
+        logger.info(
+            "switching this workspace from profile %s to %s", previous, profile_name
+        )
+    old_kube = rendered / "kube.yaml"
+    old_names = pod_names(old_kube) if old_kube.is_file() else []
+    kube_yaml, the_plan, tags = _render_and_build(ready)
+    local_config = proj_home / LOCAL_OPENCODE
+    local_env = proj_home / LOCAL_PROJ_ENV
     stamp = proj_home / ".aij" / "up.json"
     old: dict[str, object] | None = None
     if stamp.is_file():
@@ -519,19 +849,27 @@ def _up(profile_name: str, *, force: bool = False) -> _Up:
         LOCAL_ACCESS: proj_home / LOCAL_ACCESS,
     }
     inputs.update({ident: c.path for ident, c in selection.components.items()})
-    digests = fingerprints(podman, inputs, [s.tag for s in specs])
+    digests = fingerprints(podman, inputs, tags)
     names = pod_names(kube_yaml)
+    states = pod_states(podman, names)
+    foreign = _foreign_pods(podman, proj_home, states)
+    if foreign:
+        _refuse_foreign(foreign)
     drift = _access_drift(podman, the_plan, kube_yaml)
-    reason = (
-        "forced"
-        if force
-        else _restart_reason(old, digests, pod_states(podman, names), drift)
-    )
+    old_profile = old.get("profile") if old else None
+    if force:
+        reason: str | None = "forced"
+    elif old is not None and old_profile not in (None, profile_name):
+        reason = f"profile changed: {old_profile} -> {profile_name}"
+    else:
+        reason = _restart_reason(old, digests, states, drift)
     if reason is None and old is not None:
+        (proj_home / ".aij" / "profile").write_text(profile_name + "\n")
         return _Up(ready, restarted=False, since=str(old.get("time", "?")))
 
     _announce_restart(podman, proj_home, f"{reason}", drift, force=force)
     stamp.unlink(missing_ok=True)
+    _stop_left_over(podman, proj_home, [n for n in old_names if n not in names])
     try:
         play(podman, kube_yaml)
     except RuntimeError as exc:
@@ -540,8 +878,7 @@ def _up(profile_name: str, *, force: bool = False) -> _Up:
     down = [f"{n} {st}" for n, st in states.items() if st != "Running"]
     if down:
         _fail(podman, "pod start", "not running: " + ", ".join(down))
-    now = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
-    stamp.write_text(json.dumps({"time": now, "digests": digests}, indent=1) + "\n")
+    now = _mark_started(podman, proj_home, profile_name, names, digests)
     return _Up(ready, restarted=True, since=now)
 
 
@@ -683,7 +1020,7 @@ def up(
 ) -> None:
     """Make sure the profile's pods run and opencode serves (setup when needed)."""
     with _command_span("up", profile=profile or ""):
-        _up_and_serve(profile or "proj", force=force)
+        _up_and_serve(_pick_profile(profile), force=force)
 
 
 def _up_and_serve(name: str, *, force: bool) -> None:
@@ -721,8 +1058,9 @@ def config(
         typer.Argument(help="opencode | proj-env: print that effective file"),
     ] = None,
     profile: Annotated[
-        str, typer.Option("--profile", "-p", help="Profile name")
-    ] = "proj",
+        str | None,
+        typer.Option("--profile", "-p", help="Profile (default: the workspace's)"),
+    ] = None,
 ) -> None:
     """Show the effective configuration and your local overrides."""
     with _command_span("config", what=what or ""):
@@ -739,7 +1077,7 @@ def config(
             logging.getLogger("aij").setLevel(logging.WARNING)
         proj_home = _proj_home()
         selection = resolve_profile(
-            Catalog.load(Podman().aij_home / "components"), profile
+            Catalog.load(Podman().aij_home / "components"), _pick_profile(profile)
         )
         local_oc, local_env = proj_home / LOCAL_OPENCODE, proj_home / LOCAL_PROJ_ENV
         # Render into a scratch directory: the live one is the running pod's.
@@ -821,8 +1159,9 @@ def access(
         typer.Argument(help="read | write | hide | reset (drop your rule)"),
     ] = None,
     profile: Annotated[
-        str, typer.Option("--profile", "-p", help="Profile name")
-    ] = "proj",
+        str | None,
+        typer.Option("--profile", "-p", help="Profile (default: the workspace's)"),
+    ] = None,
 ) -> None:
     """Show or change what the agents' pod can see and write."""
     with _command_span("access", mode=mode or ""):
@@ -837,7 +1176,7 @@ def access(
             key = os.path.abspath(os.path.expanduser(path))  # noqa: PTH100, PTH111
             acc.set_local_rule(local, key, None if mode == "reset" else mode)
             typer.echo(f"{local}: {key}: {mode}")
-        proj_home, podman, the_plan = _preview_access(profile)
+        proj_home, podman, the_plan = _preview_access(_pick_profile(profile))
         if path is not None and mode is None:
             target = os.path.abspath(os.path.expanduser(path))  # noqa: PTH100, PTH111
             rule = the_plan.lookup(target)
@@ -867,7 +1206,7 @@ def _opencode_drift(podman: Podman) -> list[str]:
     from aij.catalog.resolver import CycleError, ResolutionError
 
     try:
-        proj_home, _, the_plan = _preview_access("proj")
+        proj_home, _, the_plan = _preview_access(_pick_profile(None))
     except (typer.Exit, ResolutionError, CycleError, OSError) as exc:
         logger.debug("access rules not checked: %s", exc)
         return []
@@ -916,8 +1255,15 @@ def down(
         if podman.installed_version() is None:
             logger.log(SUCCESS_LEVEL, "nothing to stop: aij's Podman is not installed")
             return
-        names = pod_names(kube_yaml)
-        running = [n for n, st in pod_states(podman, names).items() if st != "missing"]
+        states = pod_states(podman, pod_names(kube_yaml))
+        foreign = _foreign_pods(podman, proj_home, states)
+        for name, owner in foreign.items():
+            logger.info(
+                "left running: pod %s of workspace %s", name, owner.get("workspace")
+            )
+        running = [
+            n for n, st in states.items() if st != "missing" and n not in foreign
+        ]
         if not running:
             logger.log(SUCCESS_LEVEL, "nothing to stop: no pods of this workspace")
             return
@@ -929,8 +1275,12 @@ def down(
                 "not stopped: run aij down again when opencode is idle, "
                 "or aij down --force to stop now.",
             )
-        result = podman.cmd("kube", "down", str(kube_yaml))
+        if foreign:
+            result = podman.cmd("pod", "rm", "--force", *running)
+        else:
+            result = podman.cmd("kube", "down", str(kube_yaml))
         (proj_home / ".aij" / "up.json").unlink(missing_ok=True)
+        _set_owners(podman, running, None)
         if result.returncode != 0:
             logger.error("podman kube down failed (exit %s)", result.returncode)
             raise typer.Exit(code=1)
@@ -953,7 +1303,7 @@ def sync(
 ) -> None:
     """Do what aij up does: re-render, restart only what changed, say what."""
     with _command_span("sync", profile=profile or ""):
-        _up_and_serve(profile or "proj", force=force)
+        _up_and_serve(_pick_profile(profile), force=force)
 
 
 @app.command()
@@ -992,6 +1342,9 @@ def opencode(
             raise typer.Exit(code=1) from exc
         if _opencode_running(podman):
             proj_home = _proj_home()
+            foreign = _foreign_pods(podman, proj_home, {OPENCODE_POD: "Running"})
+            if foreign:
+                _refuse_foreign(foreign)
             drift = _opencode_drift(podman)
             if drift:
                 logger.warning(
@@ -1002,12 +1355,13 @@ def opencode(
                 for line in _in_use(podman, proj_home):
                     logger.warning("  a restart interrupts %s", line)
                 if _ask("Restart opencode to apply them?", default=False):
-                    _up("proj", force=True)
+                    _up(_pick_profile(None), force=True)
                     if not _wait_for_server():
                         _fail(podman, "opencode server", f"no answer at {OPENCODE_URL}")
         else:
-            logger.info("opencode is not running; starting profile proj")
-            proj_home = _up("proj").ready.proj_home
+            name = _pick_profile(None)
+            logger.info("opencode is not running; starting profile %s", name)
+            proj_home = _up(name).ready.proj_home
             if not _wait_for_server():
                 _fail(podman, "opencode server", f"no answer at {OPENCODE_URL}")
         _attach(podman, proj_home, forwarded)

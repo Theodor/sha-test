@@ -1,0 +1,19 @@
+# Variables of the opencode pod itself, for any profile that runs it.
+apiVersion: aij/v1
+kind: AijEnv
+metadata:
+  name: opencode
+spec:
+  env_vars:
+    OPENCODE_SERVER_PASSWORD:
+      description: Password of the opencode server in the opencode pod (user opencode)
+      obtain: Set it, or let aij generate one
+      pods:
+      - pod_opencode
+      generate: true
+    OPENCODE_EXPERIMENTAL_LSP_TOOL:
+      description: Set to true to give agents the LSP tool (clangd is in the image)
+      obtain: 'Optional: export OPENCODE_EXPERIMENTAL_LSP_TOOL=true'
+      pods:
+      - pod_opencode
+      optional: true

@@ -1,0 +1,32 @@
+# proj_env.yaml — the compiler team's project environment, read by the proj
+# MCP server's proj_env(). aij renders it on every `aij up`: this template,
+# the repos: section from the selected repo_* components, then the user's
+# proj_env.local.yaml. Exactly one selected component may carry a template.
+
+defaults:
+  # Number of parallel build jobs (overridable with $BUILD_CONCURRENCY).
+  build_concurrency: 8
+
+# repos: is written by aij from the selected repo_* components (one source
+# for each repository); override single keys in proj_env.local.yaml, e.g.
+#   repos: { llvm: { home: /data/src/llvm } }
+
+# How strict a task's flow is (skill proj-routes; proj_env(kind="process")).
+# Path lists are globs relative to PROJ_HOME: changes touching them cannot take
+# a route below the floor.
+process:
+  default_route: standard
+  quick_max_lines: "40"
+  design_review_rounds: "2"
+  standard_paths: []
+  strict_paths: []
+  # When a process review is due (proj_process_review): every N closed tasks,
+  # or every N days with activity.
+  review_every_tasks: "10"
+  review_every_days: "14"
+
+# Pre-built tools. These paths are inside aij's opencode image; point them
+# elsewhere (e.g. NFS) in proj_env.local.yaml.
+tools:
+  boot_jdk: /opt/boot-jdk      # configure --with-boot-jdk
+  jtreg: /opt/jtreg            # configure --with-jtreg

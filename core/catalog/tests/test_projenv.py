@@ -89,3 +89,59 @@ def test_invalid_local_yaml_is_reported(
     local.write_text("defaults: [unclosed\n")
     with pytest.raises(ValueError, match="invalid YAML"):
         render_proj_env(selection, local, tmp_path / "out.yaml")
+
+
+_REPO = "apiVersion: aij/v1\nkind: Repository\nmetadata: {{name: {}}}\nspec: {}\n"
+
+
+def _add(base: Path, ident: str, files: dict[str, str]) -> None:
+    comp = base / "components" / ident
+    comp.mkdir(parents=True)
+    for name, content in files.items():
+        (comp / name).write_text(content)
+    prof = base / "components" / "profile_dev" / "profile.yaml"
+    prof.write_text(prof.read_text().replace("[mcp_proj", f"[mcp_proj, {ident}"))
+
+
+def test_repos_come_from_repo_components(tmp_path: Path) -> None:
+    base = tmp_path / "catalog"
+    _selection(base, {"proj_env.yaml.template": "defaults: {build_concurrency: 8}\n"})
+    _add(
+        base,
+        "repo_llvm",
+        {
+            "repo.yaml": _REPO.format(
+                "llvm", "{dependencies: [], home: '/w/llvm', default_branch: main}"
+            )
+        },
+    )
+    _add(
+        base,
+        "repo_jcomp",
+        {
+            "repo.yaml": _REPO.format(
+                "jcomp", "{dependencies: [repo_llvm], home: '/w/jcomp'}"
+            )
+        },
+    )
+    selection = resolve_profile(Catalog.load(base / "components"), "dev")
+    local = tmp_path / "proj_env.local.yaml"
+    local.write_text("repos: {llvm: {home: /data/llvm}}\n")
+    out = tmp_path / "proj_env.yaml"
+    render_proj_env(selection, local, out)
+    repos = yaml.safe_load(out.read_text())["repos"]
+    assert repos["llvm"] == {
+        "home": "/data/llvm",
+        "default_branch": "main",
+        "dependencies": [],
+    }
+    assert repos["jcomp"] == {"home": "/w/jcomp", "dependencies": ["llvm"]}
+
+
+def test_two_templates_are_refused(tmp_path: Path) -> None:
+    base = tmp_path / "catalog"
+    _selection(base, {"proj_env.yaml.template": _TEMPLATE})
+    _add(base, "skill_x", {"SKILL.md": "# x\n", "proj_env.yaml.template": _TEMPLATE})
+    selection = resolve_profile(Catalog.load(base / "components"), "dev")
+    with pytest.raises(ValueError, match=r"more than one proj_env\.yaml\.template"):
+        render_proj_env(selection, tmp_path / "x.yaml", tmp_path / "out.yaml")

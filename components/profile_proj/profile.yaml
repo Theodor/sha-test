@@ -4,7 +4,10 @@ metadata:
   name: proj
 spec:
   dependencies:
-    # Opencode config
+    # The team-independent workflow (records checks, routes, worklog tool)
+    - profile_workflow
+
+    # Opencode config and the team's proj_env.yaml.template
     - opencode-config_compiler
 
     # Pods (one image for agents and builds; code-server and the separate
@@ -24,14 +27,9 @@ spec:
     - agent_investigator
     - agent_perf-analyst
 
-    # Worklog tool and background-shell guard
-    - opencode-plugin_proj-session-state
-
-    # proj_env() and other project tools
-    - mcp_proj
-
     # Jira through the team's mcp-atlassian server (left out while JIRA_MCP_URL is unset)
     - mcp_atlassian
+    - aij_jira
 
     # Project commands
     - command_build
@@ -39,11 +37,8 @@ spec:
     - command_test
     - command_review
     - command_investigate
-    - command_process-review
 
     # Project skills
-    - skill_proj-workflow
-    - skill_proj-routes
     - skill_project-map
     - skill_proj-build
     - skill_proj-test
@@ -66,6 +61,6 @@ spec:
     - repo_jcomp
     - repo_openjdk
 
-    # Environment
-    - aij_env
+    # The model gateway (opencode-config_compiler's providers use it)
+    - aij_gateway
 

@@ -6,13 +6,16 @@ The agents reach Jira through your team's own mcp-atlassian server
 
 ## Connect
 
-Set two variables before `aij up` (in your shell, or let `aij setup` store
-them in `$PROJ_HOME/.aij/secrets`):
+Set two variables before `aij up`: as files of those names in
+`$PROJ_HOME/.aij/secrets/` (mode 0600; every `aij up` reads them), or
+exported in the shell that runs `aij up`. aij does not ask for them.
 
 | Variable | Value |
 |---|---|
 | `JIRA_MCP_URL` | the server's endpoint, e.g. `https://mcp-atlassian.example/mcp` |
 | `JIRA_MCP_AUTH` | the whole `Authorization` header, e.g. `Token <personal access token>`; leave it unset if the server holds its own credentials |
+
+`aij check` tells whether the server answers and accepts the token.
 
 While `JIRA_MCP_URL` is unset, aij leaves the server out and the agents work
 without Jira. (OpenCode would otherwise load none of the team's agents: an

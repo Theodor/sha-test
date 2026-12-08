@@ -50,10 +50,15 @@ bootstrap and run the isolated Podman from `aij-podman` (`core/podman`, see
 [ADR-005](../adr/ADR-005.md)). Only `checkout` is still a stub that logs `not
 implemented yet` (error) and exits with code 1.
 
+`PROFILE` defaults to the workspace's profile (the last `aij up
+PROFILE`, recorded in `$PROJ_HOME/.aij/profile`), else `proj`. Pods belong
+to the workspace that started them: commands refuse to replace or attach to
+another workspace's pods ([ADR-012](../adr/ADR-012.md)).
+
 | Command | Arguments | Description |
 |---|---|---|
 | `aij init` | — | Install aij's Podman under `$AIJ_HOME` and verify OS requirements. On failure, prints a clean error with a link to [install.md](../guide/install.md). |
-| `aij check` | — | Verify the `$AIJ_HOME` installation. Prints ✅ for each passing requirement and ❌ for each failure, with a copy-paste fix command. Does not install or reinstall. On failure, prints a link to [install.md](../guide/install.md). |
+| `aij check` | `[PROFILE] [--offline]` | Check the installation (host requirements, aij's Podman), then the workspace: the configuration renders with your overrides, agent cards and the default agent, model references, the model gateway (`GET /models` with the key), remote MCP servers such as Jira (`initialize`), the repositories and their branches, tools, the pods, the opencode server, and whether the running opencode has the current configuration and access rules. ✅ / ⚠️ / ❌ with a fix for each problem; exit 1 on ❌. Changes nothing; `--offline` skips the network requests. |
 | `aij setup` | `[PROFILE]` | Install and configure everything a profile needs (asks once for sudo); `aij up` runs it when needed. |
 | `aij ls` | — | List all components and their direct dependencies (pods first). |
 | `aij up` | `[PROFILE] [--force]` | Set up when needed, render, build, and restart the profile's pods when something changed (asks first when opencode is in use); then wait for the opencode server. See [ADR-009](../adr/ADR-009.md). |
@@ -62,7 +67,7 @@ implemented yet` (error) and exits with code 1.
 | `aij down` | `[--force]` | Stop and remove the workspace's pods (asks first when opencode is in use); sessions, settings, images and the network stay. |
 | `aij sync` | `[PROFILE] [--force]` | The same as `aij up`. |
 | `aij checkout` | — | Not implemented yet: clone the project's repositories by hand (see the README). |
-| `aij opencode` | `[args...]` | Execute an opencode command (pass-through args). |
+| `aij opencode` | `[args...]` | Execute an opencode command (pass-through args); with none, the TUI. Starts the workspace's profile when opencode is not running. |
 | `aij podman` | `[args...]` | Run an isolated podman command (pass-through args; auto-installs podman and renders configs first). The podman binary is off-PATH and invoked by absolute path via `aij.podman.env.Podman.cmd`, so aij's Podman never clashes with the system Podman/Docker. e.g. `aij podman ps`, `aij podman images`. |
 
 `aij` with no subcommand prints help. Every invocation initialises core

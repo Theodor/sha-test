@@ -941,3 +941,110 @@ def test_sync_is_up(fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch) ->
     assert "unchanged since" in runner.invoke(app, ["sync"]).stdout
     assert "forced" in runner.invoke(app, ["sync", "--force"]).stdout
     assert _plays(fake_podman) == 2
+
+
+def test_check_reports_the_workspace(fake_podman: FakePodman) -> None:
+    runner.invoke(app, ["init"])
+    _build_up_catalog(fake_podman.aij_home)
+
+    result = runner.invoke(app, ["check", "--offline"])
+
+    assert result.exit_code == 1
+    assert "workspace and configuration:" in result.stdout
+    assert "provider x is not defined" in result.stdout
+    assert "pods: not started" in result.stdout
+
+
+def test_check_passes_with_a_valid_configuration(fake_podman: FakePodman) -> None:
+    runner.invoke(app, ["init"])
+    _build_up_catalog(fake_podman.aij_home)
+    (fake_podman.proj_home / "opencode.local.json").write_text(
+        '{"model": "p/m", "providers": {"p": {"models": {"m": {}}}}}'
+    )
+
+    result = runner.invoke(app, ["check", "--offline"])
+
+    assert result.exit_code == 0, result.stdout
+    assert "your overrides: opencode.local.json" in result.stdout
+    assert "network: skipped (--offline)" in result.stdout
+    assert "0 problem(s), 1 warning(s)" in result.stdout
+
+
+def _add_second_profile(aij_home: Path) -> None:
+    components = aij_home / "components"
+    prof = components / "profile_other"
+    prof.mkdir()
+    (prof / "profile.yaml").write_text(
+        "apiVersion: aij/v1\nkind: Profile\nmetadata:\n  name: other\n"
+        "spec:\n  dependencies: [opencode-config_base, pod_b, image_app]\n"
+    )
+    pod = components / "pod_b"
+    pod.mkdir()
+    (pod / "pod.yaml").write_text(
+        (components / "pod_app" / "pod.yaml")
+        .read_text()
+        .replace("name: app\n", "name: b\n", 1)
+    )
+
+
+def test_the_workspace_remembers_its_profile(fake_podman: FakePodman) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    _add_second_profile(fake_podman.aij_home)
+    assert runner.invoke(app, ["up", "other"]).exit_code == 0
+    state = fake_podman.proj_home / ".aij"
+    assert (state / "profile").read_text().strip() == "other"
+    assert json.loads((state / "up.json").read_text())["profile"] == "other"
+
+    again = runner.invoke(app, ["up"])
+
+    assert again.exit_code == 0
+    assert "profile other is up, unchanged" in again.stdout
+
+
+def test_switching_profiles_stops_the_old_pods(fake_podman: FakePodman) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    _add_second_profile(fake_podman.aij_home)
+    runner.invoke(app, ["up"])
+    calls_before = len(fake_podman.calls())
+
+    result = runner.invoke(app, ["up", "other"])
+
+    assert result.exit_code == 0, result.stdout
+    assert "switching this workspace from profile proj to other" in result.stdout
+    assert "profile changed: proj -> other" in result.stdout
+    new_calls = fake_podman.calls()[calls_before:]
+    assert "pod rm --force app" in new_calls
+    owners = json.loads((fake_podman.aij_home / ".local" / "pods.json").read_text())
+    assert set(owners) == {"b"}
+    assert owners["b"]["profile"] == "other"
+
+
+def _owned_by_elsewhere(fake_podman: FakePodman) -> None:
+    path = fake_podman.aij_home / ".local" / "pods.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"app": {"workspace": "/elsewhere", "profile": "proj"}}))
+
+
+def test_up_refuses_another_workspaces_pods(fake_podman: FakePodman) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    _owned_by_elsewhere(fake_podman)
+
+    result = runner.invoke(app, ["up"])
+
+    assert result.exit_code == 1
+    assert "pod app runs for workspace /elsewhere" in result.stdout
+    assert "PROJ_HOME=/elsewhere aij down" in result.stdout
+    assert not any("kube play" in c for c in fake_podman.calls())
+
+
+def test_down_leaves_another_workspaces_pods(fake_podman: FakePodman) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    runner.invoke(app, ["up"])
+    _owned_by_elsewhere(fake_podman)
+    calls_before = len(fake_podman.calls())
+
+    result = runner.invoke(app, ["down", "--force"])
+
+    assert result.exit_code == 0
+    assert "left running: pod app of workspace /elsewhere" in result.stdout
+    assert not any("kube down" in c for c in fake_podman.calls()[calls_before:])

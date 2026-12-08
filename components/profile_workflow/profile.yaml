@@ -1,0 +1,17 @@
+# The team-independent workflow (ADR-011): routes, records checks, findings,
+# receipts, process review, and the worklog tool. A team's profile includes
+# this one and adds its agents, skills, image, configuration (with its
+# proj_env.yaml.template) and repositories. Not a profile to run on its own:
+# it has no pod and no opencode configuration.
+apiVersion: aij/v1
+kind: Profile
+metadata:
+  name: workflow
+spec:
+  dependencies:
+    - mcp_proj                             # proj_env(), records checks, findings, change map
+    - opencode-plugin_proj-session-state   # proj_append_worklog, background-shell guard
+    - skill_proj-workflow
+    - skill_proj-routes
+    - command_process-review
+    - aij_opencode                         # the opencode pod's own variables

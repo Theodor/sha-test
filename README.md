@@ -67,6 +67,8 @@ Optional, before or after the first run:
   allow, e.g. NFS read-only: `aij access /nfs/tools read`
   ([docs/guide/access.md](docs/guide/access.md)).
 
+Setting up on the team's network: [docs/guide/team-environment.md](docs/guide/team-environment.md).
+
 ## Your first task
 
 `aij opencode` opens the TUI with the **taskmaster**, the team lead. Describe
@@ -97,6 +99,7 @@ aij opencode        # the TUI; starts the server when it is not running
 aij up              # restart only if something changed, and say what
 aij down            # stop (asks first when a session is running)
 aij config          # your local overrides and the effective configuration
+aij check           # is everything set up and running? what to fix
 ```
 
 Sessions, settings and secrets stay in `~/work/.aij/` across `aij down` and
@@ -108,7 +111,8 @@ restarts.
 server) and the last lines of the opencode container's log; the full log is
 `aij podman logs opencode-opencode`. Then:
 
-- `aij check` checks the installation and says what is missing.
+- `aij check` checks the installation, the configuration, the model gateway,
+  Jira, the repositories and the pods, and says how to fix each problem.
 - A wrong model endpoint or key: export the right `LLM_BASE_URL` /
   `LLM_API_KEY` (they take precedence over the saved ones), or delete the file
   of the same name under `~/work/.aij/secrets/` and run `aij up` to be asked
@@ -165,10 +169,17 @@ workspace (default `~/work`), which holds aij's state in `.aij/`.
 
 - `proj` (the default): the compiler team's eight agents (taskmaster,
   investigator, architect, censor, developer, reviewer, tester,
-  perf-analyst), their skills and commands, the proj MCP tools, the
-  session-state plugin and, when configured, Jira. One opencode pod whose
-  image also builds LLVM, jcomp and OpenJDK. A code-server pod and a separate
-  build pod exist as components but are not started.
+  perf-analyst), their skills and commands, the LLVM, jcomp and OpenJDK
+  repositories and, when configured, Jira, on top of `workflow`. One
+  opencode pod whose image also builds the three. A code-server pod and a
+  separate build pod exist as components but are not started.
+- `workflow`: the team-independent part every team's profile includes
+  (records checks, routes, findings, the worklog tool). Not run on its own.
+
+`aij up <profile>` starts a profile and the workspace remembers it: later
+commands without a profile use it. One machine runs one workspace's pods at
+a time; `aij up` in a second workspace says which one runs and how to stop
+it. A new team's profile: [ADR-012](docs/adr/ADR-012.md).
 
 ## How it works
 
