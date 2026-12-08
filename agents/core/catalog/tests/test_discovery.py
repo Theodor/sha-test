@@ -245,3 +245,22 @@ def test_invalid_manifests_report_each_document(
     assert len(issues) == 5
     assert sum("hostNetwork" in e.message for e in issues) == 2
     assert any("apiVersion" in e.message for e in issues)
+
+
+def test_profile_reports_missing_payload_invalid_fragment_and_missing_base(
+    write_component: Callable[..., Path], tmp_path: Path
+) -> None:
+    write_component(
+        tmp_path,
+        "profile_demo",
+        "apiVersion: aij/v1\nkind: Profile\nmetadata: {name: demo}\n"
+        "spec: {dependencies: [pod_opencode, agent_missing, mcp_bad]}",
+    )
+    write_component(tmp_path, "pod_opencode", "kind: Pod\nmetadata: {name: opencode}")
+    write_component(tmp_path, "agent_missing", "")
+    (write_component(tmp_path, "mcp_bad", "") / "mcp.json").write_text("[]")
+    errors = resolve_profile(Catalog.load(tmp_path / "components"), "demo").errors
+    assert len(errors) == 3
+    assert any("agent.md" in e for e in errors)
+    assert any("mcp.json" in e for e in errors)
+    assert any("needs one opencode-config" in e for e in errors)

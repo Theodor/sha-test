@@ -58,6 +58,21 @@ class KindDef:
     object_file_required: bool = True
 
 
+# Candidate payloads are ordered as the renderer selects them.
+LINK_FILES: dict[str, tuple[str, ...]] = {
+    "agent": ("agent.md", "agent.json"),
+    "command": ("command.md", "command.json"),
+    "tool": ("tool.md", "tool.ts"),
+}
+FILE_PAYLOADS = {
+    **LINK_FILES,
+    "skill": ("SKILL.md",),
+    "opencode-config": ("opencode.json",),
+    "opencode-plugin": ("package.json",),
+    "mcp": ("mcp.json",),
+}
+
+
 _KINDS: dict[str, KindDef] = {
     # aij-custom kinds (parsed by the pydantic discriminated union)
     "profile": KindDef("profile", Dispatch.AIJ_CUSTOM, "profile.yaml", "Profile"),

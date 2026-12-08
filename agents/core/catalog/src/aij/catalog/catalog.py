@@ -22,6 +22,7 @@ source file (the editable-install source lives inside the repo, so
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import cast
@@ -31,7 +32,13 @@ from pydantic import ValidationError
 
 from aij.catalog.component import CatalogError, Component
 from aij.catalog.k8s import extract_k8s_refs, manifest_error
-from aij.catalog.kinds import Dispatch, KindDef, lookup_kind, split_identity
+from aij.catalog.kinds import (
+    FILE_PAYLOADS,
+    Dispatch,
+    KindDef,
+    lookup_kind,
+    split_identity,
+)
 from aij.catalog.models import (
     object_dependencies,
     parse_aij_object,
@@ -170,7 +177,7 @@ def _discover_one(entry: Path) -> _RawComponent | None:
             path=entry,
             dispatch=kind_def.dispatch,
             raw_deps=(),
-            errors=(),
+            errors=tuple(_payload_errors(entry, kind_prefix)),
         )
     raw_deps, parse_errors = _parse_object(entry, kind_def)
     return _RawComponent(
@@ -182,6 +189,22 @@ def _discover_one(entry: Path) -> _RawComponent | None:
         raw_deps=tuple(raw_deps),
         errors=tuple(parse_errors),
     )
+
+
+def _payload_errors(entry: Path, kind: str) -> list[CatalogError]:
+    names = FILE_PAYLOADS[kind]
+    payload = next((entry / n for n in names if (entry / n).is_file()), None)
+    if payload is None:
+        return [CatalogError(entry.name, "missing " + " or ".join(names))]
+    if payload.suffix == ".json":
+        try:
+            if not isinstance(json.loads(payload.read_text()), dict):
+                return [
+                    CatalogError(entry.name, f"{payload.name}: expected a JSON object")
+                ]
+        except (OSError, ValueError) as exc:
+            return [CatalogError(entry.name, f"{payload.name}: {exc}")]
+    return []
 
 
 def _parse_object(
@@ -201,12 +224,12 @@ def _parse_object(
         msg = f"cannot read {kind_def.object_file}: {exc}"
         return [], [CatalogError(entry.name, msg)]
     if kind_def.dispatch is Dispatch.AIJ_CUSTOM:
-        return _parse_aij_custom(text, obj_file.name, entry.name)
+        return _parse_aij_custom(text, obj_file.name, entry.name, kind_def.model_kind)
     return _parse_native_k8s(text, obj_file.name, entry.name)
 
 
 def _parse_aij_custom(
-    text: str, file_name: str, identity: str
+    text: str, file_name: str, identity: str, expected_kind: str | None
 ) -> tuple[list[str], list[CatalogError]]:
     """Parse an aij-custom YAML object with the discriminated union."""
     try:
@@ -220,6 +243,12 @@ def _parse_aij_custom(
     except ValidationError as exc:
         msg = f"{file_name}: {parse_validation_error(exc)}"
         return [], [CatalogError(identity, msg)]
+    if obj.kind != expected_kind:
+        return [], [
+            CatalogError(
+                identity, f"{file_name}: expected {expected_kind}, got {obj.kind}"
+            )
+        ]
     return object_dependencies(obj), []
 
 

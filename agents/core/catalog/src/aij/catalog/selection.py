@@ -108,6 +108,8 @@ def resolve_profile(catalog: Catalog, profile: str) -> Selection:
         f"{e.identity}: {e.message}" for e in catalog.errors if e.identity in components
     ]
     opencode_configs = buckets["opencode_configs"]
+    if not opencode_configs and "pod_opencode" in components:
+        errors.append("pod_opencode needs one opencode-config component")
     if len(opencode_configs) > 1:
         names = ", ".join(c.identity for c in opencode_configs)
         errors.append(f"multiple opencode-config components selected: {names}")

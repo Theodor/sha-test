@@ -30,6 +30,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
+from aij.catalog.kinds import LINK_FILES
 from aij.core.logging import get_logger
 from aij.core.merge import merge_overrides
 
@@ -41,11 +42,6 @@ if TYPE_CHECKING:
 
 logger = get_logger("aij.opencode")
 
-_FILE_CANDIDATES: dict[str, tuple[tuple[str, str], ...]] = {
-    "agent": (("agent.md", ".md"), ("agent.json", ".json")),
-    "command": (("command.md", ".md"), ("command.json", ".json")),
-    "tool": (("tool.md", ".md"), ("tool.ts", ".ts")),
-}
 _CATEGORY_DIR = {
     "agent": "agents",
     "command": "commands",
@@ -246,14 +242,14 @@ def _render_tree(selection: Selection, out_dir: Path) -> Path | None:
     if opencode_dir.exists() or opencode_dir.is_symlink():
         _remove_tree(opencode_dir)
     opencode_dir.mkdir(parents=True, exist_ok=True)
-    for kind, candidates in _FILE_CANDIDATES.items():
+    for kind, candidates in LINK_FILES.items():
         category_dir = opencode_dir / _CATEGORY_DIR[kind]
         components = _components_by_kind(selection, kind)
         for comp in components:
-            for file_name, ext in candidates:
+            for file_name in candidates:
                 source = comp.path / file_name
                 if source.exists():
-                    _symlink(category_dir / f"{comp.name}{ext}", source)
+                    _symlink(category_dir / f"{comp.name}{source.suffix}", source)
                     links += 1
                     break
     for comp in selection.skills:
