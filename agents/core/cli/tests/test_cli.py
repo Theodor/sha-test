@@ -1213,3 +1213,45 @@ def test_offline_check_is_read_only_and_compares_effective_config(
     assert "changed since the last" not in result.stdout
     (state / "rendered" / "proj_env.yaml").write_text("repos: {}")
     assert "proj_env.yaml changed" in runner.invoke(app, ["check", "--offline"]).stdout
+
+
+def test_second_team_inherits_workflow_with_its_own_agents(
+    fake_podman: FakePodman,
+) -> None:
+    components = fake_podman.aij_home / "components"
+    components.mkdir()
+    shared = _REPO / "components"
+    deps = yaml.safe_load((shared / "profile_workflow/profile.yaml").read_text())[
+        "spec"
+    ]["dependencies"]
+    for identity in ["profile_workflow", *deps]:
+        (components / identity).symlink_to(shared / identity, target_is_directory=True)
+    team = components / "profile_docs"
+    team.mkdir()
+    (team / "profile.yaml").write_text(
+        "apiVersion: aij/v1\nkind: Profile\nmetadata: {name: docs}\n"
+        "spec: {dependencies: [profile_workflow, agent_editor, opencode-config_docs]}"
+    )
+    agent = components / "agent_editor"
+    agent.mkdir()
+    (agent / "agent.md").write_text("# Editor")
+    cfg = components / "opencode-config_docs"
+    cfg.mkdir()
+    (cfg / "opencode.json").write_text('{"default_agent":"editor"}')
+    (cfg / "proj_env.yaml.template").write_text("workflow_roles: {taskmaster: editor}")
+    assert runner.invoke(app, ["up", "docs"]).exit_code == 0
+    out = fake_podman.proj_home / ".aij/rendered"
+    assert (
+        yaml.safe_load((out / "proj_env.yaml").read_text())["workflow_roles"][
+            "taskmaster"
+        ]
+        == "editor"
+    )
+    tree = out / ".opencode"
+    assert [a.stem for a in (tree / "agents").iterdir()] == ["editor"]
+    command = (tree / "commands/process-review.md").read_text().split("---")[1]
+    assert "agent" not in yaml.safe_load(command)
+    assert (
+        'proj_env(kind="workflow_roles")'
+        in (tree / "skills/proj-workflow/SKILL.md").read_text()
+    )

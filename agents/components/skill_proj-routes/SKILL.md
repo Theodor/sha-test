@@ -24,6 +24,9 @@ A task often starts on research and moves to a code route once the result
 is in (a bug: investigation, then the fix); that is the next route, not a
 raise.
 
+Resolve @role names through `proj_env(kind="workflow_roles")` before dispatch.
+Use the team's configured `workflow_skills` for performance campaigns.
+
 ## The routes
 
 | | quick | standard | strict |
@@ -72,7 +75,7 @@ design or code review, no gate; the rules are about honest results:
   would tell the candidate causes apart; for a measurement, the metric,
   the baseline, the noise, and the gap that would confirm or refute it.
   The perf cycle still needs the user's approval of each campaign plan
-  (`proj-perf-analysis`): campaigns cost machine time.
+  because campaigns cost machine time.
 - **Search first**: `proj_findings(query=…)` — start from what is known:
   a finding holds for its setup, so reuse it where this task's conditions
   match and measure again where they differ or the result decides

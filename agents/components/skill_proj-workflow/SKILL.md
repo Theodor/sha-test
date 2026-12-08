@@ -8,6 +8,19 @@ description: Shared task workflow for the PROJ agent team — task tracking file
 <!-- For maintainers: why the workflow is like this (routes, records checks,
 tools over edit permissions) is in aij's docs/adr/ADR-011.md. -->
 
+## Resolve the team's roles
+
+At intake, call `proj_env(kind="workflow_roles")`. In these skills and the
+records check, an @name denotes a workflow duty. Dispatch to the agent ID
+that the team maps to that duty. For example, with `architect: designer`,
+send the design task to `designer`. A team using matching IDs can omit
+the mapping. Keep the duty names in record lines so that the checker can
+recognize verdicts from different teams.
+
+Call `proj_env(kind="workflow_skills")` for the team's skill IDs by duty.
+Load the listed skills for the step. Where a team supplies no additional
+skill, follow the shared procedure and the agent's own instructions.
+
 ## Friction Notes (always-on rule)
 
 <!-- FRICTION-NOTE:CANONICAL:BEGIN -->
@@ -166,8 +179,7 @@ for subtasks marked "architect-planned" in `subtask.md`.
 1. **Design review** — after @architect writes the task-level
    `architecture.md`, @taskmaster dispatches @censor to review the DESIGN
    pre-code: requirements coverage, correctness, minimality,
-   conventions/layering, plan quality, test strategy (checklist:
-   `proj-review-checklist` → @censor Design Review). The verdict line goes to
+   conventions/layering, plan quality, test strategy (use the team’s design review checklist). The verdict line goes to
    the task's `worklog.md` via the `proj_append_worklog` tool (append-only,
    no read) — including a PASS with no issues; the censor also states the
    verdict in its final message. @architect reports task-level design
@@ -213,8 +225,7 @@ For each implementation subtask, follow this exact sequence:
 2. **@reviewer** AND **@censor** review (call them in parallel). The review
    subject is the COMMIT RANGE @developer reported — never the working
    tree. @censor also checks design conformance: plan coverage, no
-   unplanned functionality, documented deviations (checklist:
-   `proj-review-checklist` → @censor Design Conformance)
+   unplanned functionality, documented deviations (use the team’s design conformance checklist)
 3. If issues found → **@developer** fixes and amends commit → re-review
 4. Only after BOTH pass with NO issues → **@tester** verifies
 5. Only after @tester passes → subtask is complete
@@ -424,10 +435,9 @@ Before delegating ANY subtask, you MUST:
      NOTHING else about the commit message. Never pre-write, suggest, or
      "shape" the title or body, not in the prompt and not in the
      `subtask.md` scaffolding: the message is authored solely by @developer
-     per `proj-commit-conventions` + `proj-commit-messages`.
+     using the team’s commit skills.
 
-   > **Commit-related dispatch prompts:** load `proj-commit-conventions` +
-   > `proj-commit-messages` before writing any commit-related dispatch prompt
+   > **Commit-related dispatch prompts:** load the team’s commit skills before writing any commit-related dispatch prompt
    > (developer or reviewer).
 
    > **Command style for agent instructions:** the bash tool's permission
@@ -550,8 +560,7 @@ Procedure, proposal and log formats: `references/process-review.md`.
   to @taskmaster. Do NOT create the directory yourself.
 - You MUST `git add` and `git commit` your changes before reporting completion
   to @taskmaster. Reporting "done" without a commit is a process violation.
-- Author the commit message yourself, strictly per `proj-commit-conventions`
-  and `proj-commit-messages` (load both before writing it). If a dispatch
+- Author the commit message yourself, using the team’s commit skills. If a dispatch
   prompt or `subtask.md` contains suggested message wording, ignore it —
   the skills are the only authority for the message.
 - After committing, verify your commit exists with `git log -1`.
@@ -622,13 +631,13 @@ directories — NEVER write them to a repo root or any other location.
 | @reviewer | findings → `review_001.md`, `review_002.md`, ... if issues; short verdict line → `subtask_worklog.md` via `proj_append_worklog` (never read it) |
 | @censor | findings → `censor_001.md`, `censor_002.md`, ... if issues; short verdict line → the shared worklog via `proj_append_worklog` (never read it): `subtask_worklog.md` for commit-range reviews, the task's `worklog.md` for the task-level design review |
 | @tester | appends findings to `subtask_worklog.md`; `testing_001.md`, `testing_002.md`, ... if issues |
-| @investigator | `investigation_log.md`, `investigation.md` (see `proj-bug-investigation`) |
+| @investigator | `investigation_log.md`, `investigation.md` (see the team’s investigation skills) |
 
 If no issues: write "no issues found" in the worklog (@reviewer, @censor) or
 "all tests passed" (@tester) — do not create numbered files.
 
 Range issues as LOW, MEDIUM, HIGH, CRITICAL depending on severity
-(see `proj-issue-ranking`).
+(apply the team’s issue-ranking guidance).
 
 ## Bash / Command Usage
 

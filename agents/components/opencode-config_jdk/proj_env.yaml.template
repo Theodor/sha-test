@@ -3,6 +3,25 @@
 # the repos: section from the selected repo_* components, then the user's
 # proj_env.local.yaml. Exactly one selected component may carry a template.
 
+# Shared PDLC duties and team-specific agent IDs. Other profiles can bind
+# the same duties to their own agents and supply their own skill IDs.
+workflow_roles:
+  taskmaster: taskmaster
+  architect: architect
+  developer: developer
+  reviewer: reviewer
+  censor: censor
+  tester: tester
+  investigator: investigator
+  perf-analyst: perf-analyst
+
+workflow_skills:
+  commit: [proj-commit-conventions, proj-commit-messages]
+  review: [proj-review-checklist, proj-issue-ranking]
+  investigation: [proj-bug-investigation]
+  performance: [proj-perf-analysis]
+  test: [proj-test]
+
 defaults:
   # Number of parallel build jobs (overridable with $BUILD_CONCURRENCY).
   build_concurrency: 8

@@ -1,6 +1,5 @@
 ---
 description: "Process review across tasks: read the friction notes and process records, propose changes for the user to decide, keep the change log. Optional argument: since <YYYY-MM-DD>."
-agent: taskmaster
 ---
 
 Run a process review, following `proj-workflow` →
