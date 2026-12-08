@@ -9,6 +9,8 @@ import logging
 import os
 import sys
 
+from aij.core.telemetry import init_telemetry, shutdown_telemetry
+
 import projtools.tools  # noqa: F401 — registers all tools  # pyright: ignore[reportUnusedImport]
 from projtools.mcp_server import mcp
 
@@ -22,4 +24,8 @@ logging.basicConfig(
 )
 
 if __name__ == "__main__":
-    mcp.run()
+    init_telemetry("aij-mcp-proj", application_logger=logging.getLogger("projtools"))
+    try:
+        mcp.run()
+    finally:
+        shutdown_telemetry()

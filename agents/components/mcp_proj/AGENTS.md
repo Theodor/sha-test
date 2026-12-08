@@ -14,6 +14,9 @@ across tasks `proj_process_review` (`proj-workflow` →
 The quick-route budget sums non-test lines and repository keys across the current
 implementation subtask maps at review, test, done and report.
 
+The server initializes shared telemetry as `aij-mcp-proj`. Tool spans record
+the tool name. Human-readable logs use stderr so stdout carries JSON-RPC.
+
 ## Toolchain
 
 - **Python**: managed by **uv** (`.python-version` pins 3.14). Do not invoke

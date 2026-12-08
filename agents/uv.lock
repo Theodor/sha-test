@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.14"
 resolution-markers = [
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy'",
@@ -669,6 +669,7 @@ name = "proj-tools"
 version = "0.1.0"
 source = { virtual = "components/mcp_proj" }
 dependencies = [
+    { name = "aij-core" },
     { name = "mcp" },
     { name = "pydantic" },
     { name = "pyyaml" },
@@ -685,6 +686,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "aij-core", editable = "core/core" },
     { name = "mcp", specifier = ">=1.28,<2" },
     { name = "pydantic", specifier = ">=2.13" },
     { name = "pyyaml", specifier = ">=6.0" },

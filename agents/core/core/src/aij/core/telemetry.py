@@ -147,10 +147,11 @@ class _SdkParams:
     metric_reader: MetricReader | None
 
 
-def init_telemetry(
+def init_telemetry(  # noqa: PLR0913 (independent signal and logging options)
     service_name: str = DEFAULT_SERVICE_NAME,
     *,
     log_level: int | str | None = None,
+    application_logger: logging.Logger | None = None,
     span_exporter: SpanExporter | None = None,
     log_exporter: LogRecordExporter | None = None,
     metric_reader: MetricReader | None = None,
@@ -166,7 +167,8 @@ def init_telemetry(
 
     With no endpoint and no explicit exporter/reader, the SDK is not imported:
     a :class:`Telemetry` with API no-op handles is returned. The Python ``aij``
-    logger is always configured for stdout. Repeated calls shut down the
+    logger defaults to stdout. Protocol servers can supply their stderr logger.
+    Repeated calls shut down the
     previous telemetry and replace the OTel handler, so this is safe to call
     from CLI ``main``, the MCP server, and repeated test cases.
     """
@@ -176,7 +178,9 @@ def init_telemetry(
         _installed.shutdown()
         _installed = None
 
-    logger = configure_logging(log_level if log_level is not None else logging.INFO)
+    logger = application_logger or configure_logging(
+        log_level if log_level is not None else logging.INFO
+    )
 
     span_endpoint = _endpoint_for("traces")
     log_endpoint = _endpoint_for("logs")
