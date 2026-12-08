@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import logging
+import multiprocessing
+import os
 import tarfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,6 +29,7 @@ printf '%s\\n' "$*" >> "$AIJ_HOME/.local/podman-calls.log"
 case "$*" in *Mounts*) echo "${FAKE_MOUNTS:-[]}"; exit 0 ;; esac
 case "$*" in *ExecIDs*) echo "${FAKE_EXECS:-0}"; exit 0 ;; esac
 if [ "$1" = container ]; then echo "${FAKE_OPENCODE_RUNNING:-true}"; exit 0; fi
+if [ "$1 $2" = "kube play" ] && [ -n "$FAKE_PLAY_FAIL" ]; then exit 1; fi
 if [ "$1" = kube ] && [ -n "$FAKE_POD_STATE_FILE" ]; then
   rm -f "$FAKE_POD_STATE_FILE"
 fi
@@ -1144,3 +1147,45 @@ def test_down_leaves_another_workspaces_pods(fake_podman: FakePodman) -> None:
     assert result.exit_code == 0
     assert "left running: pod app of workspace /elsewhere" in result.stdout
     assert not any("kube down" in c for c in fake_podman.calls()[calls_before:])
+
+
+def test_failed_play_retains_claim_and_prevents_replacement(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    monkeypatch.setenv("FAKE_PLAY_FAIL", "1")
+    assert runner.invoke(app, ["up"]).exit_code == 1
+    other = tmp_path / "other"
+    other.mkdir()
+    monkeypatch.setenv("PROJ_HOME", str(other))
+    result = runner.invoke(app, ["up", "--force"])
+    assert "runs for workspace" in result.stdout
+    assert _plays(fake_podman) == 1
+
+
+def test_concurrent_workspaces_cannot_replace_the_same_pod(
+    fake_podman: FakePodman, tmp_path: Path
+) -> None:
+
+    _build_up_catalog(fake_podman.aij_home)
+    # Both processes see an existing, initially unclaimed pod.
+    ctx = multiprocessing.get_context("fork")
+    start = ctx.Event()
+
+    def launch(workspace: Path) -> None:
+        os.environ["PROJ_HOME"] = str(workspace)
+        start.wait(5)
+        raise SystemExit(runner.invoke(app, ["up", "--force"]).exit_code)
+
+    other = tmp_path / "other"
+    other.mkdir()
+    jobs = [
+        ctx.Process(target=launch, args=(w,)) for w in (fake_podman.proj_home, other)
+    ]
+    for job in jobs:
+        job.start()
+    start.set()
+    for job in jobs:
+        job.join(10)
+    assert sorted(str(job.exitcode) for job in jobs) == ["0", "1"]
+    assert _plays(fake_podman) == 1

@@ -93,6 +93,18 @@ def _owners_file(podman: Podman) -> Path:
     return podman.aij_home / ".local" / "pods.json"
 
 
+@contextlib.contextmanager
+def _lifecycle_lock(podman: Podman) -> Generator[None]:
+    """Serialize lifecycle decisions across all workspaces sharing this Podman."""
+    import fcntl
+
+    path = _owners_file(podman).with_suffix(".lock")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
 def _owners(podman: Podman) -> dict[str, dict[str, str]]:
     """Which workspace and profile started each pod (shared by all workspaces).
 
@@ -105,9 +117,20 @@ def _owners(podman: Podman) -> dict[str, dict[str, str]]:
     path = _owners_file(podman)
     try:
         data: object = json.loads(path.read_text()) if path.is_file() else {}
-    except ValueError:
-        return {}
-    return cast("dict[str, dict[str, str]]", data) if isinstance(data, dict) else {}
+    except (OSError, ValueError) as exc:
+        logger.error("cannot read pod ownership from %s: %s", path, exc)
+        raise typer.Exit(code=1) from exc
+    if isinstance(data, dict):
+        owners = cast("dict[str, object]", data)
+        if all(
+            isinstance(owner, dict)
+            and isinstance(cast("dict[str, object]", owner).get("workspace"), str)
+            and cast("dict[str, object]", owner)["workspace"]
+            for owner in owners.values()
+        ):
+            return cast("dict[str, dict[str, str]]", owners)
+    logger.error("invalid pod ownership record in %s", path)
+    raise typer.Exit(code=1)
 
 
 def _set_owners(podman: Podman, names: list[str], owner: dict[str, str] | None) -> None:
@@ -122,7 +145,10 @@ def _set_owners(podman: Podman, names: list[str], owner: dict[str, str] | None) 
             owners[name] = owner
     path = _owners_file(podman)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(owners, indent=1, sort_keys=True) + "\n")
+    with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+        pending = Path(tmp) / path.name
+        pending.write_text(json.dumps(owners, indent=1, sort_keys=True) + "\n")
+        pending.replace(path)
 
 
 def _foreign_pods(
@@ -135,7 +161,7 @@ def _foreign_pods(
         for name, state in states.items()
         if state != "missing"
         and name in owners
-        and owners[name].get("workspace") != str(proj_home)
+        and Path(owners[name]["workspace"]).resolve() != proj_home.resolve()
     }
 
 
@@ -828,10 +854,8 @@ def _stop_left_over(podman: Podman, proj_home: Path, names: list[str]) -> None:
 
 
 def _mark_started(
-    podman: Podman,
     proj_home: Path,
     profile_name: str,
-    names: list[str],
     digests: dict[str, str],
 ) -> str:
     """Record a successful start: up.json, the profile, the pods' owner."""
@@ -845,12 +869,18 @@ def _mark_started(
         + "\n"
     )
     (proj_home / ".aij" / "profile").write_text(profile_name + "\n")
-    _set_owners(podman, names, {"workspace": str(proj_home), "profile": profile_name})
     return now
 
 
 def _up(profile_name: str, *, force: bool = False) -> _Up:
     """Render, build and (re)start a profile's pods when needed (after setup)."""
+    from aij.podman.env import Podman
+
+    with _lifecycle_lock(Podman()):
+        return _up_locked(profile_name, force=force)
+
+
+def _up_locked(profile_name: str, *, force: bool) -> _Up:
     ready = _setup(profile_name)
     previous = _stored_profile(ready.proj_home)
     if previous and previous != profile_name:
@@ -871,7 +901,7 @@ def _previous_pods(podman: Podman, proj_home: Path) -> set[str]:
     return names.union(
         name
         for name, owner in _owners(podman).items()
-        if owner.get("workspace") == str(proj_home)
+        if Path(owner["workspace"]).resolve() == proj_home.resolve()
     )
 
 
@@ -938,6 +968,9 @@ def _start_candidate(
     kube_yaml = rendered / "kube.yaml"
     stamp.unlink(missing_ok=True)
     _stop_left_over(podman, proj_home, sorted(old_names.difference(names)))
+    _set_owners(
+        podman, names, {"workspace": str(proj_home.resolve()), "profile": profile_name}
+    )
     try:
         play(podman, kube_yaml)
     except RuntimeError as exc:
@@ -946,7 +979,7 @@ def _start_candidate(
     down = [f"{n} {st}" for n, st in states.items() if st != "Running"]
     if down:
         _fail(podman, "pod start", "not running: " + ", ".join(down))
-    now = _mark_started(podman, proj_home, profile_name, names, digests)
+    now = _mark_started(proj_home, profile_name, digests)
     return _Up(ready, restarted=True, since=now)
 
 
@@ -1345,54 +1378,58 @@ def down(
     """
     with _command_span("down", force=force):
         from aij.podman.env import Podman
-        from aij.podman.kube import pod_names, pod_states
 
-        proj_home = _proj_home()
-        kube_yaml = proj_home / ".aij" / "rendered" / "kube.yaml"
-        if not kube_yaml.is_file():
-            logger.log(
-                SUCCESS_LEVEL, "nothing to stop: aij up has not run in %s", proj_home
-            )
-            return
         podman = Podman()
-        if podman.installed_version() is None:
-            logger.log(SUCCESS_LEVEL, "nothing to stop: aij's Podman is not installed")
-            return
-        states = pod_states(podman, pod_names(kube_yaml))
-        foreign = _foreign_pods(podman, proj_home, states)
-        for name, owner in foreign.items():
-            logger.info(
-                "left running: pod %s of workspace %s", name, owner.get("workspace")
-            )
-        running = [
-            n for n, st in states.items() if st != "missing" and n not in foreign
-        ]
-        if not running:
-            logger.log(SUCCESS_LEVEL, "nothing to stop: no pods of this workspace")
-            return
-        if not force:
-            _confirm_stop(
-                podman,
-                proj_home,
-                "Stop now?",
-                "not stopped: run aij down again when opencode is idle, "
-                "or aij down --force to stop now.",
-            )
-        if foreign:
-            result = podman.cmd("pod", "rm", "--force", *running)
-        else:
-            result = podman.cmd("kube", "down", str(kube_yaml))
-        if result.returncode != 0:
-            logger.error("pod removal failed (exit %s)", result.returncode)
-            raise typer.Exit(code=1)
-        (proj_home / ".aij" / "up.json").unlink(missing_ok=True)
-        _set_owners(podman, running, None)
+        with _lifecycle_lock(podman):
+            _down_locked(podman, force=force)
+
+
+def _down_locked(podman: Podman, *, force: bool) -> None:
+    from aij.podman.kube import pod_names, pod_states
+
+    proj_home = _proj_home()
+    kube_yaml = proj_home / ".aij" / "rendered" / "kube.yaml"
+    if not kube_yaml.is_file():
         logger.log(
-            SUCCESS_LEVEL,
-            "stopped: %s; sessions and settings kept in %s; start again: aij up",
-            ", ".join(running),
-            proj_home / ".aij",
+            SUCCESS_LEVEL, "nothing to stop: aij up has not run in %s", proj_home
         )
+        return
+    if podman.installed_version() is None:
+        logger.log(SUCCESS_LEVEL, "nothing to stop: aij's Podman is not installed")
+        return
+    states = pod_states(podman, pod_names(kube_yaml))
+    foreign = _foreign_pods(podman, proj_home, states)
+    for name, owner in foreign.items():
+        logger.info(
+            "left running: pod %s of workspace %s", name, owner.get("workspace")
+        )
+    running = [n for n, st in states.items() if st != "missing" and n not in foreign]
+    if not running:
+        logger.log(SUCCESS_LEVEL, "nothing to stop: no pods of this workspace")
+        return
+    if not force:
+        _confirm_stop(
+            podman,
+            proj_home,
+            "Stop now?",
+            "not stopped: run aij down again when opencode is idle, "
+            "or aij down --force to stop now.",
+        )
+    if foreign:
+        result = podman.cmd("pod", "rm", "--force", *running)
+    else:
+        result = podman.cmd("kube", "down", str(kube_yaml))
+    if result.returncode != 0:
+        logger.error("pod removal failed (exit %s)", result.returncode)
+        raise typer.Exit(code=1)
+    (proj_home / ".aij" / "up.json").unlink(missing_ok=True)
+    _set_owners(podman, running, None)
+    logger.log(
+        SUCCESS_LEVEL,
+        "stopped: %s; sessions and settings kept in %s; start again: aij up",
+        ", ".join(running),
+        proj_home / ".aij",
+    )
 
 
 @app.command()

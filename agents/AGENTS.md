@@ -151,7 +151,7 @@ tarball once with `tools/build-podman` and stages it on the shared tools directo
   gives every command the workspace's profile, else `proj`. A profile change
   restarts and removes the old profile's left-over pods.
   `$AIJ_HOME/.local/pods.json` records the workspace and profile of each pod
-  aij started; `up` refuses another workspace's existing pods, `down` skips
+  aij claims before starting. Starts and stops hold a shared file lock; `up` refuses another workspace's existing pods, `down` skips
   them, `opencode` will not attach to them. `profile_workflow` is the
   team-independent base; `proj_env.yaml.template` lives in the team's
   `opencode-config_*` (one per profile) and `aij.catalog.projenv` writes its
