@@ -5,6 +5,9 @@ description: Shared task workflow for the PROJ agent team — task tracking file
 
 # PROJ Task Workflow
 
+<!-- For maintainers: why the workflow is like this (routes, records checks,
+tools over edit permissions) is in aij's docs/adr/ADR-011.md. -->
+
 ## Friction Notes (always-on rule)
 
 <!-- FRICTION-NOTE:CANONICAL:BEGIN -->

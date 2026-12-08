@@ -110,6 +110,14 @@ Architecture decisions are recorded as ADRs under `docs/adr/`:
   denied, five agents may read, only the taskmaster may comment, after the
   operator's OK, at two points recorded in `worklog.md` and checked by
   `proj_check_task`. The Jira token's own rights are the hard limit.
+- [ADR-011: The compiler team's workflow: routes per task, records checked by
+  tools](adr/ADR-011.md) — _Accepted._ The taskmaster picks a route per task
+  (research, hotfix, quick, standard, strict) above path and rule floors;
+  `proj_check_task` reads the record lines before each step and answers
+  BLOCKED; approvals name their authority; project records are written by
+  proj tools, not granted by edit permissions; the change map is measured
+  from git; findings, receipts, lessons and post-mortems are kept across
+  tasks under the team's own file names.
 
 ## References
 
