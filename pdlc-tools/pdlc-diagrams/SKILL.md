@@ -1,37 +1,39 @@
 ---
 name: pdlc-diagrams
-description: Draw the three PDLC comparison diagrams for an agent set (here, the compiler team in aij) — a flow of one task through the gates (who does each step, the record it leaves, the loops back) as SVG/PNG, an overlay of that cycle against the kit's compiler line, and a coverage map of the whole methodology chapter by chapter (each as HTML/PNG, marked covered / other form / partly / missing) — with the last step's changes marked in green. Use after any change to the team's process (a step, gate, record, route or agent role), and whenever someone asks where the agent set stands against the PDLC methodology.
+description: Draw the two PDLC diagrams for an agent set (here, the compiler team in aij) against the whole PDLC methodology — a flow of the full cycle (every step from task to gate 3 and learning, who does it, the record it leaves, loops back; covered / partly / skipped by some routes / missing) as SVG/PNG, and a methodology map (one row per section, what it asks, what the set does) as HTML/PNG — with the last step's changes marked in green. Use after any change to the team's process (a step, gate, record, route or agent role), and whenever someone asks where the agent set stands against the PDLC methodology.
 ---
 
-# PDLC diagrams: flow, overlay and methodology map
+# PDLC diagrams: the full-cycle flow and the methodology map
 
-Three diagrams describe where an agent set stands against PDLC. The first
-two cover **one task's cycle**, compared with the three-gate-cycle kit's
-compiler line; the third covers **the whole methodology** (version 1.1,
-chapters 3–13), which is wider than one task: joints between parts,
-release in the target environment and gate 3, readiness and evidence,
-limits and data sent outside, learning, adoption, provenance.
+Two diagrams describe where an agent set stands against the PDLC
+methodology (version 1.1, chapters 3–13), the whole of it, not only one
+task's path to a merge:
 
-- **Flow** — one task from request to merge: a box per step saying **who**
-  does it, the **record** (file) it leaves on the right, loops back for
-  corrections and rework, the gates where a person decides.
-- **Overlay** — a table: each cycle step, what the reference methodology
-  does there, and what this agent set does, marked by kind (covered in its
-  own form, other form, added, missing).
-- **Methodology map** — a table with one row per section of the
-  methodology: what it asks, and what this agent set does, marked covered,
-  partly, other form or missing. Same script and format as the overlay.
+- **Flow** — the full cycle as steps, top to bottom: the task and its
+  result, what is known, the route, research, agreeing the result, parts
+  and joints, gate 1, build, review, test, the whole change, evidence,
+  provenance, gate 2, report and merge, release where it is used, seeing
+  it work, gate 3, learning. Each box says **who** does it and its chapter;
+  the **record** it leaves is on the right; loops back for corrections and
+  rework; what runs across the whole cycle (standing decisions, hard
+  limits, data sent outside, waiting, stop rules, several streams,
+  adoption) is in the notes under the legend.
+- **Methodology map** — a table, one row per section of the methodology:
+  what it asks, and what this agent set does, marked covered, partly,
+  other form or missing.
 
-Never present the flow or the overlay as "the full PDLC cycle": their
-reference is the kit's one-task cycle. When someone asks how complete the
-set is against PDLC, the map answers it. Each diagram says its scope in
-its subtitle or notes.
+The two must agree: a step the flow shows as missing is not "covered" in
+the map, and the other way round. Every methodology step appears in the
+flow, also when the set does not have it (a red dashed box): the gaps are
+the point.
 
-All three are generated from JSON specs by the scripts in this skill's
+Both are generated from JSON specs by the scripts in this skill's
 directory (Python 3 standard library; PNGs need headless Chrome or
-Chromium). The latest specs are in `current/`; `examples/` holds the two
-original diagrams' specs (the style reference: regenerating them must look
-like the originals).
+Chromium). The latest specs are in `current/`; `examples/` holds the specs
+of the two original diagrams of 1 December 2026 (the style reference:
+regenerating them must look like the originals). Earlier diagrams also
+compared one task's cycle with the three-gate-cycle kit's compiler line;
+they are not made any more.
 
 **Paths.** `scripts/`, `current/` and `examples/` are relative to this
 skill's base directory: OpenCode and Claude Code print it when the skill
@@ -43,68 +45,65 @@ specs and pictures in an output directory of your own, e.g.
 ## When to make them
 
 - After a change to the process: a step, gate, record, route or agent role
-  added, removed, reordered or changed. Regenerate all three and mark what changed.
+  added, removed, reordered or changed. Regenerate both and mark what
+  changed.
 - When asked where the agent set stands against the methodology.
-- If a change alters none of the diagrams (tooling, docs, refactoring),
-  say the last ones still hold instead of making new ones.
+- If a change alters neither diagram (tooling, docs, refactoring), say the
+  last ones still hold instead of making new ones.
 
 ## Steps
 
-1. **Read the current state; never draw from memory.** Sources in the aij
-   repository:
-   - agent cards `components/agent_*/agent.md` (who does what, hard rules);
-   - `components/skill_proj-workflow/SKILL.md`, its Records table (record
-     names and who writes them) and `references/`;
-   - `components/skill_proj-routes/SKILL.md` (routes, floors, stop rules);
-   - the records check `components/mcp_proj/projtools/records.py`;
-   - the profiles (`components/profile_*/profile.yaml`) and the ADRs
-     (`docs/adr/`, ADR-011 for the workflow);
-   - `git log` since the commit named in the last diagrams' title.
-   For the map, also the methodology text itself (PDLC methodology 1.1,
-   `pdlc-methodology-1.1-en.docx`, or the version the owner names; ask
-   where it is if you do not have it). The map's "What it asks" column is a
-   short reading of it; check a row against the text before you change its
-   mark, and add rows when the methodology adds sections.
-   Use the team's own names everywhere (`taskmaster`, `plan.md`,
-   `worklog.md`, `postmortem.md`, `lessons_learned.md`, …).
+1. **Read the current state; never draw from memory.**
+   - The methodology text (PDLC methodology 1.1,
+     `pdlc-methodology-1.1-en.docx`, or the version the owner names; ask
+     where it is if you do not have it). The map's "What it asks" column
+     and the flow's steps are a short reading of it; check against the
+     text before you change a mark, and add steps and rows when it adds
+     sections.
+   - In the aij repository: agent cards `components/agent_*/agent.md`;
+     `components/skill_proj-workflow/SKILL.md`, its Records table and
+     `references/`; `components/skill_proj-routes/SKILL.md` (routes,
+     floors, stop rules); the records check
+     `components/mcp_proj/projtools/records.py`; the profiles
+     (`components/profile_*/profile.yaml`) and the ADRs (`docs/adr/`,
+     ADR-011 for the workflow); `git log` since the commit named in the
+     last diagrams' title.
+   - Use the team's own names everywhere (`taskmaster`, `plan.md`,
+     `worklog.md`, `postmortem.md`, `lessons_learned.md`, …).
 2. **Start from the latest specs.** The newest pair in `$OUT` if there is
-   one, else `$SKILL/current/`. Copy the three JSON files into `$OUT` under
-   today's date (`YYYY-MM-DD-aij-flow.json`, `…-aij-overlay.json`,
-   `…-aij-methodology.json`; add a
-   letter for a second set on one day: `2026-12-08b-…`). Keep the old pair:
-   it shows the previous state.
+   one, else `$SKILL/current/`. Copy both JSON files into `$OUT` under
+   today's date (`YYYY-MM-DD-aij-flow.json`, `…-aij-methodology.json`; add
+   a letter for a second set on one day: `2026-12-08b-…`). Keep the old
+   pair: it shows the previous state.
 3. **Edit only what changed.**
-   - Update the commit in the flow `title` and the overlay and map
-     `subtitle`.
+   - Update the commit in the flow `title` and the map `subtitle` and
+     `footnote`.
    - Remove every old `"fresh": true` (marks belong to one step only).
-   - Change or add steps, records, notes, rows, cells for this step and set
-     `"fresh": true` on each (see "Mark what changed").
+   - Change steps, records, notes, rows, cells for this step and set
+     `"fresh": true` on each (see "Mark what changed"). A step the set
+     gains moves from `missing` or `changed` to plain (flow) and to `ok`
+     (map).
    - Set `"fresh_label"` at the top of each spec to one short line:
      `"changed in the last step: <what> (<commit>)"`. Long labels are cut
      off in the legend; keep it under ~80 characters.
-   - The reference columns (the kit in the overlay, the methodology in the
-     map) do not change with the agent set; leave them unless the
-     reference itself changed.
-   - Keep the three consistent: a step the flow shows as missing is not
-     "covered" in the map, and the other way round.
+   - The map's "What it asks" column does not change with the agent set;
+     leave it unless the methodology changed.
 4. **Generate and render** (in `$OUT`):
    ```sh
-   python3 "$SKILL/scripts/flow_svg.py"     <date>-aij-flow.json    <date>-aij-flow.svg
-   python3 "$SKILL/scripts/overlay_html.py" <date>-aij-overlay.json <date>-aij-overlay.html
+   python3 "$SKILL/scripts/flow_svg.py"     <date>-aij-flow.json        <date>-aij-flow.svg
    python3 "$SKILL/scripts/overlay_html.py" <date>-aij-methodology.json <date>-aij-methodology.html
-   bash "$SKILL/scripts/render_png.sh" <date>-aij-flow.svg     <date>-aij-flow.png
-   bash "$SKILL/scripts/render_png.sh" <date>-aij-overlay.html <date>-aij-overlay.png
+   bash "$SKILL/scripts/render_png.sh" <date>-aij-flow.svg         <date>-aij-flow.png
    bash "$SKILL/scripts/render_png.sh" <date>-aij-methodology.html <date>-aij-methodology.png
    ```
    `render_png.sh` uses `$CHROME`, else `google-chrome`, `chromium` or
    `chromium-browser`. Without a browser, skip the PNGs: the SVG and HTML
    are the diagrams.
-5. **Look at all three PNGs before handing them over** (open the image). Check:
+5. **Look at both PNGs before handing them over** (open the image). Check:
    no label on top of a box or line; nothing cut off at the right or the
-   bottom (the legend line of the green mark is the usual victim); loops
-   point from the later step back to the earlier one; text fits its box
-   (a record `note` longer than ~45 characters spills over). Fix the spec
-   and render again.
+   bottom (long notes and the legend line of the green mark are the usual
+   victims); loops point from the later step back to the earlier one;
+   text fits its box (a record `note` longer than ~45 characters spills
+   over). Fix the spec and render again.
 6. **Hand over** the SVG and HTML (sharp in a browser) and the PNGs, with
    two or three lines on what changed. Keep the specs with them so the
    next agent can continue. Diagrams of team-internal work stay inside the
@@ -117,7 +116,7 @@ older: a green outline with a green "+" badge, and a legend line.
 
 - Flow: `"fresh": true` on a step, on a step's `file`, or on a note written
   as `{"text": "…", "fresh": true}`.
-- Overlay and map: `"fresh": true` on a row (marks its step cell) and/or on a cell
+- Map: `"fresh": true` on a row (marks its step cell) and/or on a cell
   object.
 - Top level of each: `"fresh_label": "changed in the last step: …"`.
 
@@ -148,6 +147,10 @@ older: a green outline with a green "+" badge, and a legend line.
   routes skip it — say which in `sub`), `missing` (red dashed: the
   methodology has it, this set not yet). The legend shows only kinds used.
 - `file.kind: "missing"` draws a red dashed record box.
+- In the full-cycle flow, `changed` means "there, but partly or in another
+  form" (set that text in `legend.changed`, and say in `sub` what is
+  missing); plain boxes are covered. A missing step gets `kind: "missing"`
+  and its record `file.kind: "missing"` with what the record would hold.
 - Loops: `side` `left` (default; each further left loop nests further out)
   or `inner` (between the columns); `color` `blue` (a person's correction),
   `grey` (rework), `orange` (a stop rule); `dashed` for "repeat for the
@@ -159,7 +162,7 @@ older: a green outline with a green "+" badge, and a legend line.
 - Keep `title` and `sub` short (the box is 470 px, ~45 characters of `sub`).
   Notes are plain text: no Markdown backticks.
 
-## Overlay spec (`scripts/overlay_html.py`)
+## Map spec (`scripts/overlay_html.py`)
 
 ```json
 {
@@ -188,12 +191,12 @@ older: a green outline with a green "+" badge, and a legend line.
   a tag appears in the legend only if `legend` has `tag_<TAG>`.
 - `gate: true` draws the step cell as a gate (blue).
 - Bands: `k` grey, `c` orange, `missing` red dashed; two per row.
-- The methodology map uses the same format: columns `Methodology section`,
-  `What it asks`, the agent set; `sub` gives the chapter (`ch. 7`); `gate:
-  true` on the rows of the three decisions; the cells are `ok`, `changed`
-  (with `tag: "PARTLY"` when part is missing) or `missing` (`tag:
-  "MISSING"`). Its bands say what is covered well and what is missing or
-  thin.
+- For the methodology map: columns `Methodology section`, `What it asks`,
+  the agent set; `sub` gives the chapter (`ch. 7`); `gate: true` on the
+  rows of the three decisions; the cells are `ok`, `changed` (with `tag:
+  "PARTLY"` when part is missing) or `missing` (`tag: "MISSING"`). Its
+  bands say what is covered well and what is missing or thin. (The script
+  is called overlay because it first drew the kit overlay.)
 
 ## Style rules
 

@@ -1,6 +1,6 @@
 {
  "title": "Where the compiler team in aij stands against methodology 1.1, chapter by chapter",
- "subtitle": "Reference: PDLC methodology 1.1 (agreed text), chapters 3–13. Compared: the team's set in aij, branch <code>pdlc</code> at <code>41a8481</code>. The other two diagrams compare against the kit's compiler line (one task's cycle); this one covers the whole methodology.",
+ "subtitle": "Reference: PDLC methodology 1.1 (agreed text), chapters 3–13. Compared: the team's set in aij, branch <code>pdlc</code> at <code>bf806e2</code>. The flow <code>2026-12-08b-aij-flow</code> shows the same cycle step by step.",
  "columns": [
   "Methodology section",
   "What it asks",
@@ -411,5 +411,5 @@
   "tag_PARTLY": "part of it is missing",
   "tag_MISSING": "missing"
  },
- "footnote": "My reading of the methodology text and of the team's cards, skills and records check at 41a8481; not measured on the team's model. Chapters 1–2 (motivation, the AI-Disrupt white papers) and the appendices set no steps and are not rows."
+ "footnote": "My reading of the methodology text and of the team's cards, skills and records check at bf806e2; not measured on the team's model. Chapters 1–2 (motivation, the AI-Disrupt white papers) and the appendices set no steps and are not rows."
 }
