@@ -292,7 +292,7 @@ def _catalog_checks(catalog: Catalog) -> list[CheckResult]:
 
     issues = {f"{e.identity}: {e.message}" for e in catalog.errors}
     for component in catalog.components.values():
-        if component.kind == "profile":
+        if component.kind in ("profile", "repo"):
             try:
                 issues.update(resolve_profile(catalog, component.identity).errors)
             except (CycleError, ResolutionError) as exc:
@@ -307,7 +307,6 @@ def _workspace_checks(
 ) -> list[CheckResult]:
     """Everything after the installation; see :mod:`aij.cli.setup_check`."""
     import json
-    import tempfile
 
     from aij.catalog.catalog import Catalog
     from aij.catalog.projenv import load_yaml_mapping, render_proj_env
@@ -336,6 +335,7 @@ def _workspace_checks(
     ]
     catalog = Catalog.load(podman.aij_home / "components")
     results.extend(_catalog_checks(catalog))
+    results.extend(_broken_links(proj_home / ".aij" / "rendered"))
     try:
         selection = resolve_profile(catalog, profile)
     except (CycleError, ResolutionError) as exc:
@@ -440,6 +440,13 @@ def _render_drift(live: Path, expected_dir: Path) -> list[CheckResult]:
                     "configuration", f"{name} changed since the last aij up", "aij up"
                 )
             )
+    return results
+
+
+def _broken_links(live: Path) -> list[CheckResult]:
+    from aij.cli import setup_check as sc
+
+    results: list[CheckResult] = []
     for link in (live / ".opencode").rglob("*"):
         if link.is_symlink() and not link.exists():
             results.append(
@@ -950,8 +957,6 @@ def _start_candidate(
     rendered = proj_home / ".aij" / "rendered"
     old_names = _previous_pods(podman, proj_home)
     kube_yaml, the_plan, tags = _render_and_build(ready, candidate)
-    local_config = proj_home / LOCAL_OPENCODE
-    local_env = proj_home / LOCAL_PROJ_ENV
     stamp = proj_home / ".aij" / "up.json"
     old: dict[str, object] | None = None
     if stamp.is_file():
@@ -959,8 +964,8 @@ def _start_candidate(
             old = cast("dict[str, object]", json.loads(stamp.read_text()))
     inputs = {
         "rendered config": candidate,
-        LOCAL_OPENCODE: local_config,
-        LOCAL_PROJ_ENV: local_env,
+        LOCAL_OPENCODE: proj_home / LOCAL_OPENCODE,
+        LOCAL_PROJ_ENV: proj_home / LOCAL_PROJ_ENV,
         LOCAL_ACCESS: proj_home / LOCAL_ACCESS,
     }
     inputs.update({ident: c.path for ident, c in selection.components.items()})
@@ -978,6 +983,8 @@ def _start_candidate(
         reason = f"profile changed: {old_profile} -> {profile_name}"
     else:
         reason = _restart_reason(old, digests, states, drift)
+    if reason is None and _live_render_changed(candidate, rendered):
+        reason = "live configuration changed"
     if reason is None and old is not None:
         (proj_home / ".aij" / "profile").write_text(profile_name + "\n")
         return _Up(ready, restarted=False, since=str(old.get("time", "?")))
@@ -1014,6 +1021,25 @@ def _start_candidate(
         _fail(podman, "pod start", "not running: " + ", ".join(down))
     now = _mark_started(proj_home, profile_name, digests)
     return _Up(ready, restarted=True, since=now)
+
+
+def _live_render_changed(candidate: Path, live: Path) -> bool:
+    """Compare generated files and links while allowing OpenCode runtime files."""
+    for expected in candidate.rglob("*"):
+        actual = live / expected.relative_to(candidate)
+        if expected.is_symlink():
+            if not actual.is_symlink() or actual.readlink() != expected.readlink():
+                return True
+        elif expected.is_file():
+            if (
+                actual.is_symlink()
+                or not actual.is_file()
+                or actual.read_bytes() != expected.read_bytes()
+            ):
+                return True
+        elif not actual.is_dir() or actual.is_symlink():
+            return True
+    return False
 
 
 def _publish_candidate(candidate: Path, rendered: Path) -> None:
@@ -1236,8 +1262,6 @@ def config(
 ) -> None:
     """Show the effective configuration and your local overrides."""
     with _command_span("config", what=what or ""):
-        import tempfile
-
         from aij.catalog.catalog import Catalog
         from aij.catalog.projenv import render_proj_env
         from aij.catalog.selection import resolve_profile
@@ -1283,8 +1307,6 @@ _ACCESS_MODES = ("read", "write", "hide", "reset")
 
 def _preview_access(profile: str) -> tuple[Path, Podman, Plan]:
     """Compute the access plan from the current files, not touching the live pod."""
-    import tempfile
-
     from aij.catalog.catalog import Catalog
     from aij.catalog.projenv import render_proj_env
     from aij.catalog.selection import resolve_profile

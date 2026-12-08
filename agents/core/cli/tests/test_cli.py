@@ -1255,3 +1255,15 @@ def test_second_team_inherits_workflow_with_its_own_agents(
         'proj_env(kind="workflow_roles")'
         in (tree / "skills/proj-workflow/SKILL.md").read_text()
     )
+
+
+def test_up_repairs_a_modified_live_render(fake_podman: FakePodman) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    config = fake_podman.proj_home / ".aij/rendered/opencode.json"
+    original = config.read_bytes()
+    config.write_text("{}")
+    result = runner.invoke(app, ["up"])
+    assert result.exit_code == 0 and "live configuration changed" in result.stdout
+    assert config.read_bytes() == original
+    assert _plays(fake_podman) == 2
