@@ -53,7 +53,7 @@ implemented yet` (error) and exits with code 1.
 | Command | Arguments | Description |
 |---|---|---|
 | `aij init` | — | Install aij's Podman under `$AIJ_HOME` and verify OS requirements. On failure, prints a clean error with a link to [install.md](../guide/install.md). |
-| `aij check` | — | Verify the `$AIJ_HOME` installation. Prints ✅ for each passing requirement and ❌ for each failure, with a copy-paste fix command. Does not install or reinstall. On failure, prints a link to [install.md](../guide/install.md). |
+| `aij check` | `[PROFILE] [--offline]` | Check the installation (host requirements, aij's Podman), then the workspace: the configuration renders with your overrides, agent cards and the default agent, model references, the model gateway (`GET /models` with the key), remote MCP servers such as Jira (`initialize`), the repositories and their branches, tools, the pods, the opencode server, and whether the running opencode has the current configuration and access rules. ✅ / ⚠️ / ❌ with a fix for each problem; exit 1 on ❌. Changes nothing; `--offline` skips the network requests. |
 | `aij setup` | `[PROFILE]` | Install and configure everything a profile needs (asks once for sudo); `aij up` runs it when needed. |
 | `aij ls` | — | List all components and their direct dependencies (pods first). |
 | `aij up` | `[PROFILE] [--force]` | Set up when needed, render, build, and restart the profile's pods when something changed (asks first when opencode is in use); then wait for the opencode server. See [ADR-009](../adr/ADR-009.md). |

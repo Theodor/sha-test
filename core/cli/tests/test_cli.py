@@ -941,3 +941,30 @@ def test_sync_is_up(fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch) ->
     assert "unchanged since" in runner.invoke(app, ["sync"]).stdout
     assert "forced" in runner.invoke(app, ["sync", "--force"]).stdout
     assert _plays(fake_podman) == 2
+
+
+def test_check_reports_the_workspace(fake_podman: FakePodman) -> None:
+    runner.invoke(app, ["init"])
+    _build_up_catalog(fake_podman.aij_home)
+
+    result = runner.invoke(app, ["check", "--offline"])
+
+    assert result.exit_code == 1
+    assert "workspace and configuration:" in result.stdout
+    assert "provider x is not defined" in result.stdout
+    assert "pods: not started" in result.stdout
+
+
+def test_check_passes_with_a_valid_configuration(fake_podman: FakePodman) -> None:
+    runner.invoke(app, ["init"])
+    _build_up_catalog(fake_podman.aij_home)
+    (fake_podman.proj_home / "opencode.local.json").write_text(
+        '{"model": "p/m", "providers": {"p": {"models": {"m": {}}}}}'
+    )
+
+    result = runner.invoke(app, ["check", "--offline"])
+
+    assert result.exit_code == 0, result.stdout
+    assert "your overrides: opencode.local.json" in result.stdout
+    assert "network: skipped (--offline)" in result.stdout
+    assert "0 problem(s), 1 warning(s)" in result.stdout

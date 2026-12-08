@@ -99,7 +99,10 @@ podman binary (checked by `Podman.check_host()`).
 `Podman.check_host()` returns `list[CheckResult]` (label, ok, detail,
 severity); `check()` logs each with ✅ (SUCCESS level) or ❌ (ERROR level)
 and fails on error-severity failures; `ensure()` only warns. `aij check`
-prints a link to `docs/guide/install.md` on failure. A maintainer builds the
+prints a link to `docs/guide/install.md` on failure; with a catalog it then
+runs the workspace checks of `aij.cli.setup_check` (configuration, agents,
+models, gateway, remote MCP servers, repositories, tools, pods; network
+requests skipped with `--offline`). A maintainer builds the
 tarball once with `tools/build-podman` and stages it on the shared tools directory.
 
 ## Conventions
@@ -143,11 +146,8 @@ tarball once with `tools/build-podman` and stages it on the shared tools directo
   use: `GET /api/session/active` on the server (basic auth `opencode` and the
   server password) and the container's `ExecIDs` (attached `aij opencode`).
   If so it asks (default no; no tty: exit 1).
-- The CLI is a Typer app. `setup`, `config`, `access`, `init`, `check`, `podman`, `ls`, `up` and
-  `opencode` are implemented (they bootstrap and run the isolated Podman via `aij-podman`,
-  list the component catalog via `aij-catalog`, or render+build+run a profile);
-  the remaining README subcommands (`down`, `sync`, `checkout`) are
-  exit-1 stubs. `aij up` resolves the env vars `aij_$name` components declare
+- The CLI is a Typer app. All commands are implemented except `checkout`
+  (an exit-1 stub); `sync` is `up` (ADR-009), `down` is `podman kube down`. `aij up` resolves the env vars `aij_$name` components declare
   (`aij.catalog.env`) and substitutes them into `kube.yaml`; `aij opencode`
   runs `opencode` in the opencode pod (`podman exec`), by default its TUI
   against the pod's server. `aij up [PROFILE]` (default `proj`) loads the catalog, resolves the
@@ -194,7 +194,7 @@ tests (`docs/adr/ADR-002.md`); the Typer CLI with `init`/`check`/`podman`/`ls`/`
 implemented (Podman bootstrap wired via `aij-podman`, catalog listing + profile
 resolution via `aij-catalog`, opencode/kube rendering via `aij-opencode`/
 `aij-podman`) and the remaining subcommands (`down`/`sync`/`checkout`/`opencode`)
-(`down`/`sync`/`checkout` remain exit-1 stubs; `opencode` is implemented), telemetry wired per invocation, and unit tests
+(`checkout` remains an exit-1 stub), telemetry wired per invocation, and unit tests
 (`docs/adr/ADR-003.md`); the bundled Podman bootstrap + isolation package
 (`core/podman`, `aij-podman`) with unit tests, and the maintainer
 `tools/build-podman` download+repackage script (`docs/adr/ADR-005.md`);

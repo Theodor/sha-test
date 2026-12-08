@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 
     from aij.catalog.access import Plan
     from aij.catalog.selection import Selection
-    from aij.podman.env import Podman
+    from aij.podman.env import CheckResult, Podman
 
 app = typer.Typer(
     name="aij",
@@ -122,16 +122,191 @@ def init() -> None:
 
 
 @app.command()
-def check() -> None:
-    """Verify the $AIJ_HOME installation."""
-    with _command_span("check") as span:
+def check(
+    profile: Annotated[str | None, typer.Argument(help="Profile name")] = None,
+    *,
+    offline: Annotated[
+        bool,
+        typer.Option(
+            "--offline", help="Skip the requests to the model gateway and MCP servers"
+        ),
+    ] = False,
+) -> None:
+    """Check the installation, then the workspace's configuration and pods.
+
+    Changes nothing. Each item says what was found; each problem says how to
+    fix it. Exit 1 when something is wrong (warnings do not count).
+    """
+    with _command_span("check", offline=offline) as span:
         from aij.podman.env import Podman
 
-        if not Podman().check():
-            span.set_status(Status(StatusCode.ERROR, "check failed"))
+        podman = Podman()
+        installed = podman.check()
+        if not installed:
             logger.error("see docs/guide/install.md for setup instructions")
+        workspace_ok = True
+        if (podman.aij_home / "components").is_dir():
+            logger.info("workspace and configuration:")
+            results = _workspace_checks(profile or "proj", podman, offline=offline)
+            for r in results:
+                _log_check(r)
+            errors = sum(1 for r in results if not r.ok and r.severity == "error")
+            warnings = sum(1 for r in results if not r.ok and r.severity != "error")
+            workspace_ok = errors == 0
+            if errors or warnings:
+                logger.info("%d problem(s), %d warning(s)", errors, warnings)
+        if not (installed and workspace_ok):
+            span.set_status(Status(StatusCode.ERROR, "check failed"))
             raise typer.Exit(code=1)
         logger.log(SUCCESS_LEVEL, "all checks passed")
+
+
+def _log_check(r: CheckResult) -> None:
+    if r.ok:
+        logger.log(SUCCESS_LEVEL, "%s: %s", r.label, r.detail)
+    elif r.severity == "error":
+        logger.error("%s: %s", r.label, r.detail)
+    else:
+        logger.warning("%s: %s", r.label, r.detail)
+
+
+def _workspace_checks(
+    profile: str, podman: Podman, *, offline: bool
+) -> list[CheckResult]:
+    """Everything after the installation; see :mod:`aij.cli.setup_check`."""
+    import json
+    import tempfile
+
+    from aij.catalog.catalog import Catalog
+    from aij.catalog.projenv import load_yaml_mapping, render_proj_env
+    from aij.catalog.selection import resolve_profile
+    from aij.cli import setup_check as sc
+    from aij.opencode.render import drop_unset_servers, render_opencode
+
+    proj_home = Path(os.getenv("PROJ_HOME") or Path.home() / "work")
+    if not proj_home.is_dir():
+        return [
+            sc.bad(
+                "workspace",
+                f"{proj_home} does not exist",
+                f"mkdir -p {proj_home} and clone the repositories into it, "
+                "or set PROJ_HOME",
+            )
+        ]
+    results = [sc.ok("workspace", str(proj_home))]
+    try:
+        selection = resolve_profile(
+            Catalog.load(podman.aij_home / "components"), profile
+        )
+    except (ValueError, KeyError, OSError) as exc:
+        return [*results, sc.bad("profile", str(exc), "aij ls lists the components")]
+    env = {"AIJ_HOME": str(podman.aij_home), **_known_env(selection, proj_home)}
+    local_oc, local_env = proj_home / LOCAL_OPENCODE, proj_home / LOCAL_PROJ_ENV
+    with tempfile.TemporaryDirectory(prefix="aij-check-") as tmp_name:
+        tmp = Path(tmp_name)
+        quiet = logging.getLogger("aij.opencode")
+        level = quiet.level
+        quiet.setLevel(logging.ERROR)
+        try:
+            rendered = render_opencode(selection, tmp / "oc", local_oc, env)
+            env_file = render_proj_env(selection, local_env, tmp / "proj_env.yaml")
+            team_file = render_proj_env(selection, tmp / "none", tmp / "team.yaml")
+        except (ValueError, TypeError) as exc:
+            return [
+                *results,
+                sc.bad("configuration", str(exc), "fix the file named; aij config"),
+            ]
+        finally:
+            quiet.setLevel(level)
+        mine = [
+            p.name
+            for p in (local_oc, local_env, proj_home / LOCAL_ACCESS)
+            if p.is_file()
+        ]
+        results.append(
+            sc.ok(
+                "configuration",
+                "renders; your overrides: " + (", ".join(mine) or "none"),
+            )
+        )
+        oc_text = rendered.opencode_json.read_text() if rendered.opencode_json else "{}"
+        config = cast("dict[str, object]", json.loads(oc_text))
+        results += sc.agents(config, rendered.opencode_dir)
+        results += sc.models(config)
+        if offline:
+            results.append(sc.ok("network", "skipped (--offline)"))
+        else:
+            fragments: dict[str, object] = {}
+            for m in selection.mcp_servers:
+                with contextlib.suppress(OSError, ValueError):
+                    fragments[m.name] = json.loads((m.path / "mcp.json").read_text())
+            left_out = dict(drop_unset_servers({"mcp": {"servers": fragments}}, env))
+            results += sc.gateways(config, env, sc.http)
+            results += sc.remote_servers(config, left_out, env, sc.http)
+        if env_file is not None:
+            proj_env = load_yaml_mapping(env_file)
+            team_env = load_yaml_mapping(team_file) if team_file else {}
+            results += sc.repositories(proj_env, proj_home)
+            results += sc.tools(proj_env, team_env)
+        results += _running_checks(podman, proj_home, selection, oc_text, env_file)
+    return results
+
+
+def _running_checks(
+    podman: Podman,
+    proj_home: Path,
+    selection: Selection,
+    oc_text: str,
+    env_file: Path | None,
+) -> list[CheckResult]:
+    """Whether the pods run what the configuration says now."""
+    from aij.cli import setup_check as sc
+    from aij.podman.kube import pod_names, pod_states
+
+    live = proj_home / ".aij" / "rendered"
+    kube_yaml = live / "kube.yaml"
+    if not (proj_home / ".aij" / "up.json").is_file() or not kube_yaml.is_file():
+        return [sc.warn("pods", "not started", "aij up (or aij opencode)")]
+    if podman.installed_version() is None:
+        return [sc.warn("pods", "aij's Podman is not installed", "aij up installs it")]
+    states = pod_states(podman, pod_names(kube_yaml))
+    down = [f"{n} {s}" for n, s in states.items() if s != "Running"]
+    if down:
+        return [sc.bad("pods", "not running: " + ", ".join(down), "aij up")]
+    results = [sc.ok("pods", "running: " + ", ".join(states))]
+    if any(c.name == "opencode" for c in selection.pods):
+        status, _ = sc.http("GET", OPENCODE_URL, {}, None)
+        if status is None:
+            results.append(
+                sc.bad(
+                    "opencode server",
+                    f"no answer at {OPENCODE_URL}",
+                    "aij podman logs opencode-opencode; then aij up --force",
+                )
+            )
+        else:
+            results.append(sc.ok("opencode server", f"answers at {OPENCODE_URL}"))
+    live_oc = live / "opencode.json"
+    if not live_oc.is_file() or live_oc.read_text() != oc_text:
+        results.append(
+            sc.warn(
+                "configuration",
+                "changed since the last aij up; the running opencode has the old one",
+                "aij up",
+            )
+        )
+    if env_file is not None:
+        the_plan = _access_plan(selection, proj_home, podman.aij_home, env_file)
+        drift = _running_drift(podman, the_plan, proj_home) or []
+        if drift:
+            results.append(
+                sc.warn(
+                    "access",
+                    "the running opencode's file access differs: " + "; ".join(drift),
+                    "aij up",
+                )
+            )
+    return results
 
 
 @app.command()
