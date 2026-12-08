@@ -1,17 +1,13 @@
-Post-mortem `postmortem.md` — in the task folder. @taskmaster offers one
-after any task (timings, what went well, what went wrong, lessons) and
-writes it if the user accepts. It is owed, not offered, after a hotfix and
-when a failure got past the team (the user may also ask for one): then it
-has the failure sections below. Its aim is not blame: it is the protection
-that now catches the same failure without anyone remembering it.
+Post-mortem `postmortem.md` — in the task folder, for a failure: owed after
+a hotfix and when a defect got past the team; the user may also ask for
+one. It is about the product: what failed and what now catches it. How the
+work itself went (timings, what went well or wrong, friction with the
+instructions) goes in `lessons_learned.md`, not here. Its aim is not blame:
+it is the protection that now catches the same failure without anyone
+remembering it.
 
 ```md
 # Post-mortem: <date> <short title>
-
-## Timings and what went well
-
-<the cycle's timings (intake, approvals, reviews, tests); what worked —
-optional when the post-mortem is owed for a failure>
 
 ## What happened
 

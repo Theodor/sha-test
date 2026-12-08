@@ -502,6 +502,11 @@ in the task directory: dedupe, group by the affected skill / agent doc, and
 state the concrete instruction change each implies. Only @taskmaster writes
 `lessons_learned.md`; agents never do.
 
+When the user accepts the offer at the final report, @taskmaster adds a
+section `## How the cycle went`: the timings (intake, approvals, reviews,
+tests), what went well, what went wrong. A failure of the product is not a
+lesson here: it gets a post-mortem (`references/postmortem.md`).
+
 ### Propagate (opt-in, gated by `defaults.lessons_propagation`)
 
 Converting distilled lessons into actual agent/skill edits is opt-in and OFF by

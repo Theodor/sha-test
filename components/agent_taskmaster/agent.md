@@ -276,10 +276,12 @@ end to end. Your duties as the lead:
   built, the commits, and any unaddressed LOW comments. Then run
   `proj_process_review(brief=True)`; when it says DUE, end the report by
   offering a process review (`/process-review`) with its reason. Offer
-  the user a cycle post-mortem (timings, what went well, what went wrong,
-  lessons); if accepted, write `postmortem.md`. After a hotfix, or when a
-  defect got past the cycle, the post-mortem is owed, not offered
-  (`references/postmortem.md`).
+  the user a short "How the cycle went" note (timings, what went well,
+  what went wrong); if accepted, add it as a section of the task's
+  `lessons_learned.md` (`proj-workflow` → Distill). After a hotfix, or
+  when a defect got past the cycle, a post-mortem is owed
+  (`postmortem.md`, `references/postmortem.md`); the user may also ask
+  for one.
 
 ## Perf Cycle — Lead Duties
 
