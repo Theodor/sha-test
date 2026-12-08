@@ -22,6 +22,7 @@ STEP_STYLE = {  # fill, stroke, stroke-width, dash
     "person": ("#e6efff", "#2f6fd6", 3, None),
     "plain": ("#fff", "#c9c9c4", 2, None),
     "added": ("#fff1dc", "#d9822b", 2.5, None),
+    "extra": ("#f3edfc", "#7b4fc9", 2.5, None),
     "changed": ("#fff8ea", "#e3a33b", 2, None),
     "missing": ("#fff", "#dc3c3d", 2, "7 5"),
     "skipped": ("#f6f6f4", "#c9c9c4", 2, "7 5"),
@@ -29,6 +30,7 @@ STEP_STYLE = {  # fill, stroke, stroke-width, dash
 LEGEND_TEXT = {
     "person": "a person decides (by an answer or a standing decision); everything else is done by agents",
     "added": "a step this line adds to the standard cycle",
+    "extra": "an extra step this set adds; not a methodology step",
     "changed": "the step exists, done differently",
     "missing": "a step the methodology has and this set does not (yet)",
     "skipped": "a step some routes skip",
@@ -64,9 +66,12 @@ def main(spec_path, out_path):
     out = []
     add = out.append
 
+    prev_bottom = None
     for s in steps:
         i = pos[s["id"]]
         y = TOP + i * PITCH
+        if s.get("kind") == "gap":  # an empty row, to line up with another flow
+            continue
         fill, stroke, sw, dash = STEP_STYLE[s.get("kind", "plain")]
         d = f' stroke-dasharray="{dash}"' if dash else ""
         add(f'<rect x="{STEP_X}" y="{y}" width="{STEP_W}" height="{STEP_H}" rx="10" fill="{fill}" stroke="{stroke}" stroke-width="{sw}"{d}/>')
@@ -89,8 +94,9 @@ def main(spec_path, out_path):
                 add(t(FILE_X + FILE_W / 2, fy + 43, f["note"], 13.5, fill=nc, text_anchor="middle"))
             if f.get("fresh"):
                 add(fresh_mark(FILE_X, fy, FILE_W, FILE_H, 8))
-        if i > 0:
-            add(f'<line x1="{mid}" y1="{y - PITCH + STEP_H}" x2="{mid}" y2="{y - 2}" stroke="#b8b8b2" stroke-width="2" marker-end="url(#ar)"/>')
+        if prev_bottom is not None:
+            add(f'<line x1="{mid}" y1="{prev_bottom}" x2="{mid}" y2="{y - 2}" stroke="#b8b8b2" stroke-width="2" marker-end="url(#ar)"/>')
+        prev_bottom = y + STEP_H
 
     # loops: side "left" (nested outward) or "inner" (between the step and file columns)
     left_n = 0
@@ -139,7 +145,7 @@ def main(spec_path, out_path):
     y = TOP + len(steps) * PITCH + 28
     used = {s.get("kind", "plain") for s in steps}
     custom = spec.get("legend", {})
-    for kind in ("person", "added", "changed", "skipped", "missing"):
+    for kind in ("person", "extra", "added", "changed", "skipped", "missing"):
         if kind in used:
             fill, stroke, sw, dash = STEP_STYLE[kind]
             d = f' stroke-dasharray="{dash}"' if dash else ""
