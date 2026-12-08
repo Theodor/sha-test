@@ -878,11 +878,20 @@ def _render_and_build(
     return kube_yaml, the_plan, [s.tag for s in specs]
 
 
-def _stop_left_over(podman: Podman, proj_home: Path, names: list[str]) -> None:
-    """Remove this workspace's pods that the new profile does not have."""
+def _lifecycle_states(podman: Podman, names: list[str]) -> dict[str, str]:
     from aij.podman.kube import pod_states
 
     states = pod_states(podman, names)
+    unknown = [name for name, state in states.items() if state == "unknown"]
+    if unknown:
+        logger.error("could not inspect pods: %s", ", ".join(unknown))
+        raise typer.Exit(code=1)
+    return states
+
+
+def _stop_left_over(podman: Podman, proj_home: Path, names: list[str]) -> None:
+    """Remove this workspace's pods that the new profile does not have."""
+    states = _lifecycle_states(podman, names)
     foreign = _foreign_pods(podman, proj_home, states)
     mine = [n for n, s in states.items() if s != "missing" and n not in foreign]
     for name in mine:
@@ -971,7 +980,7 @@ def _start_candidate(
     inputs.update({ident: c.path for ident, c in selection.components.items()})
     digests = fingerprints(podman, inputs, tags)
     names = pod_names(kube_yaml)
-    states = pod_states(podman, names)
+    states = _lifecycle_states(podman, names)
     foreign = _foreign_pods(podman, proj_home, states)
     if foreign:
         _refuse_foreign(foreign)
@@ -1165,7 +1174,14 @@ def _opencode_running(podman: Podman) -> bool:
         OPENCODE_CONTAINER,
         capture_output=True,
     )
-    return result.returncode == 0 and result.stdout.strip() == "true"
+    running = result.stdout.strip()
+    if result.returncode == 0 and running in ("true", "false"):
+        return running == "true"
+    exists = podman.cmd("container", "exists", OPENCODE_CONTAINER, capture_output=True)
+    if exists.returncode == 1:
+        return False
+    logger.error("could not determine whether %s is running", OPENCODE_CONTAINER)
+    raise typer.Exit(code=1)
 
 
 def _wait_for_server(timeout: float = 60.0) -> bool:
@@ -1199,9 +1215,29 @@ def _with_server(args: list[str]) -> list[str]:
 
 
 def _attach(podman: Podman, proj_home: Path, args: list[str]) -> None:
+    # Resolve the identity under the same lock as replacement. The interactive
+    # exec can then release the lock without attaching to a later name reuse.
+    with _lifecycle_lock(podman):
+        foreign = _foreign_pods(podman, proj_home, {OPENCODE_POD: "Running"})
+        if foreign:
+            _refuse_foreign(foreign)
+        inspected = podman.cmd(
+            "container",
+            "inspect",
+            "--format",
+            "{{.Id}}",
+            OPENCODE_CONTAINER,
+            capture_output=True,
+        )
+        container_id = inspected.stdout.strip()
+        if inspected.returncode or not container_id:
+            logger.error(
+                "could not resolve container %s for attach", OPENCODE_CONTAINER
+            )
+            raise typer.Exit(code=1)
     tty = ["-t"] if sys.stdin.isatty() and sys.stdout.isatty() else []
     result = podman.cmd(
-        "exec", "-i", *tty, "-w", str(proj_home), OPENCODE_CONTAINER, "opencode", *args
+        "exec", "-i", *tty, "-w", str(proj_home), container_id, "opencode", *args
     )
     if result.returncode != 0:
         raise typer.Exit(code=result.returncode)
@@ -1443,7 +1479,7 @@ def down(
 
 
 def _down_locked(podman: Podman, *, force: bool) -> None:
-    from aij.podman.kube import pod_names, pod_states
+    from aij.podman.kube import pod_names
 
     proj_home = _proj_home()
     kube_yaml = proj_home / ".aij" / "rendered" / "kube.yaml"
@@ -1455,7 +1491,7 @@ def _down_locked(podman: Podman, *, force: bool) -> None:
     if podman.installed_version() is None:
         logger.log(SUCCESS_LEVEL, "nothing to stop: aij's Podman is not installed")
         return
-    states = pod_states(podman, pod_names(kube_yaml))
+    states = _lifecycle_states(podman, pod_names(kube_yaml))
     foreign = _foreign_pods(podman, proj_home, states)
     for name, owner in foreign.items():
         logger.info(

@@ -28,12 +28,14 @@ esac
 printf '%s\\n' "$*" >> "$AIJ_HOME/.local/podman-calls.log"
 case "$*" in *Mounts*) echo "${FAKE_MOUNTS:-[]}"; exit 0 ;; esac
 case "$*" in *ExecIDs*) echo "${FAKE_EXECS:-0}"; exit 0 ;; esac
+case "$*" in "container inspect --format {{.Id}}"*) echo container-id; exit 0 ;; esac
 if [ "$1" = container ]; then echo "${FAKE_OPENCODE_RUNNING:-true}"; exit 0; fi
 if [ "$1 $2" = "kube play" ] && [ -n "$FAKE_PLAY_FAIL" ]; then exit 1; fi
 if [ "$1" = kube ] && [ -n "$FAKE_POD_STATE_FILE" ]; then
   rm -f "$FAKE_POD_STATE_FILE"
 fi
 if [ "$1" = pod ]; then
+  if [ -n "$FAKE_INSPECT_ERROR" ]; then exit 125; fi
   if [ "$2" = rm ] && [ -n "$FAKE_RM_FAIL" ]; then exit 1; fi
   if [ -n "$FAKE_POD_MISSING" ]; then exit 1; fi
   if [ -f "${FAKE_POD_STATE_FILE:-/nonexistent}" ]; then cat "$FAKE_POD_STATE_FILE"
@@ -129,7 +131,7 @@ def test_opencode_without_args_opens_tui_on_pod_server(
     assert result.exit_code == 0
     home = fake_podman.proj_home
     assert fake_podman.calls()[-1] == (
-        f"exec -i -w {home} opencode-opencode opencode --server http://127.0.0.1:4096"
+        f"exec -i -w {home} container-id opencode --server http://127.0.0.1:4096"
     )
 
 
@@ -137,7 +139,7 @@ def test_opencode_forwards_extra_args(fake_podman: FakePodman) -> None:
     result = runner.invoke(app, ["opencode", "run", "--agent", "taskmaster", "hi"])
     assert result.exit_code == 0
     assert fake_podman.calls()[-1].endswith(
-        "opencode-opencode opencode run --agent taskmaster hi"
+        "container-id opencode run --agent taskmaster hi"
     )
 
 
@@ -169,9 +171,7 @@ def test_opencode_starts_pods_when_not_running(
     assert result.exit_code == 0
     calls = fake_podman.calls()
     assert any(c.startswith("kube play") for c in calls)
-    assert calls[-1].endswith(
-        "opencode-opencode opencode --server http://127.0.0.1:4096"
-    )
+    assert calls[-1].endswith("container-id opencode --server http://127.0.0.1:4096")
 
 
 def test_opencode_running_skips_up(fake_podman: FakePodman) -> None:
@@ -1267,3 +1267,16 @@ def test_up_repairs_a_modified_live_render(fake_podman: FakePodman) -> None:
     assert result.exit_code == 0 and "live configuration changed" in result.stdout
     assert config.read_bytes() == original
     assert _plays(fake_podman) == 2
+
+
+def test_unknown_pod_state_prevents_start_and_stop(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    before = len(fake_podman.calls())
+    monkeypatch.setenv("FAKE_INSPECT_ERROR", "1")
+    for command in ("up", "down"):
+        result = runner.invoke(app, [command, "--force"])
+        assert result.exit_code == 1 and "could not inspect pods" in result.stdout
+    assert not any(c.startswith("kube ") for c in fake_podman.calls()[before:])

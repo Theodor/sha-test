@@ -196,7 +196,11 @@ def pod_states(podman: Podman, names: Sequence[str]) -> dict[str, str]:
             "pod", "inspect", "--format", "{{.State}}", name, capture_output=True
         )
         out = (result.stdout or "").strip()
-        states[name] = out if result.returncode == 0 and out else "missing"
+        if result.returncode == 0 and out:
+            states[name] = out
+        else:
+            exists = podman.cmd("pod", "exists", name, capture_output=True)
+            states[name] = "missing" if exists.returncode == 1 else "unknown"
     return states
 
 
