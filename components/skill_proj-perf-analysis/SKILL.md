@@ -25,7 +25,9 @@ reporting standard.
    ask before measuring.
 1. **Check existing work** — search the findings log
    (`proj_findings(query=…)`) and look for prior analyses and result
-   datasets; never redo completed work. Before the first run, write the
+   datasets. Start from them, but they hold for their setup: measure
+   again where the build, host, flags or workload differ, and say in
+   `perf_log.md` which earlier results you rely on. Before the first run, write the
    metric, baseline, noise and the gap that would confirm or refute the
    hypothesis in `perf_log.md`.
 2. **Validate fairness** — before trusting any gap:

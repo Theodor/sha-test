@@ -18,8 +18,9 @@ def proj_findings(query: str = "") -> str:
     inconclusive alike: the question, the result, the key number or
     evidence, the setup, its state (in force, in question, withdrawn: why,
     replaced by F-NNNN, obsolete: why) and the record (task folder and file).
-    Search it before an investigation, a perf campaign or a design, so known
-    results are not measured again and withdrawn ones are not relied on.
+    Search it before an investigation, a perf campaign or a design, to start
+    from what is known and not rely on withdrawn results. A finding holds for
+    its setup: measure again where this task's conditions differ.
     Rows matching every word of `query` are listed, withdrawn or replaced
     ones first (marked !). The last line gives the next free ID.
 

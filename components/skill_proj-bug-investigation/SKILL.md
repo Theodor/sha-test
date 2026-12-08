@@ -12,7 +12,7 @@ description: "Methodology for investigating bugs: reproduction, hypothesis, conf
    - **Product bug**: crash, wrong behavior, regression
    - **Build failure**: compilation or configure error
    - **Feature request**: skip deep investigation, just summarize for subsequent planning
-2. **Check existing work** — search the findings log (`proj_findings(query="<area> <symptom>")`) and earlier investigations under `PROJ_HOME/tasks`; don't redo completed investigations, and don't rely on a finding marked withdrawn or replaced
+2. **Check existing work** — search the findings log (`proj_findings(query="<area> <symptom>")`) and earlier investigations under `PROJ_HOME/tasks`; start from completed investigations rather than repeating them, but check again what may differ (commit, build, platform) before relying on their conclusion, and don't rely on a finding marked withdrawn or replaced
 3. **Reproduce** — Confirm the bug exists and symptoms match the description
 4. **Study** — Read the failing code and related context
 5. **Hypothesize** — Form a hypothesis about the root cause

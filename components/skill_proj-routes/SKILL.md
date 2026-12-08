@@ -73,8 +73,11 @@ design or code review, no gate; the rules are about honest results:
   the baseline, the noise, and the gap that would confirm or refute it.
   The perf cycle still needs the user's approval of each campaign plan
   (`proj-perf-analysis`): campaigns cost machine time.
-- **Search first**: `proj_findings(query=…)` — a question already answered
-  is not measured again; a withdrawn finding is not relied on.
+- **Search first**: `proj_findings(query=…)` — start from what is known:
+  a finding holds for its setup, so reuse it where this task's conditions
+  match and measure again where they differ or the result decides
+  something (`references/findings-log.md`); a withdrawn finding is not
+  relied on.
 - **Experiment code** (debug prints, asserts, probes) stays off the main
   branch and out of any fix commit.
 - **The result** is a line in `investigation.md` / `perf_analysis.md`:

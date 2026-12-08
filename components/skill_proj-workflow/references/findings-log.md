@@ -1,6 +1,13 @@
 The findings log `PROJ_HOME/findings.md` — the results of research, shared
-across tasks, so that a question answered once is not measured again and a
+across tasks, so that research starts from what is already known and a
 wrong answer is not relied on.
+
+A finding holds for its setup (build, commit, host, flags, workload), and the
+setup is rarely pinned completely. It is a starting point, never a reason
+not to measure: reuse it when this task's conditions match its setup, and
+run the measurement or investigation again when they differ, when the
+result matters to a decision, or when it is in question. The plan says
+which findings it relies on and which it checks again.
 
 ## Who writes it, who reads it
 
