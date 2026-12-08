@@ -1,30 +1,42 @@
 from __future__ import annotations
 
+import json
 import logging
 import tarfile
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 import pytest
+import yaml
 from typer.testing import CliRunner
 
 from aij.cli import app
 from aij.core.logging import StdoutHandler
 from aij.podman.env import CheckResult, Podman
 
-if TYPE_CHECKING:
-    from pathlib import Path
-
 runner = CliRunner()
 
-_COMMANDS = ["down", "sync", "checkout", "opencode"]
+_COMMANDS = ["checkout"]
 
 _PODMAN_STUB = """\
 #!/bin/sh
 case "$1" in
   --version) echo "podman version 5.8.4"; exit 0 ;;
 esac
-printf '%s\\n' "$*" >> "$PROJ_HOME/.local/podman-calls.log"
+printf '%s\\n' "$*" >> "$AIJ_HOME/.local/podman-calls.log"
+case "$*" in *Mounts*) echo "${FAKE_MOUNTS:-[]}"; exit 0 ;; esac
+case "$*" in *ExecIDs*) echo "${FAKE_EXECS:-0}"; exit 0 ;; esac
+if [ "$1" = container ]; then echo "${FAKE_OPENCODE_RUNNING:-true}"; exit 0; fi
+if [ "$1" = kube ] && [ -n "$FAKE_POD_STATE_FILE" ]; then
+  rm -f "$FAKE_POD_STATE_FILE"
+fi
+if [ "$1" = pod ]; then
+  if [ -n "$FAKE_POD_MISSING" ]; then exit 1; fi
+  if [ -f "${FAKE_POD_STATE_FILE:-/nonexistent}" ]; then cat "$FAKE_POD_STATE_FILE"
+  else echo "${FAKE_POD_STATE:-Running}"; fi
+  exit 0
+fi
+if [ "$1" = image ]; then echo "sha256:fake"; exit 0; fi
 exit "${FAKE_PODMAN_EXIT:-0}"
 """
 
@@ -33,6 +45,7 @@ exit "${FAKE_PODMAN_EXIT:-0}"
 class FakePodman:
     """Handle to a fake podman environment for CLI tests."""
 
+    aij_home: Path
     proj_home: Path
     calls_log: Path
 
@@ -67,7 +80,12 @@ def fake_podman(
     monkeypatch: pytest.MonkeyPatch,
 ) -> FakePodman:
     """Configure env so the CLI's ``Podman()`` extracts the fake tarball."""
-    monkeypatch.setenv("PROJ_HOME", str(tmp_path))
+    aij_home = tmp_path / "aij"
+    proj_home = tmp_path / "proj"
+    aij_home.mkdir()
+    proj_home.mkdir()
+    monkeypatch.setenv("AIJ_HOME", str(aij_home))
+    monkeypatch.setenv("PROJ_HOME", str(proj_home))
     monkeypatch.setenv("PODMAN_VERSION", "5.8.4")
     monkeypatch.setenv("PODMAN_LATEST", "5.8.4")
     share = _build_fake_tarball(tmp_path)
@@ -78,8 +96,9 @@ def fake_podman(
 
     monkeypatch.setattr(Podman, "check_host", _no_host_errors)
     return FakePodman(
-        proj_home=tmp_path,
-        calls_log=tmp_path / ".local" / "podman-calls.log",
+        aij_home=aij_home,
+        proj_home=proj_home,
+        calls_log=aij_home / ".local" / "podman-calls.log",
     )
 
 
@@ -92,16 +111,171 @@ def test_command_stub_exits_1_with_message(command: str) -> None:
 
 
 def test_up_accepts_profile_argument(fake_podman: FakePodman) -> None:
-    _build_up_catalog(fake_podman.proj_home)
+    _build_up_catalog(fake_podman.aij_home)
     result = runner.invoke(app, ["up", "proj"])
 
     assert result.exit_code == 0
 
 
-def test_opencode_forwards_extra_args() -> None:
-    result = runner.invoke(app, ["opencode", "tui", "--port", "8080"])
+def test_opencode_without_args_opens_tui_on_pod_server(
+    fake_podman: FakePodman,
+) -> None:
+    result = runner.invoke(app, ["opencode"])
+    assert result.exit_code == 0
+    home = fake_podman.proj_home
+    assert fake_podman.calls()[-1] == (
+        f"exec -i -w {home} opencode-opencode opencode --server http://127.0.0.1:4096"
+    )
+
+
+def test_opencode_forwards_extra_args(fake_podman: FakePodman) -> None:
+    result = runner.invoke(app, ["opencode", "run", "--agent", "taskmaster", "hi"])
+    assert result.exit_code == 0
+    assert fake_podman.calls()[-1].endswith(
+        "opencode-opencode opencode run --agent taskmaster hi"
+    )
+
+
+def test_opencode_starts_pods_when_not_running(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    monkeypatch.setenv("FAKE_OPENCODE_RUNNING", "false")
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    result = runner.invoke(app, ["opencode"])
+    assert result.exit_code == 0
+    calls = fake_podman.calls()
+    assert any(c.startswith("kube play") for c in calls)
+    assert calls[-1].endswith(
+        "opencode-opencode opencode --server http://127.0.0.1:4096"
+    )
+
+
+def test_opencode_running_skips_up(fake_podman: FakePodman) -> None:
+    result = runner.invoke(app, ["opencode"])
+    assert result.exit_code == 0
+    assert not any(c.startswith("kube play") for c in fake_podman.calls())
+
+
+def test_up_does_not_open_tui(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    result = runner.invoke(app, ["up"])
+    assert result.exit_code == 0
+    assert not any(c.startswith("exec") for c in fake_podman.calls())
+
+
+def _plays(fake_podman: FakePodman) -> int:
+    return sum(c.startswith("kube play") for c in fake_podman.calls())
+
+
+def test_up_unchanged_does_not_restart(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    assert _plays(fake_podman) == 1
+
+
+def test_up_restarts_when_a_component_changes(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    agent = fake_podman.aij_home / "components" / "agent_cod" / "agent.md"
+    agent.write_text(agent.read_text() + "changed\n")
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    assert _plays(fake_podman) == 2
+
+
+def test_up_restarts_when_pods_are_not_running(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    state = tmp_path / "pod-state"
+    state.write_text("Exited\n")
+    monkeypatch.setenv("FAKE_POD_STATE_FILE", str(state))
+    result = runner.invoke(app, ["up"])
+    assert result.exit_code == 0
+    assert "not running: app Exited" in result.stdout
+    assert "(re)started" in result.stdout
+    assert _plays(fake_podman) == 2
+
+
+def test_up_unchanged_says_so(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    first = runner.invoke(app, ["up"])
+    assert "first start" in first.stdout
+    second = runner.invoke(app, ["up"])
+    assert "unchanged since" in second.stdout
+
+
+def test_up_reports_what_changed(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    runner.invoke(app, ["up"])
+    agent = fake_podman.aij_home / "components" / "agent_cod" / "agent.md"
+    agent.write_text("changed\n")
+    result = runner.invoke(app, ["up"])
+    assert "changed: agent_cod" in result.stdout
+
+
+def test_up_force_restarts_unchanged(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    runner.invoke(app, ["up"])
+    result = runner.invoke(app, ["up", "--force"])
+    assert result.exit_code == 0
+    assert "forced" in result.stdout
+    assert _plays(fake_podman) == 2
+
+
+def test_up_fails_when_pods_stay_down(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    monkeypatch.setenv("FAKE_POD_STATE", "Exited")
+    result = runner.invoke(app, ["up"])
     assert result.exit_code == 1
-    assert "not implemented yet" in result.stdout
+    assert "pod start failed: not running: app Exited" in result.stdout
+    assert "aij podman logs opencode-opencode" in result.stdout
+
+
+def test_up_fails_when_server_does_not_answer(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: False)
+    monkeypatch.setenv("FAKE_OPENCODE_RUNNING", "false")
+    result = runner.invoke(app, ["opencode"])
+    assert result.exit_code == 1
+    assert "opencode server failed: no answer" in result.stdout
+    assert not any(c.startswith("exec") for c in fake_podman.calls())
+
+
+def test_up_fails_on_build_error(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    monkeypatch.setenv("FAKE_PODMAN_EXIT", "3")
+    result = runner.invoke(app, ["up"])
+    assert result.exit_code == 1
+    assert "image build failed" in result.stdout
 
 
 def test_no_args_shows_help() -> None:
@@ -134,8 +308,8 @@ def test_init_extracts_and_renders_configs(fake_podman: FakePodman) -> None:
     result = runner.invoke(app, ["init"])
 
     assert result.exit_code == 0
-    assert (fake_podman.proj_home / ".local/podman/bin/podman").is_file()
-    etc = fake_podman.proj_home / ".local/podman/etc/containers"
+    assert (fake_podman.aij_home / ".local/podman/bin/podman").is_file()
+    etc = fake_podman.aij_home / ".local/podman/etc/containers"
     assert (etc / "storage.conf").is_file()
     assert (etc / "containers.conf").is_file()
 
@@ -144,7 +318,7 @@ def test_check_fails_on_fresh_home(fake_podman: FakePodman) -> None:
     result = runner.invoke(app, ["check"])
 
     assert result.exit_code == 1
-    assert not (fake_podman.proj_home / ".local/podman/bin/podman").is_file()
+    assert not (fake_podman.aij_home / ".local/podman/bin/podman").is_file()
 
 
 def test_check_passes_after_init(fake_podman: FakePodman) -> None:
@@ -153,7 +327,7 @@ def test_check_passes_after_init(fake_podman: FakePodman) -> None:
     result = runner.invoke(app, ["check"])
 
     assert result.exit_code == 0
-    assert (fake_podman.proj_home / ".local/podman/bin/podman").is_file()
+    assert (fake_podman.aij_home / ".local/podman/bin/podman").is_file()
 
 
 def test_podman_forwards_args(fake_podman: FakePodman) -> None:
@@ -253,9 +427,9 @@ def test_ls_empty_dir_exits_1(tmp_path: Path) -> None:
 # --- up tests ---
 
 
-def _build_up_catalog(proj_home: Path) -> Path:
+def _build_up_catalog(aij_home: Path) -> Path:
     """Build a minimal components/ tree for `aij up` (default profile proj)."""
-    components = proj_home / "components"
+    components = aij_home / "components"
 
     profile = components / "profile_proj"
     profile.mkdir(parents=True)
@@ -289,12 +463,12 @@ def _build_up_catalog(proj_home: Path) -> Path:
 
 
 def test_up_renders_and_starts_pods(fake_podman: FakePodman) -> None:
-    _build_up_catalog(fake_podman.proj_home)
+    _build_up_catalog(fake_podman.aij_home)
 
     result = runner.invoke(app, ["up"])
 
     assert result.exit_code == 0
-    rendered = fake_podman.proj_home / ".local" / "rendered"
+    rendered = fake_podman.proj_home / ".aij" / "rendered"
     assert (rendered / "kube.yaml").is_file()
     assert (rendered / "opencode.json").is_file()
     assert (rendered / ".opencode" / "agents" / "cod.md").is_symlink()
@@ -305,17 +479,42 @@ def test_up_renders_and_starts_pods(fake_podman: FakePodman) -> None:
 
 
 def test_up_kube_yaml_substitutes_proj_home(fake_podman: FakePodman) -> None:
-    _build_up_catalog(fake_podman.proj_home)
+    _build_up_catalog(fake_podman.aij_home)
 
     runner.invoke(app, ["up"])
 
-    kube = (fake_podman.proj_home / ".local" / "rendered" / "kube.yaml").read_text()
+    kube = (fake_podman.proj_home / ".aij" / "rendered" / "kube.yaml").read_text()
     assert "${PROJ_HOME}" not in kube
     assert str(fake_podman.proj_home) in kube
 
 
+def test_up_kube_yaml_substitutes_aij_home(fake_podman: FakePodman) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    pod = fake_podman.aij_home / "components" / "pod_app" / "pod.yaml"
+    pod.write_text(pod.read_text() + "      # harness: ${AIJ_HOME}\n")
+
+    assert runner.invoke(app, ["up"]).exit_code == 0
+
+    kube = (fake_podman.proj_home / ".aij" / "rendered" / "kube.yaml").read_text()
+    assert f"# harness: {fake_podman.aij_home}" in kube
+
+
+def test_up_requires_an_existing_workspace(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    missing = fake_podman.proj_home.parent / "no-such-workspace"
+    monkeypatch.setenv("PROJ_HOME", str(missing))
+
+    result = runner.invoke(app, ["up"])
+
+    assert result.exit_code == 1
+    assert f"workspace {missing} does not exist" in result.stdout
+    assert not missing.exists()
+
+
 def test_up_unknown_profile_exits_1(fake_podman: FakePodman) -> None:
-    _build_up_catalog(fake_podman.proj_home)
+    _build_up_catalog(fake_podman.aij_home)
 
     result = runner.invoke(app, ["up", "nope"])
 
@@ -323,8 +522,422 @@ def test_up_unknown_profile_exits_1(fake_podman: FakePodman) -> None:
 
 
 def test_up_empty_catalog_exits_1(fake_podman: FakePodman) -> None:
-    (fake_podman.proj_home / "components").mkdir()
+    (fake_podman.aij_home / "components").mkdir()
 
     result = runner.invoke(app, ["up"])
 
     assert result.exit_code == 1
+
+
+def _add_env_component(aij_home: Path, body: str) -> None:
+    env = aij_home / "components" / "aij_env"
+    env.mkdir(parents=True)
+    (env / "aij.yaml").write_text(
+        "apiVersion: aij/v1\nkind: AijEnv\nmetadata:\n  name: env\n" + body
+    )
+    profile = aij_home / "components" / "profile_proj" / "profile.yaml"
+    profile.write_text(profile.read_text().replace("agent_cod]", "agent_cod, aij_env]"))
+    pod = aij_home / "components" / "pod_app" / "pod.yaml"
+    pod.write_text(
+        pod.read_text().replace(
+            "      image: localhost/app\n",
+            "      image: localhost/app\n      env:\n        - name: KEY\n"
+            "          value: ${KEY}\n        - name: PASS\n"
+            "          value: ${PASS}\n",
+        )
+    )
+
+
+def test_up_stops_when_a_declared_env_var_is_missing(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("KEY", raising=False)
+    _build_up_catalog(fake_podman.aij_home)
+    _add_env_component(
+        fake_podman.aij_home,
+        "spec:\n  env_vars:\n    KEY:\n      obtain: ask the gateway admin\n",
+    )
+
+    result = runner.invoke(app, ["up"])
+
+    assert result.exit_code == 1
+    assert "KEY is not set: ask the gateway admin" in result.stdout
+    assert not any("kube play" in c for c in fake_podman.calls())
+
+
+def test_up_substitutes_env_and_keeps_generated_secret(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("KEY", "k-123")
+    monkeypatch.delenv("PASS", raising=False)
+    _build_up_catalog(fake_podman.aij_home)
+    _add_env_component(
+        fake_podman.aij_home,
+        "spec:\n  env_vars:\n    KEY: {}\n    PASS:\n      generate: true\n",
+    )
+
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    kube = fake_podman.proj_home / ".aij" / "rendered" / "kube.yaml"
+    secret = fake_podman.proj_home / ".aij" / "secrets" / "PASS"
+    password = secret.read_text().strip()
+    text = kube.read_text()
+    assert "value: k-123" in text
+    assert f"value: {password}" in text
+    assert len(password) >= 24
+    assert kube.stat().st_mode & 0o777 == 0o600
+    assert secret.stat().st_mode & 0o777 == 0o600
+
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    assert secret.read_text().strip() == password
+
+
+_REPO = Path(__file__).resolve().parents[3]
+_LEGACY = _REPO / "components" / "opencode-config_compiler" / "legacy"
+
+
+def _with_legacy_templates(components: Path) -> None:
+    dest = components / "opencode-config_compiler" / "legacy"
+    dest.mkdir(parents=True)
+    for f in _LEGACY.iterdir():
+        (dest / f.name).write_text(f.read_text())
+
+
+def test_legacy_proj_env_changes_carried_over(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    components = _build_up_catalog(fake_podman.aij_home)
+    _with_legacy_templates(components)
+    template = (_LEGACY / "compiler-agents-proj_env.yaml.template").read_text()
+    (fake_podman.proj_home / "proj_env.yaml").write_text(
+        template.replace("build_concurrency: 8", "build_concurrency: 32")
+    )
+    monkeypatch.setenv("AIJ_ASSUME_YES", "1")
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    result = runner.invoke(app, ["up"])
+    assert result.exit_code == 0
+    local = fake_podman.proj_home / "proj_env.local.yaml"
+    assert "build_concurrency: 32" in local.read_text()
+    assert "repos" not in local.read_text()
+    again = runner.invoke(app, ["up"])
+    assert "compiler-agents" not in again.stdout
+
+
+def test_legacy_opencode_changes_are_shown(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    components = _build_up_catalog(fake_podman.aij_home)
+    _with_legacy_templates(components)
+    template = (_LEGACY / "compiler-agents-opencode.json.template").read_text()
+    data = json.loads(template.replace("${PROJ_HOME}", str(fake_podman.proj_home)))
+    data["model"] = "gpt-internal/my-model"
+    (fake_podman.proj_home / "opencode.json").write_text(json.dumps(data))
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    result = runner.invoke(app, ["up"])
+    assert result.exit_code == 0
+    assert '"model": "gpt-internal/my-model"' in result.stdout
+    assert "opencode.local.json" in result.stdout
+
+
+def test_unchanged_legacy_files_need_nothing(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    components = _build_up_catalog(fake_podman.aij_home)
+    _with_legacy_templates(components)
+    (fake_podman.proj_home / "proj_env.yaml").write_text(
+        (_LEGACY / "compiler-agents-proj_env.yaml.template").read_text()
+    )
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    result = runner.invoke(app, ["up"])
+    assert "no local changes" in result.stdout
+    assert not (fake_podman.proj_home / "proj_env.local.yaml").exists()
+
+
+def test_config_prints_effective_opencode(fake_podman: FakePodman) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    (fake_podman.proj_home / "opencode.local.json").write_text('{"model": "y"}')
+    summary = runner.invoke(app, ["config"])
+    assert summary.exit_code == 0
+    assert "opencode.local.json: your overrides" in summary.stdout
+    printed = runner.invoke(app, ["config", "opencode"])
+    assert json.loads(printed.stdout) == {"model": "y"}
+
+
+def test_config_reports_invalid_local_file(fake_podman: FakePodman) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    (fake_podman.proj_home / "opencode.local.json").write_text("{oops")
+    result = runner.invoke(app, ["config"])
+    assert result.exit_code == 1
+    assert "invalid JSON" in result.stdout
+
+
+def test_default_workspace_is_home_work(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    home = tmp_path / "userhome"
+    (home / "work").mkdir(parents=True)
+    monkeypatch.delenv("PROJ_HOME", raising=False)
+    monkeypatch.setenv("HOME", str(home))
+    result = runner.invoke(app, ["config"])
+    assert result.exit_code == 0
+    assert str(home / "work" / "opencode.local.json") in result.stdout
+
+
+def _with_opencode_pod(components: Path) -> None:
+    pod = components / "pod_app" / "pod.yaml"
+    pod.write_text(pod.read_text().replace("name: app\n", "name: opencode\n", 2))
+    (components / "pod_app" / "access.yaml").write_text("${PROJ_HOME}: write\n")
+
+
+def test_up_mounts_from_access_rules(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    components = _build_up_catalog(fake_podman.aij_home)
+    _with_opencode_pod(components)
+    nfs = tmp_path / "nfs"
+    nfs.mkdir()
+    (fake_podman.proj_home / "access.local.yaml").write_text(f"{nfs}: read\n")
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    result = runner.invoke(app, ["up"])
+    assert result.exit_code == 0, result.stdout
+    rendered = fake_podman.proj_home / ".aij" / "rendered"
+    kube = yaml.safe_load((rendered / "kube.yaml").read_text())
+    mounts = {
+        m["mountPath"]: m["readOnly"]
+        for m in kube["spec"]["containers"][0]["volumeMounts"]
+        if m["name"].startswith("access-")
+    }
+    assert mounts[str(nfs)] is True
+    assert mounts[str(fake_podman.proj_home)] is False
+    config = json.loads((rendered / "opencode.json").read_text())
+    assert config["instructions"] == [str(rendered / "access.md")]
+    assert str(nfs) in (rendered / "access.md").read_text()
+
+
+def test_access_command_sets_and_shows_rules(
+    fake_podman: FakePodman, tmp_path: Path
+) -> None:
+    components = _build_up_catalog(fake_podman.aij_home)
+    _with_opencode_pod(components)
+    nfs = tmp_path / "nfs"
+    nfs.mkdir()
+    result = runner.invoke(app, ["access", str(nfs), "read"])
+    assert result.exit_code == 0, result.stdout
+    local = fake_podman.proj_home / "access.local.yaml"
+    assert yaml.safe_load(local.read_text()) == {str(nfs): "read"}
+    shown = runner.invoke(app, ["access", str(nfs / "x")])
+    assert f"{nfs / 'x'}: read (rule {nfs}" in shown.stdout
+    listing = runner.invoke(app, ["access"])
+    assert f"write  {fake_podman.proj_home}  [team]" in listing.stdout
+    assert "hide " in listing.stdout
+    assert "/etc: not visible" in runner.invoke(app, ["access", "/etc"]).stdout
+    runner.invoke(app, ["access", str(nfs), "reset"])
+    assert yaml.safe_load(local.read_text()) is None
+    assert runner.invoke(app, ["access", str(nfs), "rw"]).exit_code == 2
+
+
+def _running_mounts_json(proj_home: Path) -> str:
+    kube = yaml.safe_load((proj_home / ".aij" / "rendered" / "kube.yaml").read_text())
+    volumes = {v["name"]: v for v in kube["spec"]["volumes"]}
+    return json.dumps(
+        [
+            {
+                "Type": "bind" if "hostPath" in volumes[m["name"]] else "tmpfs",
+                "Destination": m["mountPath"],
+                "RW": not m.get("readOnly", False),
+            }
+            for m in kube["spec"]["containers"][0]["volumeMounts"]
+        ]
+    )
+
+
+def test_up_restarts_when_running_access_differs(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    components = _build_up_catalog(fake_podman.aij_home)
+    _with_opencode_pod(components)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    monkeypatch.setenv("FAKE_MOUNTS", _running_mounts_json(fake_podman.proj_home))
+    same = runner.invoke(app, ["up"])
+    assert "unchanged since" in same.stdout
+
+    nfs = tmp_path / "nfs"
+    nfs.mkdir()
+    stale = json.loads(_running_mounts_json(fake_podman.proj_home))
+    stale.append({"Type": "bind", "Destination": str(nfs), "RW": True})
+    monkeypatch.setenv("FAKE_MOUNTS", json.dumps(stale))
+    result = runner.invoke(app, ["up"])
+    assert "file access differs" in result.stdout
+    assert f"access - write {nfs}" in result.stdout
+    assert "(re)started" in result.stdout
+
+
+def test_access_reports_running_drift(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    components = _build_up_catalog(fake_podman.aij_home)
+    _with_opencode_pod(components)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    monkeypatch.setenv("FAKE_MOUNTS", _running_mounts_json(fake_podman.proj_home))
+    assert "has these rules in effect" in runner.invoke(app, ["access"]).stdout
+
+    nfs = tmp_path / "nfs"
+    nfs.mkdir()
+    result = runner.invoke(app, ["access", str(nfs), "read"])
+    assert "does not have these rules yet" in result.stdout
+    assert f"+ read {nfs}" in result.stdout
+    assert "aij up" in result.stdout
+
+    monkeypatch.setenv("FAKE_OPENCODE_RUNNING", "false")
+    assert "not running" in runner.invoke(app, ["access"]).stdout
+
+
+def test_opencode_warns_about_access_drift_without_restart(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    components = _build_up_catalog(fake_podman.aij_home)
+    _with_opencode_pod(components)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    monkeypatch.setenv("FAKE_MOUNTS", _running_mounts_json(fake_podman.proj_home))
+    nfs = tmp_path / "nfs"
+    nfs.mkdir()
+    (fake_podman.proj_home / "access.local.yaml").write_text(f"{nfs}: read\n")
+    before = len(fake_podman.calls())
+    result = runner.invoke(app, ["opencode"])
+    assert result.exit_code == 0
+    assert f"+ read {nfs}" in result.stdout
+    assert "[auto-no]" in result.stdout
+    calls = fake_podman.calls()[before:]
+    assert not any("kube play" in c for c in calls)
+    assert calls[-1].endswith("opencode --server http://127.0.0.1:4096")
+
+
+def _busy_api(path: str, _password: str | None) -> object:
+    if path == "/api/session/active":
+        return {"data": {"ses_1": {"type": "running"}}}
+    return {"data": {"id": "ses_1", "title": "Fix the LLVM build"}}
+
+
+def test_up_asks_before_interrupting_and_force_skips(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    components = _build_up_catalog(fake_podman.aij_home)
+    _with_opencode_pod(components)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    (fake_podman.proj_home / "access.local.yaml").write_text("/: read\n")
+    monkeypatch.setattr("aij.cli._api_get", _busy_api)
+    monkeypatch.setenv("FAKE_EXECS", "1")
+    before = len(fake_podman.calls())
+
+    refused = runner.invoke(app, ["up"])
+    assert refused.exit_code == 1
+    assert "running session: Fix the LLVM build" in refused.stdout
+    assert "attached terminals (aij opencode): 1" in refused.stdout
+    assert "aij up --force" in refused.stdout
+    assert not any("kube play" in c for c in fake_podman.calls()[before:])
+
+    monkeypatch.setenv("AIJ_ASSUME_YES", "1")
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    monkeypatch.delenv("AIJ_ASSUME_YES")
+
+    (fake_podman.proj_home / "access.local.yaml").write_text("")
+    forced = runner.invoke(app, ["up"])
+    assert forced.exit_code == 1
+    forced = runner.invoke(app, ["up", "--force"])
+    assert forced.exit_code == 0
+    assert "running session" not in forced.stdout
+    assert "(re)started" in forced.stdout
+
+
+def _idle_api(_path: str, _password: str | None) -> object:
+    return {"data": {}}
+
+
+def test_up_does_not_ask_when_idle(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    components = _build_up_catalog(fake_podman.aij_home)
+    _with_opencode_pod(components)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    monkeypatch.setattr("aij.cli._api_get", _idle_api)
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    (fake_podman.proj_home / "access.local.yaml").write_text("/: read\n")
+    result = runner.invoke(app, ["up"])
+    assert result.exit_code == 0
+    assert "Restart now?" not in result.stdout
+
+
+def _idle(*_: object) -> list[str]:
+    return []
+
+
+def _busy(*_: object) -> list[str]:
+    return ["running session: FOLD-1"]
+
+
+def test_down_without_up_has_nothing_to_stop(fake_podman: FakePodman) -> None:
+    result = runner.invoke(app, ["down"])
+    assert result.exit_code == 0
+    assert "nothing to stop: aij up has not run" in result.stdout
+    assert not any(c.startswith("kube down") for c in fake_podman.calls())
+
+
+def test_down_stops_the_pods_and_up_starts_them_again(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    monkeypatch.setattr("aij.cli._in_use", _idle)
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    result = runner.invoke(app, ["down"])
+    assert result.exit_code == 0, result.stdout
+    kube = fake_podman.proj_home / ".aij" / "rendered" / "kube.yaml"
+    assert f"kube down {kube}" in fake_podman.calls()
+    assert "stopped: app" in result.stdout
+    assert not (fake_podman.proj_home / ".aij" / "up.json").exists()
+    again = runner.invoke(app, ["up"])
+    assert "first start" in again.stdout
+    assert _plays(fake_podman) == 2
+
+
+def test_down_when_pods_are_gone(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    monkeypatch.setenv("FAKE_POD_MISSING", "1")
+    result = runner.invoke(app, ["down"])
+    assert result.exit_code == 0
+    assert "nothing to stop: no pods" in result.stdout
+    assert not any(c.startswith("kube down") for c in fake_podman.calls())
+
+
+def test_down_asks_when_opencode_is_in_use(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    monkeypatch.setattr("aij.cli._in_use", _busy)
+    refused = runner.invoke(app, ["down"])  # no tty: the answer is no
+    assert refused.exit_code == 1
+    assert "running session: FOLD-1" in refused.stdout
+    assert "aij down --force" in refused.stdout
+    assert not any(c.startswith("kube down") for c in fake_podman.calls())
+    forced = runner.invoke(app, ["down", "--force"])
+    assert forced.exit_code == 0
+    assert any(c.startswith("kube down") for c in fake_podman.calls())
+
+
+def test_sync_is_up(fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    assert "first start" in runner.invoke(app, ["sync"]).stdout
+    assert "unchanged since" in runner.invoke(app, ["sync"]).stdout
+    assert "forced" in runner.invoke(app, ["sync", "--force"]).stdout
+    assert _plays(fake_podman) == 2

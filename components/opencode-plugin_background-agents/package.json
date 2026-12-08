@@ -1,6 +1,0 @@
-{
-  "name": "background-agents",
-  "exports": {
-    "./server": "./server.ts"
-  }
-}

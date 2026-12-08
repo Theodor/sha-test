@@ -5,14 +5,26 @@ description: Build procedures for the LLVM -> jcomp -> OpenJDK toolchain. Covers
 
 # Build Procedures
 
+## Environment Discovery
+
+Resolve every path, flavor and variable with `proj_env()` before running a
+build — never hardcode a path:
+
+| Call | Purpose |
+|------|---------|
+| `proj_env()` | List all repos and flavors |
+| `proj_env(repo="llvm", flavor="debug")` | Full config for a repo+flavor |
+| `proj_env(repo="llvm", flavor="debug", kind="build_dir")` | One resolved value |
+| `proj_env(repo="jcomp", kind="dependencies")` | Dependency list |
+| `proj_env(repo="llvm", kind="worktrees")` | Detect git worktrees (path/head/branch) |
+
+Builds run as ordinary shell commands from the resolved repo/build paths.
+
 ## Dependency Order (MANDATORY)
 
 ```
 LLVM configure+install -> jcomp configure+install -> OpenJDK configure+build
 ```
-
-OpenJDK builds (fastdebug/release flavors) have no LLVM/jcomp
-dependency. jcomp builds require LLVM.
 
 **NEVER** build a downstream project without building all upstream
 dependencies first.
@@ -20,13 +32,12 @@ dependencies first.
 ## Configure vs Build
 
 | Step | When to run | What it does |
-|------|------------|--------------|
+|------|-------------|--------------|
 | configure(repo, flavor) | Once per flavor, or when the build description changes significantly | Generates build files (cmake / bash configure) |
-| build(repo, flavor) | Many times (incremental) | Runs `ninja install` or `make all` |
+| build(repo, flavor, target?) | Many times (incremental) | Runs `ninja install` / `make all` |
 
-Configure is rare (once, or when the build description changes
-significantly). Build is frequent (after every source change,
-incremental). Clean the build directory before a from-scratch rebuild:
+Configure is rare; build is frequent (after every source change, incremental).
+Clean the build directory before a from-scratch rebuild:
 clean -> configure -> build.
 
 ## When to Rebuild What
@@ -36,7 +47,7 @@ clean -> configure -> build.
 | LLVM source | rebuild llvm (install), then rebuild jcomp |
 | jcomp source | rebuild jcomp only |
 | OpenJDK source | rebuild OpenJDK only |
-| Neither | no rebuild needed |
+| Neither | no rebuild |
 
 ## When to Reconfigure
 
@@ -46,18 +57,17 @@ clean -> configure -> build.
 | Added/removed build variables | configure then build |
 | Normal source change | build only (incremental) |
 | Build directory corrupted | delete build dir, configure then build |
-| Build from scratch / clean rebuild | clean then configure then build (or `/build rebuild`) |
+| Clean rebuild | clean then configure then build |
 
 ## Available Flavors
 
-Resolve the live list from the repo components' configuration
-(`components/repo_*/repo.yaml`); the shipped catalog defines:
+Use `proj_env()` for the live list; the shipped template defines:
 - **llvm**: debug, fastdebug, release
-- **jcomp**: debug, fastdebug, release
+- **jcomp**: debug, release
 - **openjdk**: fastdebug, release
 
 ## Absolute Prohibitions
 
-- **NEVER** build individual libraries or targets - always the full
-  `install` (or `test`) target
+- **NEVER** build individual libraries or targets — always the full `install`
+  (or `test`) target
 - **NEVER** skip the dependency chain

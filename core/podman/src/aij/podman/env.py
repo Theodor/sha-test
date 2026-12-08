@@ -2,14 +2,14 @@ r"""Bundled Podman bootstrap and isolation.
 
 A pinned, self-contained Podman tarball (pre-built statically-linked binaries
 from ``mgoltzsche/podman-static``, repackaged by ``tools/build-podman`` and
-staged on a shared tools directory) is extracted into ``$PROJ_HOME/.local/podman/``.  The binaries
-are fully static (Alpine/musl) so they work on any Linux kernel regardless of
-the host's glibc version.  An env overlay and rendered configs isolate aij's
-Podman state from the user's system Podman/Docker.  See
-``docs/adr/ADR-005.md``.
+staged on a shared tools directory) is extracted into
+``$AIJ_HOME/.local/podman/``.  The binaries are fully static (Alpine/musl) so
+they work on any Linux kernel regardless of the host's glibc version.  An env
+overlay and rendered configs isolate aij's Podman state from the user's system
+Podman/Docker.  See ``docs/adr/ADR-005.md``.
 
 Config defaults are read from the environment once at construction
-(``PODMAN_VERSION``/``PODMAN_LATEST``/``PODMAN_BIN_DIR``/``PROJ_HOME``),
+(``PODMAN_VERSION``/``PODMAN_LATEST``/``PODMAN_BIN_DIR``/``AIJ_HOME``),
 mirroring the uv pins in the bash bootstrap.  Tests construct
 ``Podman(...)`` with explicit fields instead of mutating module globals or env
 vars.
@@ -17,9 +17,11 @@ vars.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import pwd
 import re
+import shlex
 import shutil
 import subprocess
 import tarfile
@@ -28,6 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from aij.core.logging import SUCCESS_LEVEL, get_logger
+from aij.podman import fetch
 
 logger = get_logger("aij.podman")
 
@@ -44,6 +47,8 @@ class CheckResult:
     ok: bool
     detail: str
     severity: str = "error"
+    fix: tuple[str, ...] = ()
+    """Shell commands, run as root, that fix this failure (empty: none known)."""
 
 
 def _env_version() -> str:
@@ -58,9 +63,45 @@ def _env_bin_dir() -> Path:
     return Path(os.getenv("PODMAN_BIN_DIR", "/opt/aij-tools/podman"))
 
 
-def _env_proj_home() -> Path:
-    home = os.getenv("PROJ_HOME")
-    return Path(home) if home else Path.home() / "proj"
+def _env_runtime_base() -> Path:
+    base = os.getenv("XDG_RUNTIME_DIR")
+    return Path(base) if base else Path(f"/run/user/{os.getuid()}")
+
+
+def _host_which(name: str) -> str | None:
+    """Find a host tool on PATH or in the sbin dirs a user PATH often lacks."""
+    found = shutil.which(name)
+    if found:
+        return found
+    for d in _SBIN_DIRS:
+        candidate = Path(d) / name
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    return None
+
+
+_SBIN_DIRS = ("/usr/local/sbin", "/usr/sbin", "/sbin")
+
+
+_APPARMOR_USERNS = Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns")
+_APPARMOR_DIR = Path("/etc/apparmor.d")
+_APPARMOR_TEMPLATE = """abi <abi/4.0>,
+include <tunables/global>
+
+# Written by aij: lets aij's bundled podman create user namespaces.
+profile {name} {binary} flags=(unconfined) {{
+  userns,
+}}
+"""
+
+
+def _path_tag(path: Path) -> str:
+    return hashlib.sha256(str(path).encode()).hexdigest()[:8]
+
+
+def _env_aij_home() -> Path:
+    home = os.getenv("AIJ_HOME")
+    return Path(home) if home else Path.home() / ".local" / "share" / "aij"
 
 
 @dataclass(frozen=True)
@@ -68,7 +109,7 @@ class Podman:
     """Bundled Podman bootstrap and isolation.
 
     A pinned tarball of statically-linked Podman binaries is extracted into
-    :attr:`prefix` (``$PROJ_HOME/.local/podman``) and the binary is invoked by
+    :attr:`prefix` (``$AIJ_HOME/.local/podman``) and the binary is invoked by
     absolute path.  An env overlay (:meth:`env_overlay`) and rendered configs
     (:meth:`render_configs`) keep aij's state separate from the user's system
     Podman/Docker.
@@ -77,13 +118,14 @@ class Podman:
     version: str = field(default_factory=_env_version)
     latest: str = field(default_factory=_env_latest)
     bin_dir: Path = field(default_factory=_env_bin_dir)
-    proj_home: Path = field(default_factory=_env_proj_home)
+    aij_home: Path = field(default_factory=_env_aij_home)
+    runtime_base: Path = field(default_factory=_env_runtime_base)
     runner: Runner = field(default=subprocess.run)
 
     @property
     def prefix(self) -> Path:
-        """Extraction target: ``$PROJ_HOME/.local/podman``."""
-        return self.proj_home / ".local" / "podman"
+        """Extraction target: ``$AIJ_HOME/.local/podman``."""
+        return self.aij_home / ".local" / "podman"
 
     @property
     def tarball(self) -> Path:
@@ -98,8 +140,12 @@ class Podman:
 
     @property
     def runtime_dir(self) -> Path:
-        """Isolated podman runtime dir (``XDG_RUNTIME_DIR``)."""
-        return Path(f"/run/user/{os.getuid()}/aij")
+        """Isolated podman runtime dir: ``aij`` under the caller's runtime dir.
+
+        The caller's ``$XDG_RUNTIME_DIR`` when set (not every login creates
+        ``/run/user/$UID``), else ``/run/user/$UID``.
+        """
+        return self.runtime_base / "aij"
 
     def installed_version(self) -> str | None:
         """Return the version reported by the podman binary, or ``None``."""
@@ -136,8 +182,10 @@ class Podman:
     def _extract(self) -> None:
         tarball = self.tarball
         if not tarball.is_file():
-            msg = f"podman tarball not found: {tarball}"
-            raise FileNotFoundError(msg)
+            self.prefix.parent.mkdir(parents=True, exist_ok=True)
+            upstream = fetch.download(self.version, self.aij_home / ".local" / "cache")
+            fetch.install_upstream(upstream, self.prefix)
+            return
         parent = self.prefix.parent
         parent.mkdir(parents=True, exist_ok=True)
         with tarfile.open(tarball, "r:gz") as tf:
@@ -257,6 +305,7 @@ class Podman:
         self._check_helper("newgidmap", "uidmap", results)
         self._check_subid(results)
         self._check_firewall(results)
+        self._check_apparmor(results)
         return results
 
     def _log_result(self, r: CheckResult) -> None:
@@ -308,6 +357,7 @@ class Podman:
                     label=name,
                     ok=False,
                     detail=f"not found (install: sudo apt install {pkg})",
+                    fix=(f"apt-get install -y {pkg}",),
                 )
             )
 
@@ -340,16 +390,18 @@ class Podman:
                             "(add: sudo usermod --add-subuids 100000-165535 "
                             f"--add-subgids 100000-165535 {user})"
                         ),
+                        fix=(
+                            "usermod --add-subuids 100000-165535 "
+                            f"--add-subgids 100000-165535 {user}",
+                        ),
                     )
                 )
 
     def _check_firewall(self, results: list[CheckResult]) -> None:
-        if shutil.which("iptables") or shutil.which("nftables"):
-            detail = "found"
-            if shutil.which("iptables"):
-                detail = f"iptables at {shutil.which('iptables')}"
-            else:
-                detail = f"nftables at {shutil.which('nftables')}"
+        iptables = _host_which("iptables")
+        nft = _host_which("nft")
+        if iptables or nft:
+            detail = f"iptables at {iptables}" if iptables else f"nft at {nft}"
             results.append(CheckResult(label="firewall", ok=True, detail=detail))
         else:
             results.append(
@@ -357,11 +409,80 @@ class Podman:
                     label="firewall",
                     ok=False,
                     detail=(
-                        "neither iptables nor nftables found "
+                        "neither iptables nor nft found "
                         "(install: sudo apt install iptables)"
                     ),
+                    fix=("apt-get install -y iptables",),
                 )
             )
+
+    @property
+    def apparmor_profile(self) -> Path:
+        """AppArmor profile that lets this install's podman create user namespaces."""
+        return _APPARMOR_DIR / f"aij-podman-{_path_tag(self.bin)}"
+
+    def _check_apparmor(self, results: list[CheckResult]) -> None:
+        try:
+            restricted = _APPARMOR_USERNS.read_text().strip() == "1"
+        except OSError:
+            return
+        if not restricted:
+            return
+        profile = self.apparmor_profile
+        if profile.is_file() and str(self.bin) in profile.read_text():
+            results.append(
+                CheckResult(label="apparmor", ok=True, detail=f"profile {profile}")
+            )
+            return
+        text = _APPARMOR_TEMPLATE.format(name=profile.name, binary=self.bin)
+        results.append(
+            CheckResult(
+                label="apparmor",
+                ok=False,
+                detail=(
+                    "the host restricts unprivileged user namespaces; "
+                    f"aij's podman ({self.bin}) needs an AppArmor profile"
+                ),
+                fix=(
+                    f"printf '%s' {shlex.quote(text)} > {profile}",
+                    f"apparmor_parser -r {profile}",
+                ),
+            )
+        )
+
+    def setup_host(self, ask: Callable[[str], bool]) -> bool:
+        """Fix failed host prerequisites with sudo, after one confirmation.
+
+        Returns ``True`` when nothing is left to fix. Failures without a known
+        fix are logged and make the result ``False``.
+        """
+        failed = [r for r in self.check_host() if not r.ok and r.severity == "error"]
+        if not failed:
+            return True
+        commands: list[str] = []
+        for r in failed:
+            logger.warning("%s: %s", r.label, r.detail)
+            for c in r.fix:
+                if c not in commands:
+                    commands.append(c)
+        if len(commands) == 0 or any(not r.fix for r in failed):
+            return False
+        logger.info("aij will run as root (sudo):")
+        for c in commands:
+            logger.info("  %s", c.splitlines()[0] + (" ..." if "\n" in c else ""))
+        if not ask("Set up the host now?"):
+            return False
+        script = "set -e\n" + "\n".join(commands) + "\n"
+        result = self.runner(
+            ["sudo", "sh", "-c", script], check=False, capture_output=False, text=True
+        )
+        if result.returncode != 0:
+            logger.error("host setup failed (exit %d)", result.returncode)
+            return False
+        remaining = [r for r in self.check_host() if not r.ok and r.severity == "error"]
+        for r in remaining:
+            logger.error("%s: %s", r.label, r.detail)
+        return not remaining
 
     def _warn_host_prereqs(self) -> None:
         """Log host prerequisite problems as warnings (non-blocking)."""
@@ -386,12 +507,14 @@ class Podman:
             "CONTAINERS_STORAGE_CONF": str(etc / "storage.conf"),
             "CONTAINERS_REGISTRIES_CONF": str(etc / "registries.conf"),
         }
-        bin_dir = str(prefix / "bin")
+        # sbin dirs last: netavark needs iptables/nft, which a user PATH
+        # often lacks.
+        parts = [str(prefix / "bin")]
         existing_path = os.environ.get("PATH", "")
         if existing_path:
-            env["PATH"] = f"{bin_dir}:{existing_path}"
-        else:
-            env["PATH"] = bin_dir
+            parts.append(existing_path)
+        parts += [d for d in _SBIN_DIRS if d not in existing_path.split(":")]
+        env["PATH"] = ":".join(parts)
         return env
 
     def render_configs(self, prefix: Path | None = None) -> None:

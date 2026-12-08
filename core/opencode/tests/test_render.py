@@ -7,7 +7,7 @@ import pytest
 
 from aij.catalog.catalog import Catalog
 from aij.catalog.selection import Selection, resolve_profile
-from aij.opencode.render import render_opencode
+from aij.opencode.render import merge_local, render_opencode
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -79,6 +79,49 @@ def test_mcp_fragment_merged_under_name(
     data = json.loads((out / "opencode.json").read_text())
     assert data["mcp"]["existing"] == {"type": "remote"}
     assert data["mcp"]["build"] == {"type": "stdio", "command": "aij-mcp-build"}
+
+
+def test_mcp_fragment_merged_into_v2_servers(
+    write_component: Callable[..., Path],
+    profile_yaml: Callable[[str, list[str]], str],
+    tmp_path: Path,
+) -> None:
+    base = tmp_path / "catalog"
+    timeout = {"catalog": 600000, "execution": 600000}
+    write_component(
+        base,
+        "opencode-config_base",
+        {
+            "opencode.json": json.dumps(
+                {
+                    "mcp": {
+                        "timeout": timeout,
+                        "servers": {"existing": {"type": "remote"}},
+                    }
+                }
+            )
+        },
+    )
+    write_component(
+        base,
+        "mcp_build",
+        {"mcp.json": json.dumps({"type": "local", "command": ["aij-mcp-build"]})},
+    )
+    _, selection = _select(
+        write_component, profile_yaml, base, ["opencode-config_base", "mcp_build"]
+    )
+
+    out = tmp_path / "rendered"
+    render_opencode(selection, out)
+
+    data = json.loads((out / "opencode.json").read_text())
+    assert data["mcp"] == {
+        "timeout": timeout,
+        "servers": {
+            "existing": {"type": "remote"},
+            "build": {"type": "local", "command": ["aij-mcp-build"]},
+        },
+    }
 
 
 def test_mcp_without_base_writes_minimal_config(
@@ -267,3 +310,146 @@ def test_malformed_base_json_raises(
 
     with pytest.raises(ValueError, match="invalid JSON"):
         render_opencode(selection, tmp_path / "rendered")
+
+
+_TEAM: dict[str, object] = {
+    "model": "gw/coder-sota",
+    "providers": {
+        "gw": {
+            "models": {
+                "coder-sota": {"name": "coder-sota", "variants": [{"id": "t01"}]}
+            }
+        }
+    },
+    "agents": {
+        "title": {"model": "gw/coder-sota"},
+        "taskmaster": {"model": "gw/coder-sota#t01"},
+        "other": {"model": "gw/special"},
+    },
+    "permissions": [{"action": "edit", "resource": "**", "effect": "allow"}],
+}
+
+
+def test_merge_local_objects_merge_and_null_removes() -> None:
+    merged = merge_local(
+        {"a": {"x": 1, "y": 2}, "b": 1, "c": 2},
+        {"a": {"y": 3, "z": 4}, "b": None, "c": [1]},
+    )
+    assert merged == {"a": {"x": 1, "y": 3, "z": 4}, "c": [1]}
+
+
+def test_merge_local_plus_key_appends() -> None:
+    rule = {"action": "bash", "resource": "perf *", "effect": "allow"}
+    merged = merge_local(_TEAM, {"permissions+": [rule]})
+    permissions = json.loads(json.dumps(merged["permissions"]))
+    assert permissions[1:] == [rule]
+
+
+def test_model_swap_repoints_default_agents_and_copies_variants() -> None:
+    merged = merge_local(
+        _TEAM,
+        {
+            "model": "gw/glm-5.3",
+            "providers": {"gw": {"models": {"glm-5.3": {"name": "GLM 5.3"}}}},
+        },
+    )
+    agents = merged["agents"]
+    assert isinstance(agents, dict)
+    assert agents["title"] == {"model": "gw/glm-5.3"}
+    assert agents["taskmaster"] == {"model": "gw/glm-5.3#t01"}
+    assert agents["other"] == {"model": "gw/special"}
+    glm = json.loads(json.dumps(merged))["providers"]["gw"]["models"]["glm-5.3"]
+    assert glm["variants"] == [{"id": "t01"}]
+
+
+def test_model_swap_to_undefined_model_gets_the_variants() -> None:
+    merged = merge_local(_TEAM, {"model": "hosted/free-model"})
+    hosted = json.loads(json.dumps(merged))["providers"]["hosted"]
+    assert hosted == {"models": {"free-model": {"variants": [{"id": "t01"}]}}}
+    agents = merged["agents"]
+    assert isinstance(agents, dict)
+    assert agents["taskmaster"] == {"model": "hosted/free-model#t01"}
+
+
+def test_model_swap_keeps_agents_the_user_pinned() -> None:
+    merged = merge_local(
+        _TEAM,
+        {"model": "gw/glm-5.3", "agents": {"taskmaster": {"model": "gw/big"}}},
+    )
+    agents = merged["agents"]
+    assert isinstance(agents, dict)
+    assert agents["taskmaster"] == {"model": "gw/big"}
+    assert agents["title"] == {"model": "gw/glm-5.3"}
+
+
+def test_local_file_applied_by_render(
+    write_component: Callable[..., Path],
+    profile_yaml: Callable[[str, list[str]], str],
+    tmp_path: Path,
+) -> None:
+    base = tmp_path / "catalog"
+    write_component(
+        base, "opencode-config_base", {"opencode.json": json.dumps({"model": "x"})}
+    )
+    _, selection = _select(
+        write_component, profile_yaml, base, ["opencode-config_base"]
+    )
+    local = tmp_path / "opencode.local.json"
+    local.write_text(json.dumps({"model": "y", "share": "disabled"}))
+    render_opencode(selection, tmp_path / "rendered", local)
+    data = json.loads((tmp_path / "rendered" / "opencode.json").read_text())
+    assert data == {"model": "y", "share": "disabled"}
+
+
+def test_invalid_local_file_is_reported(
+    write_component: Callable[..., Path],
+    profile_yaml: Callable[[str, list[str]], str],
+    tmp_path: Path,
+) -> None:
+    base = tmp_path / "catalog"
+    write_component(
+        base, "opencode-config_base", {"opencode.json": json.dumps({"model": "x"})}
+    )
+    _, selection = _select(
+        write_component, profile_yaml, base, ["opencode-config_base"]
+    )
+    local = tmp_path / "opencode.local.json"
+    local.write_text("{oops")
+    with pytest.raises(ValueError, match=r"opencode\.local\.json"):
+        render_opencode(selection, tmp_path / "rendered", local)
+
+
+def test_remote_server_with_unset_url_is_left_out(
+    write_component: Callable[..., Path],
+    profile_yaml: Callable[[str, list[str]], str],
+    tmp_path: Path,
+) -> None:
+    # OpenCode 2.x loads none of the project's agents when a server URL is empty.
+    base = tmp_path / "catalog"
+    write_component(
+        base,
+        "opencode-config_base",
+        {"opencode.json": json.dumps({"mcp": {"servers": {}}})},
+    )
+    remote = {"type": "remote", "url": "{env:JIRA_MCP_URL}", "codemode": False}
+    write_component(base, "mcp_atlassian", {"mcp.json": json.dumps(remote)})
+    write_component(
+        base, "mcp_proj", {"mcp.json": json.dumps({"type": "local", "command": ["p"]})}
+    )
+    _, selection = _select(
+        write_component,
+        profile_yaml,
+        base,
+        ["opencode-config_base", "mcp_atlassian", "mcp_proj"],
+    )
+    out = tmp_path / "rendered"
+
+    def servers(env: dict[str, str] | None) -> list[str]:
+        render_opencode(selection, out, None, env)
+        data = json.loads((out / "opencode.json").read_text())
+        return sorted(data["mcp"]["servers"])
+
+    assert servers({"JIRA_MCP_URL": ""}) == ["proj"]
+    assert servers({}) == ["proj"]
+    assert servers({"JIRA_MCP_URL": "https://mcp.example/mcp"}) == ["atlassian", "proj"]
+    assert servers(None) == ["atlassian", "proj"]  # no environment known: keep all

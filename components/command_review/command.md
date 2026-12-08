@@ -1,21 +1,11 @@
 ---
-description: Run code review on files or recent changes
+description: "Trigger a full review cycle: reviewer + censor on current changes."
+agent: taskmaster
 ---
 
-Delegate to the `reviewer` agent to perform a code review.
+Run a full review cycle on the current subtask's changes.
 
-**Scope:** $ARGUMENTS
-
-If no arguments provided, review staged changes using `git diff --cached`.
-If argument is "recent", review changes since last commit using `git diff HEAD~1`.
-Otherwise, review the specified file(s) or directory.
-
-The reviewer agent will:
-- Load the code-review skill
-- Apply the 4 Review Layers (Correctness, Security, Performance, Style)
-- Classify findings by severity (Critical, Major, Minor, Nitpick)
-- Only report findings with >=80% confidence
-- Include positive observations
-- Provide Philosophy Compliance checklist results
-
-Return the complete review findings to the user.
+Follow the review cycle from the `proj-workflow` skill: call @reviewer and
+@censor (they can run in parallel). If either finds issues, have @developer
+fix them (amend the commit), then re-review. Only proceed when both pass with
+no issues.

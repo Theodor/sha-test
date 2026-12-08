@@ -14,7 +14,7 @@ the `aij.*` PEP 420 namespace:
   Depends on `aij-core` only for the shared stdout logger (`aij.core.logging`);
   everything else is stdlib. A pinned tarball of statically-linked Podman
   binaries (from `mgoltzsche/podman-static`, repackaged by `tools/build-podman`
-  and staged on a shared tools directory) is extracted under `$PROJ_HOME/.local/podman/` on all
+  and staged on a shared tools directory) is extracted under `$AIJ_HOME/.local/podman/` on all
   Ubuntu LTS. The binaries are fully static (Alpine/musl) so they work on any
   kernel regardless of the host's glibc version. A single `Podman.cmd`
   chokepoint (a frozen dataclass with an injectable runner) applies an env
@@ -34,7 +34,7 @@ the `aij.*` PEP 420 namespace:
 - `core/opencode` (`aij-opencode`) — opencode config rendering. Renders the
   selected `opencode-config_$name` base with selected `mcp_$name` server
   fragments merged into `opencode.json`, and the `.opencode/` relative-symlink
-  tree (agents/skills/commands/plugins/tools) to `.local/rendered/`. Depends on
+  tree (agents/skills/commands/plugins/tools) to `$PROJ_HOME/.aij/rendered/`. Depends on
   `aij-catalog` and `aij-core`. See `docs/adr/ADR-004.md`.
 - `components/mcp_<name>/` (`aij-mcp-<name>`) — MCP tool group packages. Each
   defines a FastMCP server with an `mcp.json` fragment that aij merges into the
@@ -59,11 +59,15 @@ test/integration/cross/run.sh      # maintainer: cross-LTS Docker podman smoke t
 
 ## Bootstrap
 
-`aij` (repo root) is a thin bash bootstrap. It ensures `$PROJ_HOME` is a clone
+`$AIJ_HOME` is aij's own clone; `$PROJ_HOME` is the user's workspace, any
+directory of repositories, with aij's per-workspace state in `$PROJ_HOME/.aij/`
+(`rendered/`, `secrets/`, `opencode-data/`). See `docs/adr/ADR-008.md`.
+
+`aij` (repo root) is a thin bash bootstrap. It ensures `$AIJ_HOME` is a clone
 of the remote, re-execs the in-repo copy when invoked from elsewhere (e.g. a
 launcher copy on a shared tools directory), bootstraps a pinned uv copied
-from the shared tools directory at `$UV_BIN_DIR/<version>/uv` (default
-`/opt/aij-tools/uv`)
+from `$UV_BIN_DIR/<version>/uv` (default `/opt/aij-tools/uv`) when present,
+otherwise downloaded from `$UV_DOWNLOAD_URL` and verified against `$UV_SHA256`
 (never system uv/python), and runs the python CLI with
 `UV_SYSTEM_CERTS=1 UV_MANAGED_PYTHON=1`. See `docs/adr/ADR-001.md`. The
 bootstrap is covered by `test/integration/local/aij` (fake git remote + fake uv
@@ -71,19 +75,27 @@ stubs, no network/python needed).
 
 The Python CLI bootstraps Podman from a pinned tarball of statically-linked
 binaries (from `mgoltzsche/podman-static`, repackaged by `tools/build-podman`
-and staged on a shared tools directory) extracted into `$PROJ_HOME/.local/podman/` on all Ubuntu
+and staged on a shared tools directory) extracted into `$AIJ_HOME/.local/podman/` on all Ubuntu
 LTS. The binaries are fully static (Alpine/musl) so they work on any kernel
 regardless of the host's glibc version. See `docs/adr/ADR-005.md`.
 
-Podman isolation: all aij podman state lives under `$PROJ_HOME/.local/podman/`
+Podman isolation: all aij podman state lives under `$AIJ_HOME/.local/podman/`
 via `CONTAINERS_*` env vars, a separate `XDG_RUNTIME_DIR`
-(`/run/user/$UID/aij`), and rendered config files; the podman binary is
+(`$XDG_RUNTIME_DIR/aij`, else `/run/user/$UID/aij`), and rendered config files; the podman binary is
 off-PATH (invoked by absolute path through `aij.podman.env.Podman.cmd`).
-Unavoidable host prereqs (cannot be bundled): git, the shared tools
-directory (checked by the bash bootstrap),
+Without a staged tarball under `$PODMAN_BIN_DIR`, `aij.podman.fetch` downloads
+the pinned upstream release (checksum in `UPSTREAM_SHA256`) and lays it out the
+same way. `aij setup` (also run by `aij up`) is the one-step install:
+`Podman.setup_host(ask)` gathers the `fix` commands of failed host checks and
+runs them in one `sudo sh -c` after one confirmation; then the workspace is
+created if missing and unset profile variables are prompted for and saved under
+`$PROJ_HOME/.aij/secrets/` (`aij.catalog.env.store_value`).
+Unavoidable host prereqs (cannot be bundled): git,
 `unprivileged_userns_clone=1`, `newuidmap`/`newgidmap`,
-`/etc/subuid`+`/etc/subgid` entries, and `iptables` or `nftables` (for
-netavark network setup) (checked by `Podman.check_host()`).
+`/etc/subuid`+`/etc/subgid` entries, `iptables` or `nft` (for netavark
+network setup; also searched in the sbin dirs), and, where
+`apparmor_restrict_unprivileged_userns=1`, an AppArmor profile for aij's
+podman binary (checked by `Podman.check_host()`).
 `Podman.check_host()` returns `list[CheckResult]` (label, ok, detail,
 severity); `check()` logs each with ✅ (SUCCESS level) or ❌ (ERROR level)
 and fails on error-severity failures; `ensure()` only warns. `aij check`
@@ -107,11 +119,38 @@ tarball once with `tools/build-podman` and stages it on the shared tools directo
   INFO (plain), WARNING (yellow ⚠️), ERROR (red ❌). OTel export is OTLP/HTTP
   only when an endpoint is set (no console/stdout fallback). See
   `docs/adr/ADR-002.md`.
-- The CLI is a Typer app. `init`, `check`, `podman`, `ls`, and `up` are
-  implemented (they bootstrap and run the isolated Podman via `aij-podman`,
+- Local overrides: `$PROJ_HOME/opencode.local.json` and
+  `$PROJ_HOME/proj_env.local.yaml` are merged over the rendered files with
+  `aij.core.merge.merge_overrides` (objects merge, `null` removes, `key+`
+  appends); `aij.cli.legacy` turns a compiler-agents workspace's edited copies
+  into overrides once (`.aij/legacy-checked`). The pod sets
+  `OPENCODE_DISABLE_PROJECT_CONFIG=1` and `PROJ_ENV_FILE`. See
+  `docs/guide/customize.md`.
+- Access rules (`aij.catalog.access`): the opencode pod mounts no host path of
+  its own besides its session data; `aij up` adds bind mounts from rules
+  (path: read|write|hide) derived from `proj_env.yaml` (repo homes and
+  worktrees write, existing tools paths read), the team's
+  `pod_opencode/access.yaml` merged with `$PROJ_HOME/access.local.yaml`, and
+  aij's own (`$AIJ_HOME` read, `.aij` hidden, `.aij/rendered` read, `.aij/rendered/.opencode` write for OpenCode's service state). It writes
+  `.aij/rendered/access.md` and adds it to `instructions`. `aij access` shows
+  and edits the rules. The running container's mounts (`podman container
+  inspect`, minus the pod's own mounts) are compared with the plan
+  (`access.differences`): `aij up` restarts on a difference, `aij access`
+  reports it, `aij opencode` warns and offers a restart. `aij config` and
+  `aij access` render into a scratch directory, never the live
+  `.aij/rendered`. See `docs/guide/access.md`.
+- Before a restart, `aij up` (unless `--force`) checks whether opencode is in
+  use: `GET /api/session/active` on the server (basic auth `opencode` and the
+  server password) and the container's `ExecIDs` (attached `aij opencode`).
+  If so it asks (default no; no tty: exit 1).
+- The CLI is a Typer app. `setup`, `config`, `access`, `init`, `check`, `podman`, `ls`, `up` and
+  `opencode` are implemented (they bootstrap and run the isolated Podman via `aij-podman`,
   list the component catalog via `aij-catalog`, or render+build+run a profile);
-  the remaining README subcommands (`down`, `sync`, `checkout`, `opencode`) are
-  exit-1 stubs. `aij up [PROFILE]` (default `proj`) loads the catalog, resolves the
+  the remaining README subcommands (`down`, `sync`, `checkout`) are
+  exit-1 stubs. `aij up` resolves the env vars `aij_$name` components declare
+  (`aij.catalog.env`) and substitutes them into `kube.yaml`; `aij opencode`
+  runs `opencode` in the opencode pod (`podman exec`), by default its TUI
+  against the pod's server. `aij up [PROFILE]` (default `proj`) loads the catalog, resolves the
   profile, renders `opencode.json` + `.opencode/` (via `aij-opencode`) and
   `kube.yaml` (via `aij-podman`), builds selected `image_$name` components, and
   runs `podman kube play --network=aij`. See `docs/adr/ADR-003.md` and
@@ -124,7 +163,7 @@ tarball once with `tools/build-podman` and stages it on the shared tools directo
   Profiles select components via `spec.dependencies` (a list of `$kind_$name`);
   k8s manifests declare structural dependencies implicitly via standard
   reference fields (image, configMap, secret, PVC). Aij resolves the transitive
-  closure, renders to `.local/rendered/` (concatenated `kube.yaml` for
+  closure, renders to `$PROJ_HOME/.aij/rendered/` (concatenated `kube.yaml` for
   `podman kube play`, merged `opencode.json`,
   relative symlinks for `.opencode/`), builds selected `image_$name`
   components, and runs Podman. See `docs/concepts.md` and
@@ -155,7 +194,7 @@ tests (`docs/adr/ADR-002.md`); the Typer CLI with `init`/`check`/`podman`/`ls`/`
 implemented (Podman bootstrap wired via `aij-podman`, catalog listing + profile
 resolution via `aij-catalog`, opencode/kube rendering via `aij-opencode`/
 `aij-podman`) and the remaining subcommands (`down`/`sync`/`checkout`/`opencode`)
-as exit-1 stubs, telemetry wired per invocation, and unit tests
+(`down`/`sync`/`checkout` remain exit-1 stubs; `opencode` is implemented), telemetry wired per invocation, and unit tests
 (`docs/adr/ADR-003.md`); the bundled Podman bootstrap + isolation package
 (`core/podman`, `aij-podman`) with unit tests, and the maintainer
 `tools/build-podman` download+repackage script (`docs/adr/ADR-005.md`);
@@ -175,6 +214,6 @@ components with direct deps, pods first), covered by unit tests
 relative-symlink tree — covered by unit tests. `aij up [PROFILE]` (default
 `proj`) runs the full load→resolve→render→build→play pipeline. Per `README.md`,
 forthcoming: `aij check` catalog validation, `aij down`/`sync`, ADR-007
-diff-based selective redeploy, AijEnv env-var injection into pods, MCP tool
+diff-based selective redeploy, MCP tool
 group packages (FastMCP servers with `mcp.json` fragments), and git submodule
 management (`aij checkout`).

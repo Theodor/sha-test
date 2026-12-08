@@ -1,0 +1,60 @@
+# proj_env.yaml — project environment configuration.
+#
+# Copy this file to $PROJ_HOME/proj_env.yaml and edit the paths for your
+# checkout. It is the single source of truth for repo locations, build
+# flavors and pre-built tool paths, consumed by the proj MCP server via
+# proj_env().
+
+defaults:
+  # Number of parallel build jobs (overridable with $BUILD_CONCURRENCY).
+  build_concurrency: 8
+
+repos:
+  llvm:
+    home: ${PROJ_HOME}/llvm
+    source_dir: llvm
+    default_branch: main
+    dependencies: []
+    flavors:
+      debug:     { build_dir: build-debug,     install_dir: build-debug/install,     build_type: Debug }
+      fastdebug: { build_dir: build-fastdebug, install_dir: build-fastdebug/install, build_type: RelWithDebInfo }
+      release:   { build_dir: build-release,   install_dir: build-release/install,   build_type: Release }
+
+  jcomp:
+    home: ${PROJ_HOME}/jcomp
+    source_dir: .
+    default_branch: main
+    dependencies: [llvm]
+    flavors:
+      debug:     { build_dir: build-debug,     install_dir: build-debug/install,     build_type: Debug,   llvm_path: "${PROJ_HOME}/llvm/build-debug/install" }
+      release:   { build_dir: build-release,   install_dir: build-release/install,   build_type: Release, llvm_path: "${PROJ_HOME}/llvm/build-release/install" }
+
+  openjdk:
+    home: ${PROJ_HOME}/openjdk
+    source_dir: .
+    default_branch: master
+    dependencies: []
+    build_subdir: build
+    flavors:
+      fastdebug: { build_dir: build-fastdebug, debug_level: fastdebug }
+      release:   { build_dir: build-release,   debug_level: release }
+
+# How strict a task's flow is (skill proj-routes; proj_env(kind="process")).
+# Path lists are globs relative to PROJ_HOME: changes touching them cannot take
+# a route below the floor.
+process:
+  default_route: standard
+  quick_max_lines: "40"
+  design_review_rounds: "2"
+  standard_paths: []
+  strict_paths: []
+  # When a process review is due (proj_process_review): every N closed tasks,
+  # or every N days with activity.
+  review_every_tasks: "10"
+  review_every_days: "14"
+
+# Pre-built tools. These paths are inside aij's opencode image; point them
+# elsewhere (e.g. NFS) in proj_env.local.yaml.
+tools:
+  boot_jdk: /opt/boot-jdk      # configure --with-boot-jdk
+  jtreg: /opt/jtreg            # configure --with-jtreg

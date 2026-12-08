@@ -1,0 +1,15 @@
+{
+  "type": "local",
+  "command": [
+    "uv",
+    "run",
+    "--frozen",
+    "--no-dev",
+    "--project",
+    "{env:AIJ_HOME}/components/mcp_proj",
+    "python",
+    "{env:AIJ_HOME}/components/mcp_proj/server.py"
+  ],
+  "environment": {},
+  "codemode": false
+}

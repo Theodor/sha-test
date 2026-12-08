@@ -3,20 +3,16 @@
 Status of components in the catalog. Items here are either skipped,
 partially implemented, or have open questions.
 
-## MCP services — skipped (per request)
+## MCP services
 
-All `mcp_$name` components are skipped for now. They are commented out
-in profiles. When implemented, each gets an `mcp.json` fragment (and a
-`pyproject.toml` for Python FastMCP servers) merged into the rendered
-`opencode.json`.
+`mcp_proj` is the compiler team's proj-tools server (`proj_env()` and
+friends), a uv workspace member. Its `mcp.json` fragment starts it with
+`uv run --project`; in the opencode pod `UV_PROJECT_ENVIRONMENT` keeps its
+venv inside the container, apart from the host's `.venv`.
 
-### From kdco-workspace
-
-| Component       | Source     | Notes                                                    |
-| --------------- | ---------- | -------------------------------------------------------- |
-| `mcp_context7`  | context7   | External remote server (`https://mcp.context7.com/mcp`). `mcp.json` only. |
-| `mcp_exa`       | exa        | External remote server (`https://mcp.exa.ai/mcp`). `mcp.json` only. |
-| `mcp_gh-grep`   | gh_grep    | External remote server (`https://mcp.grep.app`). `mcp.json` only. |
+Open: `proj_env()` reads `proj_env.yaml` (or its bundled template), not
+the `repo_$name` components, so the two can disagree (today jcomp's
+fastdebug flavor is only in `repo_jcomp`).
 
 ## Implemented — aij rendering pipeline
 
@@ -62,11 +58,16 @@ ADR-006, ADR-007) but not yet implemented in the Python CLI:
 
 ### `pod_opencode`
 
-The pod manifest is a real k8s Pod YAML, but the opencode image
-(`image_opencode`) does not install opencode from a pinned version —
-it uses `curl -fsSL https://opencode.ai/install | bash` which fetches
-the latest release at build time. A pinned version should be specified
-for reproducibility.
+The pod points opencode at the rendered config file and directory
+(`OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR`) and runs `opencode serve` on
+127.0.0.1:4096 (password-protected); `aij opencode` connects to it.
+Sessions live in `$PROJ_HOME/.aij/opencode-data/`. The harness (`$AIJ_HOME`)
+is mounted read-only (ADR-008). Every pod mounts `$PROJ_HOME` at
+the same path as on the host, so build outputs that record absolute paths
+stay usable outside the containers (or copied to the same path elsewhere).
+
+`image_opencode` pins OpenCode (`OPENCODE_VERSION`, 2.4.3), the version
+the agent set is tested against.
 
 ### `image_opencode` / `image_proj-build-env`
 
@@ -76,25 +77,9 @@ gcc-11. On newer base images, this may not be needed.
 
 ### `aij_env`
 
-The `aij_env` component declares required env vars but the
-`aij_` kind is not yet a registered aij-custom kind in the pydantic
-discriminated union. It will be rejected by `aij check` until the kind
-is registered.
-
-### Plugin `kdco-primitives` duplication
-
-Each `opencode-plugin_*` component includes a copy of the
-`kdco-primitives/` shared TypeScript modules. This is intentional —
-each aij component is self-contained — but means updates to
-kdco-primitives must be applied to all four copies. A future
-`opencode-plugin_kdco-primitives` component with adjusted import paths
-could eliminate the duplication.
-
-### Agent `plan` and `build`
-
-These agents are built-in opencode primary agents. The `agent_plan`
-and `agent_build` components were created from the kdco-workspace
-`opencode.jsonc` configuration (permission overrides + inline prompt
-for `build`), not from standalone `.md` files. The actual kdco-workspace
-source configures these agents inline in the opencode config rather
-than as separate agent definition files.
+`aij up` reads the variables `aij_env` declares (`LLM_BASE_URL`,
+`LLM_API_KEY`, `OPENCODE_SERVER_PASSWORD`) from the environment and puts
+them into `kube.yaml` (mode 0600). A `generate: true` variable that is unset
+gets a random value, kept in `.local/secrets/`. A missing required variable
+stops `aij up` with its `obtain` hint. The `pods` field is informational:
+values go wherever a manifest names `${VAR}`.

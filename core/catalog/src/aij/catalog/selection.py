@@ -51,6 +51,7 @@ class Selection:
     commands: tuple[Component, ...] = ()
     plugins: tuple[Component, ...] = ()
     tools: tuple[Component, ...] = ()
+    envs: tuple[Component, ...] = ()
     errors: tuple[str, ...] = ()
 
 
@@ -92,6 +93,7 @@ def resolve_profile(catalog: Catalog, profile: str) -> Selection:
         "commands": [],
         "plugins": [],
         "tools": [],
+        "envs": [],
     }
     for identity in closure:
         comp = components.get(identity)
@@ -124,6 +126,7 @@ def resolve_profile(catalog: Catalog, profile: str) -> Selection:
         commands=tuple(buckets["commands"]),
         plugins=tuple(buckets["plugins"]),
         tools=tuple(buckets["tools"]),
+        envs=tuple(buckets["envs"]),
         errors=tuple(errors),
     )
 
@@ -138,4 +141,5 @@ _KIND_BUCKETS: dict[str, str] = {
     "command": "commands",
     "opencode-plugin": "plugins",
     "tool": "tools",
+    "aij": "envs",
 }

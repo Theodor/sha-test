@@ -8,9 +8,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from aij.podman import fetch
 from aij.podman.env import CheckResult, Podman, Runner
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 
@@ -65,15 +67,16 @@ def _mock_check_host_ok(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _mock_no_firewall(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Mock ``shutil.which`` so neither iptables nor nftables is found."""
+    """Hide iptables and nft from PATH and the sbin dirs."""
     real_which = __import__("shutil").which
 
     def _which(cmd: str, /, *_a: object, **_kw: object) -> str | None:
-        if cmd in ("iptables", "nftables"):
+        if cmd in ("iptables", "nft"):
             return None
         return real_which(cmd)
 
     monkeypatch.setattr("shutil.which", _which)
+    monkeypatch.setattr("aij.podman.env._SBIN_DIRS", ())
 
 
 # ---------------------------------------------------------------------------
@@ -82,12 +85,11 @@ def _mock_no_firewall(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_env_overlay_paths(tmp_path: Path) -> None:
-    podman = Podman(proj_home=tmp_path, version="5.8.4", latest="5.8.4")
+    podman = Podman(aij_home=tmp_path, version="5.8.4", latest="5.8.4")
     env = podman.env_overlay()
     prefix = tmp_path / ".local/podman"
     etc = prefix / "etc/containers"
-    uid = os.getuid()
-    assert env["XDG_RUNTIME_DIR"] == f"/run/user/{uid}/aij"
+    assert env["XDG_RUNTIME_DIR"] == str(podman.runtime_dir)
     assert env["XDG_CONFIG_HOME"] == str(prefix / "etc")
     assert env["CONTAINERS_CONF"] == str(etc / "containers.conf")
     assert env["CONTAINERS_STORAGE_CONF"] == str(etc / "storage.conf")
@@ -100,7 +102,7 @@ def test_env_overlay_paths(tmp_path: Path) -> None:
 
 
 def test_env_overlay_policy_under_prefix(tmp_path: Path) -> None:
-    podman = Podman(proj_home=tmp_path, version="5.8.4", latest="5.8.4")
+    podman = Podman(aij_home=tmp_path, version="5.8.4", latest="5.8.4")
     prefix = tmp_path / ".local/podman"
     share = prefix / "share" / "containers"
     share.mkdir(parents=True)
@@ -121,7 +123,7 @@ def test_env_overlay_policy_under_prefix(tmp_path: Path) -> None:
 
 
 def test_render_configs_writes_paths_and_sections(tmp_path: Path) -> None:
-    podman = Podman(proj_home=tmp_path)
+    podman = Podman(aij_home=tmp_path)
     prefix = tmp_path / ".local/podman"
     share = prefix / "share" / "containers"
     share.mkdir(parents=True)
@@ -131,14 +133,13 @@ def test_render_configs_writes_paths_and_sections(tmp_path: Path) -> None:
     podman.render_configs()
 
     etc = prefix / "etc/containers"
-    uid = os.getuid()
     storage = (etc / "storage.conf").read_text()
     assert "[storage]" in storage
     assert 'driver = "overlay"' in storage
     assert f'graphroot = "{prefix}/data/storage"' in storage
     assert "[storage.options.overlay]" in storage
     assert f'mount_program = "{prefix}/bin/fuse-overlayfs"' in storage
-    assert f"/run/user/{uid}/aij/runroot" in storage
+    assert f"{podman.runtime_dir}/runroot" in storage
 
     containers = (etc / "containers.conf").read_text()
     assert "[engine]" in containers
@@ -164,7 +165,7 @@ def test_render_configs_writes_policy_to_home(
 ) -> None:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     (tmp_path / "home").mkdir()
-    podman = Podman(proj_home=tmp_path)
+    podman = Podman(aij_home=tmp_path)
     prefix = tmp_path / ".local/podman"
     share = prefix / "share" / "containers"
     share.mkdir(parents=True)
@@ -182,7 +183,7 @@ def test_render_configs_writes_policy_to_home(
 
 
 def test_render_configs_is_idempotent(tmp_path: Path) -> None:
-    podman = Podman(proj_home=tmp_path)
+    podman = Podman(aij_home=tmp_path)
     prefix = tmp_path / ".local/podman"
     podman.render_configs()
     storage1 = (prefix / "etc/containers/storage.conf").read_text()
@@ -199,7 +200,7 @@ def test_render_configs_is_idempotent(tmp_path: Path) -> None:
 
 def test_cmd_invokes_binary_with_overlay(tmp_path: Path) -> None:
     captured: dict[str, object] = {}
-    podman = Podman(proj_home=tmp_path, runner=_fake_runner(captured))
+    podman = Podman(aij_home=tmp_path, runner=_fake_runner(captured))
 
     podman.cmd("ps", "-a")
 
@@ -209,7 +210,7 @@ def test_cmd_invokes_binary_with_overlay(tmp_path: Path) -> None:
     assert cmd[1:] == ["ps", "-a"]
     env = captured["env"]
     assert isinstance(env, dict)
-    assert env["XDG_RUNTIME_DIR"] == f"/run/user/{os.getuid()}/aij"
+    assert env["XDG_RUNTIME_DIR"] == str(podman.runtime_dir)
     assert "CONTAINERS_CONF" in env
     kwargs = captured["kwargs"]
     assert isinstance(kwargs, dict)
@@ -218,7 +219,7 @@ def test_cmd_invokes_binary_with_overlay(tmp_path: Path) -> None:
 
 def test_cmd_propagates_capture_output(tmp_path: Path) -> None:
     captured: dict[str, object] = {}
-    podman = Podman(proj_home=tmp_path, runner=_fake_runner(captured))
+    podman = Podman(aij_home=tmp_path, runner=_fake_runner(captured))
 
     podman.cmd("--version", capture_output=True)
 
@@ -241,7 +242,7 @@ def test_ensure_extracts_and_verifies(
     tarball = share / "5.8.4" / "podman-5.8.4-amd64.tar.gz"
     _make_tarball(tarball, "5.8.4", staging)
     podman = Podman(
-        proj_home=tmp_path,
+        aij_home=tmp_path,
         bin_dir=share,
         version="5.8.4",
         latest="5.8.4",
@@ -263,7 +264,7 @@ def test_ensure_reinstalls_on_version_mismatch(
     staging = tmp_path / "staging/podman"
     tarball = share / "5.8.4" / "podman-5.8.4-amd64.tar.gz"
     _make_tarball(tarball, "5.8.4", staging)
-    podman = Podman(proj_home=tmp_path, bin_dir=share, version="5.8.4", latest="5.8.4")
+    podman = Podman(aij_home=tmp_path, bin_dir=share, version="5.8.4", latest="5.8.4")
     _write_stub_podman(podman.prefix, "4.0.0")
     assert podman.installed_version() == "4.0.0"
 
@@ -277,7 +278,7 @@ def test_ensure_skips_extract_when_correct(
 ) -> None:
     _mock_check_host_ok(monkeypatch)
     podman = Podman(
-        proj_home=tmp_path,
+        aij_home=tmp_path,
         bin_dir=tmp_path / "nonexistent-share",
         version="5.8.4",
         latest="5.8.4",
@@ -302,7 +303,7 @@ def test_check_true_when_correct(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _mock_check_host_ok(monkeypatch)
-    podman = Podman(proj_home=tmp_path, version="5.8.4", latest="5.8.4")
+    podman = Podman(aij_home=tmp_path, version="5.8.4", latest="5.8.4")
     _write_stub_podman(podman.prefix, "5.8.4")
     _write_share_configs(podman.prefix)
     podman.render_configs()
@@ -314,7 +315,7 @@ def test_check_false_on_version_mismatch(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _mock_check_host_ok(monkeypatch)
-    podman = Podman(proj_home=tmp_path, version="5.8.4", latest="5.8.4")
+    podman = Podman(aij_home=tmp_path, version="5.8.4", latest="5.8.4")
     _write_stub_podman(podman.prefix, "4.0.0")
     _write_share_configs(podman.prefix)
     podman.render_configs()
@@ -326,7 +327,7 @@ def test_check_false_when_binary_missing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _mock_check_host_ok(monkeypatch)
-    podman = Podman(proj_home=tmp_path, version="5.8.4", latest="5.8.4")
+    podman = Podman(aij_home=tmp_path, version="5.8.4", latest="5.8.4")
     podman.render_configs()
 
     assert podman.check() is False
@@ -336,7 +337,7 @@ def test_check_false_when_configs_missing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _mock_check_host_ok(monkeypatch)
-    podman = Podman(proj_home=tmp_path, version="5.8.4", latest="5.8.4")
+    podman = Podman(aij_home=tmp_path, version="5.8.4", latest="5.8.4")
     _write_stub_podman(podman.prefix, "5.8.4")
 
     assert podman.check() is False
@@ -346,7 +347,7 @@ def test_check_false_when_share_config_missing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _mock_check_host_ok(monkeypatch)
-    podman = Podman(proj_home=tmp_path, version="5.8.4", latest="5.8.4")
+    podman = Podman(aij_home=tmp_path, version="5.8.4", latest="5.8.4")
     _write_stub_podman(podman.prefix, "5.8.4")
     _write_share_configs(podman.prefix)
     podman.render_configs()
@@ -356,7 +357,7 @@ def test_check_false_when_share_config_missing(
 
 
 def test_check_false_on_host_prereq_error(tmp_path: Path) -> None:
-    podman = Podman(proj_home=tmp_path, version="5.8.4", latest="5.8.4")
+    podman = Podman(aij_home=tmp_path, version="5.8.4", latest="5.8.4")
     _write_stub_podman(podman.prefix, "5.8.4")
     _write_share_configs(podman.prefix)
     podman.render_configs()
@@ -375,7 +376,7 @@ def test_check_false_on_host_prereq_error(tmp_path: Path) -> None:
 
 
 def test_check_host_returns_list(tmp_path: Path) -> None:
-    podman = Podman(proj_home=tmp_path)
+    podman = Podman(aij_home=tmp_path)
     results = podman.check_host()
     assert isinstance(results, list)
     assert all(isinstance(r, CheckResult) for r in results)
@@ -385,7 +386,7 @@ def test_check_host_firewall_missing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _mock_no_firewall(monkeypatch)
-    podman = Podman(proj_home=tmp_path)
+    podman = Podman(aij_home=tmp_path)
     results = podman.check_host()
     fw = [r for r in results if r.label == "firewall"]
     assert len(fw) == 1
@@ -404,7 +405,7 @@ def test_check_host_firewall_present_iptables(
         return real_which(cmd)
 
     monkeypatch.setattr("shutil.which", _which)
-    podman = Podman(proj_home=tmp_path)
+    podman = Podman(aij_home=tmp_path)
     results = podman.check_host()
     fw = [r for r in results if r.label == "firewall"]
     assert len(fw) == 1
@@ -416,13 +417,163 @@ def test_check_host_newuidmap_missing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
 
-    def _which(_cmd: str) -> str | None:
+    def _which(_cmd: str, _path: str | None = None) -> str | None:
         return None
 
     monkeypatch.setattr("shutil.which", _which)
-    podman = Podman(proj_home=tmp_path)
+    podman = Podman(aij_home=tmp_path)
     results = podman.check_host()
     newuid = [r for r in results if r.label == "newuidmap"]
     assert len(newuid) == 1
     assert not newuid[0].ok
     assert newuid[0].severity == "error"
+
+
+def test_runtime_dir_follows_xdg_runtime_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "rt"))
+    assert Podman(aij_home=tmp_path).runtime_dir == tmp_path / "rt" / "aij"
+    monkeypatch.delenv("XDG_RUNTIME_DIR")
+    runtime_dir = Podman(aij_home=tmp_path).runtime_dir
+    assert str(runtime_dir) == f"/run/user/{os.getuid()}/aij"
+
+
+def test_env_overlay_path_includes_sbin(tmp_path: Path) -> None:
+    env = Podman(aij_home=tmp_path).env_overlay()
+    assert "/usr/sbin" in env["PATH"].split(":")
+
+
+# ---------------------------------------------------------------------------
+# Host setup (one confirmation, one sudo run).
+# ---------------------------------------------------------------------------
+
+
+def _fake_check(results: list[CheckResult]) -> Callable[[Podman], list[CheckResult]]:
+    def _check(_self: Podman) -> list[CheckResult]:
+        return results
+
+    return _check
+
+
+def test_setup_host_nothing_to_fix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(Podman, "check_host", _fake_check([]))
+    calls: list[object] = []
+    podman = Podman(aij_home=tmp_path, runner=unittest.mock.Mock())
+    assert podman.setup_host(lambda q: calls.append(q) or True)
+    assert calls == []
+
+
+def test_setup_host_declined_runs_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    failed = CheckResult(label="x", ok=False, detail="d", fix=("apt-get install -y x",))
+    monkeypatch.setattr(Podman, "check_host", _fake_check([failed]))
+    runner = unittest.mock.Mock()
+    podman = Podman(aij_home=tmp_path, runner=runner)
+    assert not podman.setup_host(lambda _q: False)
+    runner.assert_not_called()
+
+
+def test_setup_host_runs_all_fixes_in_one_sudo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pending = [
+        CheckResult(
+            label="a", ok=False, detail="d", fix=("apt-get install -y uidmap",)
+        ),
+        CheckResult(
+            label="b", ok=False, detail="d", fix=("apt-get install -y uidmap",)
+        ),
+        CheckResult(
+            label="c", ok=False, detail="d", fix=("apt-get install -y iptables",)
+        ),
+    ]
+    state = {"fixed": False}
+
+    def _check(_self: Podman) -> list[CheckResult]:
+        return [] if state["fixed"] else pending
+
+    def _run(cmd: list[str], **_kw: object) -> subprocess.CompletedProcess[str]:
+        state["fixed"] = True
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    runner = unittest.mock.Mock(side_effect=_run)
+    monkeypatch.setattr(Podman, "check_host", _check)
+    podman = Podman(aij_home=tmp_path, runner=runner)
+    assert podman.setup_host(lambda _q: True)
+    runner.assert_called_once()
+    cmd = runner.call_args.args[0]
+    assert cmd[:3] == ["sudo", "sh", "-c"]
+    assert cmd[3].count("apt-get install -y uidmap") == 1
+    assert "apt-get install -y iptables" in cmd[3]
+
+
+def test_setup_host_unknown_fix_fails_without_asking(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    failed = CheckResult(label="x", ok=False, detail="d")
+    monkeypatch.setattr(Podman, "check_host", _fake_check([failed]))
+    asked: list[str] = []
+    podman = Podman(aij_home=tmp_path, runner=unittest.mock.Mock())
+    assert not podman.setup_host(lambda q: asked.append(q) or True)
+    assert asked == []
+
+
+def test_apparmor_profile_required_when_restricted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    flag = tmp_path / "restrict"
+    flag.write_text("1\n")
+    monkeypatch.setattr("aij.podman.env._APPARMOR_USERNS", flag)
+    monkeypatch.setattr("aij.podman.env._APPARMOR_DIR", tmp_path / "apparmor.d")
+    podman = Podman(aij_home=tmp_path)
+    results = [r for r in podman.check_host() if r.label == "apparmor"]
+    assert len(results) == 1
+    assert not results[0].ok
+    assert str(podman.bin) in results[0].fix[0]
+    assert results[0].fix[1].startswith("apparmor_parser -r ")
+
+    (tmp_path / "apparmor.d").mkdir()
+    podman.apparmor_profile.write_text(f"profile x {podman.bin} {{}}\n")
+    results = [r for r in podman.check_host() if r.label == "apparmor"]
+    assert results[0].ok
+
+
+def test_apparmor_not_checked_when_unrestricted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    flag = tmp_path / "restrict"
+    flag.write_text("0\n")
+    monkeypatch.setattr("aij.podman.env._APPARMOR_USERNS", flag)
+    results = Podman(aij_home=tmp_path).check_host()
+    assert [r for r in results if r.label == "apparmor"] == []
+
+
+def test_install_upstream_layout(tmp_path: Path) -> None:
+    src = tmp_path / "src" / "podman-linux-amd64"
+    for rel in (
+        "usr/local/bin/podman",
+        "usr/local/lib/podman/conmon",
+        "etc/containers/policy.json",
+        "usr/local/share/zsh/site-functions/_podman",
+    ):
+        (src / rel).parent.mkdir(parents=True, exist_ok=True)
+        (src / rel).write_text(rel)
+    tarball = tmp_path / "up.tar.gz"
+    with tarfile.open(tarball, "w:gz") as tf:
+        tf.add(src, arcname="podman-linux-amd64")
+    prefix = tmp_path / "home" / "podman"
+    prefix.parent.mkdir()
+    fetch.install_upstream(tarball, prefix)
+    assert (prefix / "bin/podman").read_text() == "usr/local/bin/podman"
+    assert (prefix / "lib/podman/conmon").is_file()
+    assert (prefix / "share/containers/policy.json").is_file()
+    assert not (prefix / "share/zsh").exists()
+
+
+def test_download_rejects_unpinned_version(tmp_path: Path) -> None:
+    with pytest.raises(RuntimeError, match="no pinned checksum"):
+        fetch.download("0.0.0", tmp_path)
