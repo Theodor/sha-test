@@ -10,13 +10,16 @@ enforces it, so the next change that touches the code rechecks the rule.
 
 ## INV-1: <the rule in one line, in the owner's words>
 - Level: critical | important
-- Paths: jcomp/src/fold.c, llvm/lib/Target/X86/**   (globs relative to PROJ_HOME)
+- Paths: jcomp/src/fold.c, llvm/lib/Target/X86/**
 - Check: <the test or check that fails when the rule is broken, e.g. `make test` (fold.t)>
 - Why: <what it costs when broken>
 - Owner: <who agrees to changing it>
 - Unprotected: <what the check does not cover, or none>
 - Since: <date> — <where it came from: a post-mortem, the owner>; user: "<words>"
 ```
+
+Start each path glob with the repository key in `proj_env.yaml` followed by
+the path within its Git tree. The same rule applies across worktrees.
 
 ## How it is used
 

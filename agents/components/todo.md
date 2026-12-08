@@ -82,6 +82,7 @@ gcc-11. On newer base images, this may not be needed.
 (`aij_opencode`: `OPENCODE_SERVER_PASSWORD`; `aij_gateway`: `LLM_BASE_URL`,
 `LLM_API_KEY`; `aij_jira`: the Jira variables) from the environment and puts
 them into `kube.yaml` (mode 0600). A `generate: true` variable that is unset
-gets a random value, kept in `.local/secrets/`. A missing required variable
-stops `aij up` with its `obtain` hint. The `pods` field is informational:
-values go wherever a manifest names `${VAR}`.
+gets a random value, kept in `$PROJ_HOME/.aij/secrets/`. A missing required variable
+stops `aij up` with its `obtain` hint. Declarations targeting `pod_opencode` add string environment values to its
+OpenCode container. Explicit container entries take precedence. Other pod
+manifests can reference resolved values with `${VAR}`.

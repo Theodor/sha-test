@@ -251,7 +251,8 @@ end to end. Your duties as the lead:
      crosses repositories, or a touched critical rule means changing the
      route first. Verify the commits exist and
      the working tree is clean (`git log -1`, `git status` in the target
-     repo) — no commits or uncommitted changes: send @developer back. Pass
+     repo) — no commits or uncommitted changes: send @developer back. Pass the change map’s `Revision:` value to both reviewers and the tester
+     with each dispatch. Each verdict ends with `— revision <value>`. Pass
      the exact commit range from @developer's report to BOTH reviewers:
      the review subject is always the commits, never the working tree.
      Issues → @developer amends → re-review both

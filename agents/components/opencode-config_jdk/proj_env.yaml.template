@@ -12,8 +12,8 @@ defaults:
 #   repos: { llvm: { home: /data/src/llvm } }
 
 # How strict a task's flow is (skill proj-routes; proj_env(kind="process")).
-# Path lists are globs relative to PROJ_HOME: changes touching them cannot take
-# a route below the floor.
+# Prefix each glob with its repos key, e.g. llvm/lib/Target/**. Paths after
+# that key are relative to the Git root, including in linked worktrees.
 process:
   default_route: standard
   quick_max_lines: "40"

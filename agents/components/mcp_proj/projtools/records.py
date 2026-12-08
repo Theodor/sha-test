@@ -89,6 +89,8 @@ PROVENANCE = ("origin", "license", "ai", "policy")
 _RECEIPT = re.compile(r"^Receipt:\s*(\d{4}-\d{2}-\d{2})\b", re.MULTILINE)
 _HEADING = re.compile(r"^(#+)\s*(.*?)\s*$")
 RESEARCH_OUTPUTS = ("investigation.md", "perf_analysis.md")
+_REVISION = re.compile(r"^Revision: ([0-9a-f]{64})$", re.MULTILINE)
+_VERDICT_REVISION = re.compile(r"\brevision ([0-9a-f]{64})\s*$")
 _VERDICT = re.compile(
     _PREFIX + r"(Reviewer|Censor|Tester)\s+verdict:\s*(?:\*\*)?\s*(PASS|FAIL)\b", re.IGNORECASE
 )
@@ -224,7 +226,12 @@ def scan(path: Path, name: str | None = None) -> list[Record]:
             rest = _DASH.sub("", m.group(3).strip(), count=1)
             found.append(Record("criterion", m.group(1).upper(), file, n, rest, m.group(2).lower()))
         elif m := _VERDICT.match(text):
-            found.append(Record(m.group(1).lower(), m.group(2).upper(), file, n))
+            revision = _VERDICT_REVISION.search(text[m.end() :])
+            found.append(
+                Record(
+                    m.group(1).lower(), m.group(2).upper(), file, n, revision[1] if revision else ""
+                )
+            )
         elif m := _JIRA.match(text):
             state = (m.group(3) or "").lower()
             found.append(Record("jira", m.group(2).lower(), file, n, m.group(1).upper(), state))
@@ -563,9 +570,10 @@ class _Check:
                 f"{sub.name}: marked architect-planned, but has no architecture.md"
             )
 
-    def reviewed(self, sub: Path) -> None:
+    def verdicts(self, sub: Path, roles: tuple[str, ...], revision: str) -> None:
         recs = scan(sub / "subtask_worklog.md")
-        for who, files in (("reviewer", "review_*.md"), ("censor", "censor_*.md")):
+        reports = {"reviewer": "review_*.md", "censor": "censor_*.md", "tester": "testing_*.md"}
+        for who in roles:
             v = last(recs, who)
             if v is None:
                 self.r.errors.append(
@@ -575,23 +583,16 @@ class _Check:
                 self.r.errors.append(
                     f"{sub.name}: the latest {who} verdict is {v.value} ({v.where()})"
                 )
+            elif not revision or v.rest != revision:
+                self.r.errors.append(
+                    f"{sub.name}: the {who} PASS ({v.where()}) needs a verdict for the"
+                    " current change map revision"
+                )
             else:
                 self.r.facts.append(f"{sub.name}: {who} PASS ({v.where()})")
-            if not any(sub.glob(files)) and not any(self.dir.glob(files)):
-                self.r.warnings.append(f"{sub.name}: no {files} file next to the {who} verdict")
-
-    def tested(self, sub: Path) -> None:
-        v = last(scan(sub / "subtask_worklog.md"), "tester")
-        if v is None:
-            self.r.errors.append(f"{sub.name}: no `Tester verdict:` line in subtask_worklog.md")
-        elif v.value != "PASS":
-            self.r.errors.append(
-                f"{sub.name}: the latest tester verdict is {v.value} ({v.where()})"
-            )
-        else:
-            self.r.facts.append(f"{sub.name}: tester PASS ({v.where()})")
-        if not any(sub.glob("testing_*.md")):
-            self.r.warnings.append(f"{sub.name}: no testing_*.md report")
+            pattern = reports[who]
+            if not any(sub.glob(pattern)) and (who == "tester" or not any(self.dir.glob(pattern))):
+                self.r.warnings.append(f"{sub.name}: no {pattern} report")
 
     def released(self) -> None:
         if self.route is None or self.route.value != "strict":
@@ -759,10 +760,10 @@ class _Check:
             self.r.warnings.append("route hotfix: no postmortem.md and no debt line for it")
         return lines
 
-    def mapped(self, sub: Path) -> list[str]:
+    def mapped(self, sub: Path) -> tuple[list[str], str]:
         """The subtask's change map against the route; the rules it touches."""
         if self.route is None:
-            return []
+            return [], ""
         cm = sub / "change_map.md"
         if not cm.is_file():
             self.r.errors.append(
@@ -770,7 +771,12 @@ class _Check:
                 f'ranges=["<repo>:<base>..<head>"], task="{self.dir.name}",'
                 f' subtask="{sub.name}") before the reviews'
             )
-            return []
+            return [], ""
+        version = _REVISION.search(read(cm))
+        if version is None:
+            self.r.errors.append(
+                f"{sub.name}: regenerate change_map.md with proj_change_map for its revision"
+            )
         recs = scan(cm, f"{sub.name}/change_map.md")
         route = self.route.value
         floor = last(recs, "floor")
@@ -812,7 +818,7 @@ class _Check:
             f" crosses repositories {crosses.value if crosses else '?'},"
             f" rules touched {', '.join(ids) or 'none'}"
         )
-        return ids
+        return ids, version[1] if version else ""
 
     def ruled(self, ids: list[str]) -> list[str]:
         """Each touched rule has a status: kept with evidence, or changed in the user's words."""
@@ -980,11 +986,12 @@ def check(
     if step in ("code", "review", "test", "done") and sub is not None:
         c.scaffold(sub)
         if step != "code":
-            c.mapped(sub)
-        if step in ("test", "done"):
-            c.reviewed(sub)
-        if step == "done":
-            c.tested(sub)
+            _, revision = c.mapped(sub)
+            if step in ("test", "done"):
+                roles = (
+                    ("reviewer", "censor", "tester") if step == "done" else ("reviewer", "censor")
+                )
+                c.verdicts(sub, roles, revision)
         return r
     impl = [s for s in subtask_dirs(task_dir) if not is_investigation(s)]
     if not impl:
@@ -992,9 +999,9 @@ def check(
     touched: list[str] = []
     for s in impl:
         c.scaffold(s)
-        touched += c.mapped(s)
-        c.reviewed(s)
-        c.tested(s)
+        ids, revision = c.mapped(s)
+        touched.extend(ids)
+        c.verdicts(s, ("reviewer", "censor", "tester"), revision)
     judged = c.judged()
     kept = c.ruled(touched)
     upstream = c.provenance()

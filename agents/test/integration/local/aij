@@ -402,6 +402,16 @@ assert_grep "own clone used as project" "ALL_ARGS=run --project $WORK/own-19 aij
 assert "uv installed in own clone" test -x "$WORK/own-19/.local/bin/uv"
 
 # ---------------------------------------------------------------------------
+# A packaged catalog can also be run from its parent repository's worktree.
+git -C "$WORK/own-19" add aij
+git -C "$WORK/own-19" -c user.email=t@t -c user.name=t commit -qm init
+git -C "$WORK/own-19" worktree add -q --detach "$WORK/linked"
+mkdir -p "$WORK/linked/agents/components"
+cp "$AIJ_SOURCE" "$WORK/linked/agents/aij"
+env -u AIJ_HOME UV_BIN_DIR="$WORK/uvbin" "$WORK/linked/agents/aij" ls
+assert_grep "catalog in a linked worktree is the project" \
+  "ALL_ARGS=run --project $WORK/linked/agents aij ls" "$WORK/rec-19.txt"
+
 # Summary.
 # ---------------------------------------------------------------------------
 echo

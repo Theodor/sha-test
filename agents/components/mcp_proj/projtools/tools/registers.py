@@ -4,7 +4,7 @@ import os
 from datetime import date
 from pathlib import Path
 
-from projtools import registers
+from projtools import changemap, config, registers
 from projtools.mcp_server import mcp
 
 __all__ = ["proj_add_rule", "proj_add_standing_decision"]
@@ -65,7 +65,7 @@ def proj_add_rule(
 
     - rule: the rule in one line, in the owner's words
     - level: critical (touching it raises the floor to standard) | important
-    - paths: comma-separated globs relative to PROJ_HOME (jcomp/src/fold.c,
+    - paths: comma-separated globs prefixed with the configured repository key (jcomp/src/fold.c,
       llvm/lib/Target/X86/**)
     - check: the test or check that fails when the rule is broken
     - why: what it costs when broken
@@ -79,6 +79,8 @@ def proj_add_rule(
     owner="jcomp lead", origin="FOLD-1 postmortem")
     """
     try:
+        patterns = [p.strip() for p in paths.split(",")]
+        changemap.validate_paths("Paths", patterns, set(config.load_config()["repos"]))
         inv, line = registers.add_rule(
             _home(),
             date.today(),
@@ -93,7 +95,7 @@ def proj_add_rule(
             origin,
             replaces,
         )
-    except ValueError as e:
+    except (ValueError, KeyError, OSError) as e:
         return f"not added: {e}"
     return f"added {inv} at invariants.md:{line}"
 

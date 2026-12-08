@@ -280,7 +280,11 @@ def create_missing_dirs(the_plan: Plan, proj_home: Path) -> Plan:
 
 
 def apply_to_kube(
-    kube_yaml: Path, pod: str, container: str, mounts: Sequence[Rule]
+    kube_yaml: Path,
+    pod: str,
+    container: str,
+    mounts: Sequence[Rule],
+    env: Mapping[str, str] | None = None,
 ) -> None:
     """Add the mounts to one container of ``kube_yaml`` (rewritten, mode 0600)."""
     docs = [d for d in yaml.safe_load_all(kube_yaml.read_text()) if d is not None]
@@ -295,6 +299,12 @@ def apply_to_kube(
         msg = f"{kube_yaml.name}: no container {container} in pod {pod}"
         raise ValueError(msg)
     spec, cont = target
+    if env:
+        entries = cont.setdefault("env", [])
+        explicit = {entry["name"] for entry in entries}
+        entries.extend(
+            {"name": k, "value": v} for k, v in env.items() if k not in explicit
+        )
     volumes = spec.setdefault("volumes", [])
     volume_mounts = cont.setdefault("volumeMounts", [])
     for index, rule in enumerate(mounts):

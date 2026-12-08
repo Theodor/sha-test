@@ -166,8 +166,9 @@ All censor issues must be fixed.
 - Append only a ONE-LINE verdict to the shared worklog in the directory
   @taskmaster provided — `subtask_worklog.md` for commit-range reviews, the
   task's `worklog.md` for a task-level design review — via the
-  `proj_append_worklog` tool (append-only, no read; e.g. "Reviewer verdict:
-  PASS" / "Censor verdict: PASS")
+  `proj_append_worklog` tool (append-only). End commit-range verdicts with the revision from your
+  dispatch, e.g. `Reviewer verdict: PASS — revision <id>`. A task-level
+  design review uses `Censor verdict: PASS` or `Censor verdict: FAIL`.
 - If no issues: write "no issues found" in the worklog — do not create
   numbered review files
 - Range issues as LOW, MEDIUM, HIGH, CRITICAL depending on their severity

@@ -774,7 +774,9 @@ def _render_and_build(ready: _Ready) -> tuple[Path, Plan | None, list[str]]:
         raise typer.Exit(code=1) from exc
     kube_yaml = rendered / "kube.yaml"
     render_kube_yaml(selection.native_k8s_manifest_paths, proj_home, kube_yaml, env)
-    the_plan = _apply_access(selection, proj_home, podman.aij_home, kube_yaml)
+    the_plan = _apply_access(
+        selection, proj_home, podman.aij_home, kube_yaml, ready.env
+    )
     specs = [ImageBuildSpec(f"localhost/{c.name}", c.path) for c in selection.images]
     try:
         build_images(podman, specs)
@@ -792,8 +794,10 @@ def _stop_left_over(podman: Podman, proj_home: Path, names: list[str]) -> None:
     mine = [n for n, s in states.items() if s != "missing" and n not in foreign]
     for name in mine:
         logger.info("stopping pod %s: not in this profile", name)
-        podman.cmd("pod", "rm", "--force", name)
-    _set_owners(podman, mine, None)
+        if podman.cmd("pod", "rm", "--force", name).returncode != 0:
+            logger.error("could not remove pod %s", name)
+            raise typer.Exit(code=1)
+        _set_owners(podman, [name], None)
 
 
 def _mark_started(
@@ -833,7 +837,12 @@ def _up(profile_name: str, *, force: bool = False) -> _Up:
             "switching this workspace from profile %s to %s", previous, profile_name
         )
     old_kube = rendered / "kube.yaml"
-    old_names = pod_names(old_kube) if old_kube.is_file() else []
+    old_names: set[str] = set(pod_names(old_kube)) if old_kube.is_file() else set()
+    old_names.update(
+        name
+        for name, owner in _owners(podman).items()
+        if owner.get("workspace") == str(proj_home)
+    )
     kube_yaml, the_plan, tags = _render_and_build(ready)
     local_config = proj_home / LOCAL_OPENCODE
     local_env = proj_home / LOCAL_PROJ_ENV
@@ -869,7 +878,7 @@ def _up(profile_name: str, *, force: bool = False) -> _Up:
 
     _announce_restart(podman, proj_home, f"{reason}", drift, force=force)
     stamp.unlink(missing_ok=True)
-    _stop_left_over(podman, proj_home, [n for n in old_names if n not in names])
+    _stop_left_over(podman, proj_home, sorted(old_names.difference(names)))
     try:
         play(podman, kube_yaml)
     except RuntimeError as exc:
@@ -899,12 +908,17 @@ def _access_plan(
 
 
 def _apply_access(
-    selection: Selection, proj_home: Path, aij_home: Path, kube_yaml: Path
+    selection: Selection,
+    proj_home: Path,
+    aij_home: Path,
+    kube_yaml: Path,
+    env: dict[str, str],
 ) -> Plan | None:
     """Mount what the access rules allow into the opencode container."""
     import json
 
     from aij.catalog import access
+    from aij.catalog.env import declared_env
     from aij.podman.kube import pod_names
 
     if "opencode" not in pod_names(kube_yaml):
@@ -920,7 +934,12 @@ def _apply_access(
         raise typer.Exit(code=1) from exc
     for rule in the_plan.missing:
         logger.info("not mounted (does not exist): %s (%s)", rule.path, rule.source)
-    access.apply_to_kube(kube_yaml, *_OPENCODE, the_plan.mounts)
+    container_env = {
+        name: env[name]
+        for name, spec in declared_env(selection).items()
+        if "pod_opencode" in spec.pods
+    }
+    access.apply_to_kube(kube_yaml, *_OPENCODE, the_plan.mounts, container_env)
     note = rendered / "access.md"
     note.write_text(access.describe(the_plan))
     config = rendered / "opencode.json"
@@ -1289,11 +1308,11 @@ def down(
             result = podman.cmd("pod", "rm", "--force", *running)
         else:
             result = podman.cmd("kube", "down", str(kube_yaml))
+        if result.returncode != 0:
+            logger.error("pod removal failed (exit %s)", result.returncode)
+            raise typer.Exit(code=1)
         (proj_home / ".aij" / "up.json").unlink(missing_ok=True)
         _set_owners(podman, running, None)
-        if result.returncode != 0:
-            logger.error("podman kube down failed (exit %s)", result.returncode)
-            raise typer.Exit(code=1)
         logger.log(
             SUCCESS_LEVEL,
             "stopped: %s; sessions and settings kept in %s; start again: aij up",

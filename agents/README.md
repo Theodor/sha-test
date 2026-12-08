@@ -22,6 +22,9 @@ git clone <openjdk URL> openjdk
 aij opencode                         # the TUI (starts the server first)
 ```
 
+In a checkout that packages aij under `agents/`, run `./agents/aij opencode`
+from the repository root or symlink that launcher onto your PATH.
+
 `aij up` starts only the server, for a browser. Clone the repositories
 yourself: `aij checkout` is not implemented yet. For a workspace other
 than `~/work`, set `PROJ_HOME` to it (aij does not go by the current

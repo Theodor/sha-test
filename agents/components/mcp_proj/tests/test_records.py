@@ -21,7 +21,10 @@ BRIEF = (
     "- Follow-ups: none\n"
 )
 PLAN = "Route: standard — x\n\n## Acceptance Criteria\n\n- AC1: works — check: make test\n"
-DONE = "Reviewer verdict: PASS\nCensor verdict: PASS\nTester verdict: PASS\n"
+REVISION = "a" * 64
+DONE = "".join(
+    f"{who} verdict: PASS — revision {REVISION}\n" for who in ("Reviewer", "Censor", "Tester")
+)
 DONE += "Criterion AC1: passed — make test, 0 UBSan lines\n"
 REVIEWED = ("review_001.md", "censor_001.md", "testing_001.md", "change_map.md")
 
@@ -40,7 +43,7 @@ def subtask(d: Path, name: str = "002_Fix", log: str = "", files: tuple[str, ...
     (s / "subtask.md").write_text("# fix\n")
     (s / "subtask_worklog.md").write_text("# log\n\n" + log)
     for f in files:
-        (s / f).write_text("x\n")
+        (s / f).write_text(f"Revision: {REVISION}\n" if f == "change_map.md" else "x\n")
     return s
 
 
@@ -186,7 +189,10 @@ def test_report_needs_every_implementation_subtask_done(tmp_path: Path) -> None:
     subtask(
         d,
         "002_Fix",
-        log="Reviewer verdict: PASS\nCensor verdict: PASS\n",
+        log=(
+            f"Reviewer verdict: PASS — revision {REVISION}\n"
+            f"Censor verdict: PASS — revision {REVISION}\n"
+        ),
         files=("review_001.md", "censor_001.md", "change_map.md"),
     )
     r = run(tmp_path, "report")
@@ -194,7 +200,9 @@ def test_report_needs_every_implementation_subtask_done(tmp_path: Path) -> None:
         e for e in r.errors if "001_" in e
     ]
     with (d / "002_Fix" / "subtask_worklog.md").open("a") as f:
-        f.write("Tester verdict: PASS\nCriterion AC1: passed — make test clean\n")
+        f.write(
+            f"Tester verdict: PASS — revision {REVISION}\nCriterion AC1: passed — make test clean\n"
+        )
     (d / "002_Fix" / "testing_001.md").write_text("ok\n")
     assert run(tmp_path, "report").ok
 
@@ -493,12 +501,18 @@ def test_bold_record_lines_count(tmp_path: Path) -> None:
         worklog='**Route:** quick — x\n**Mini-brief status:** USER-APPROVED — user: "go"\n',
     )
     subtask(
-        d, log="**Reviewer verdict:** PASS\n**Censor verdict:** PASS\n", files=("change_map.md",)
+        d,
+        log=(
+            f"**Reviewer verdict:** PASS — revision {REVISION}\n"
+            f"**Censor verdict:** PASS — revision {REVISION}\n"
+        ),
+        files=("change_map.md",),
     )
     assert run(tmp_path, "test", "002_Fix").ok, run(tmp_path, "test", "002_Fix").render()
 
 
 MAP = (
+    f"Revision: {REVISION}\n"
     "Floor: none\nQuick route: fits — 1 lines outside tests, limit 40\n"
     "Crosses repositories: {cross}\nRules touched: {rules}\n"
 )

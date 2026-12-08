@@ -118,8 +118,9 @@ is a stopgap, is a separate task on its own route.
 
 ## Settings
 
-Read them with `proj_env(kind="process")` (strings; lists of path globs
-relative to `PROJ_HOME`):
+Read settings with `proj_env(kind="process")`. Start each path glob with the
+repository key from `proj_env.yaml`, followed by the path from the Git root.
+For example, `llvm/lib/Target/**` applies in every checkout of `llvm`.
 
 | Setting | Meaning | When absent |
 |---|---|---|

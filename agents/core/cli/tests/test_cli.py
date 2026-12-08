@@ -31,6 +31,7 @@ if [ "$1" = kube ] && [ -n "$FAKE_POD_STATE_FILE" ]; then
   rm -f "$FAKE_POD_STATE_FILE"
 fi
 if [ "$1" = pod ]; then
+  if [ "$2" = rm ] && [ -n "$FAKE_RM_FAIL" ]; then exit 1; fi
   if [ -n "$FAKE_POD_MISSING" ]; then exit 1; fi
   if [ -f "${FAKE_POD_STATE_FILE:-/nonexistent}" ]; then cat "$FAKE_POD_STATE_FILE"
   else echo "${FAKE_POD_STATE:-Running}"; fi
@@ -707,6 +708,28 @@ def _with_opencode_pod(components: Path) -> None:
     (components / "pod_app" / "access.yaml").write_text("${PROJ_HOME}: write\n")
 
 
+@pytest.mark.parametrize("endpoint", ["", "https://jira.example.test/mcp"])
+def test_compiler_profile_jira_settings_reach_opencode(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch, endpoint: str
+) -> None:
+    (fake_podman.aij_home / "components").symlink_to(_REPO / "components")
+    auth = "Token example: contains # YAML punctuation" if endpoint else ""
+    monkeypatch.setenv("JIRA_MCP_URL", endpoint)
+    monkeypatch.setenv("JIRA_MCP_AUTH", auth)
+    monkeypatch.setenv("LLM_BASE_URL", "https://gateway.example.test")
+    monkeypatch.setenv("LLM_API_KEY", "example")
+    monkeypatch.setattr("aij.cli._wait_for_server", lambda: True)
+    result = runner.invoke(app, ["up"])
+    assert result.exit_code == 0, result.stdout
+    rendered = fake_podman.proj_home / ".aij" / "rendered"
+    servers = json.loads((rendered / "opencode.json").read_text())["mcp"]["servers"]
+    assert ("atlassian" in servers) == bool(endpoint)
+    pod = yaml.safe_load((rendered / "kube.yaml").read_text())
+    values = {e["name"]: e["value"] for e in pod["spec"]["containers"][0]["env"]}
+    assert values["JIRA_MCP_URL"] == endpoint
+    assert values["JIRA_MCP_AUTH"] == auth
+
+
 def test_up_mounts_from_access_rules(
     fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -922,6 +945,23 @@ def test_down_stops_the_pods_and_up_starts_them_again(
     assert _plays(fake_podman) == 2
 
 
+def test_failed_down_preserves_ownership_for_retry(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    owners = fake_podman.aij_home / ".local" / "pods.json"
+    stamp = fake_podman.proj_home / ".aij" / "up.json"
+    before = owners.read_bytes(), stamp.read_bytes()
+    monkeypatch.setenv("FAKE_PODMAN_EXIT", "1")
+    assert runner.invoke(app, ["down", "--force"]).exit_code == 1
+    assert (owners.read_bytes(), stamp.read_bytes()) == before
+    monkeypatch.delenv("FAKE_PODMAN_EXIT")
+    assert runner.invoke(app, ["down", "--force"]).exit_code == 0
+    assert json.loads(owners.read_text()) == {}
+    assert not stamp.exists()
+
+
 def test_down_when_pods_are_gone(
     fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1035,6 +1075,22 @@ def test_switching_profiles_stops_the_old_pods(fake_podman: FakePodman) -> None:
     owners = json.loads((fake_podman.aij_home / ".local" / "pods.json").read_text())
     assert set(owners) == {"b"}
     assert owners["b"]["profile"] == "other"
+
+
+def test_profile_switch_retries_failed_leftover_removal(
+    fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _build_up_catalog(fake_podman.aij_home)
+    _add_second_profile(fake_podman.aij_home)
+    assert runner.invoke(app, ["up"]).exit_code == 0
+    monkeypatch.setenv("FAKE_RM_FAIL", "1")
+    assert runner.invoke(app, ["up", "other"]).exit_code == 1
+    owners = fake_podman.aij_home / ".local" / "pods.json"
+    assert set(json.loads(owners.read_text())) == {"app"}
+    monkeypatch.delenv("FAKE_RM_FAIL")
+    assert runner.invoke(app, ["up", "other"]).exit_code == 0
+    assert fake_podman.calls().count("pod rm --force app") == 2
+    assert set(json.loads(owners.read_text())) == {"b"}
 
 
 def _owned_by_elsewhere(fake_podman: FakePodman) -> None:

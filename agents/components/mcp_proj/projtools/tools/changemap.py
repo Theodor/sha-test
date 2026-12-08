@@ -35,13 +35,16 @@ def proj_change_map(ranges: list[str], task: str = "", subtask: str = "") -> str
     home = Path(os.environ.get("PROJ_HOME", "") or os.path.join(os.environ.get("HOME", ""), "work"))
     try:
         parsed = [changemap.parse_range(r) for r in ranges]
+        if len({r.repo for r in parsed}) != len(parsed):
+            raise ValueError("provide one range per touched repository")
         homes = {r.repo: Path(config.repo_home(r.repo, r.branch)) for r in parsed}
-        process: dict[str, Any] = config.load_config().get("process") or {}
-        built = changemap.build(home, homes, parsed, process)
+        settings = config.load_config()
+        process: dict[str, Any] = settings.get("process") or {}
+        built = changemap.build(home, homes, parsed, process, set(settings["repos"]))
     except (ValueError, OSError, KeyError) as e:
         return f"change map not generated: {e}"
     title = f"{task}/{subtask}" if task and subtask else ", ".join(r.repo for r in parsed)
-    text = built.render(title, parsed, date.today())
+    text = built.render(title, date.today())
     if task and subtask:
         target = home / "tasks" / task / subtask
         if not target.is_dir() or "/" in task or "/" in subtask:

@@ -51,7 +51,7 @@ def repo(home: Path, name: str, files: dict[str, str]) -> tuple[Path, str]:
 def build(home: Path, specs: dict[str, tuple[Path, str]], process: dict | None = None):
     ranges = [changemap.parse_range(f"{name}:{base}..HEAD") for name, (_, base) in specs.items()]
     homes = {name: path for name, (path, _) in specs.items()}
-    return changemap.build(home, homes, ranges, process or {}), ranges
+    return changemap.build(home, homes, ranges, process or {}, set(homes))
 
 
 def test_parse_range() -> None:
@@ -71,12 +71,12 @@ def test_size_tests_floor_and_rules(tmp_path: Path) -> None:
             "test/fold.t": "".join(f"{i}\n" for i in range(50)),
         },
     )
-    m, ranges = build(
+    m = build(
         tmp_path,
         {"jcomp": spec},
         {"quick_max_lines": "40", "strict_paths": ["jcomp/src/serial/**"]},
     )
-    text = m.render("FOLD-1/002_Fix", ranges, TODAY)
+    text = m.render("FOLD-1/002_Fix", TODAY)
     assert "Quick route: fits — 3 lines outside tests, limit 40" in text
     assert "Floor: standard — a critical rule is touched" in text
     assert "Crosses repositories: no" in text and "Rules touched: INV-1" in text
@@ -88,18 +88,90 @@ def test_size_tests_floor_and_rules(tmp_path: Path) -> None:
 def test_strict_floor_and_crossing(tmp_path: Path) -> None:
     a = repo(tmp_path, "jcomp", {"src/serial/format.c": "x\n" * 45})
     b = repo(tmp_path, "llvm", {"lib/X86/sel.cpp": "y\n"})
-    m, ranges = build(tmp_path, {"jcomp": a, "llvm": b}, {"strict_paths": ["jcomp/src/serial"]})
-    text = m.render("T/002", ranges, TODAY)
+    m = build(tmp_path, {"jcomp": a, "llvm": b}, {"strict_paths": ["jcomp/src/serial"]})
+    text = m.render("T/002", TODAY)
     assert "Floor: strict — jcomp/src/serial/format.c matches jcomp/src/serial" in text
     assert "Quick route: exceeds — 46 lines outside tests, limit 40" in text
     assert "Crosses repositories: yes — jcomp, llvm" in text
     assert "commits: jcomp 1, llvm 1" in text
 
 
+@pytest.mark.parametrize("source", ["standard_paths", "strict_paths", "INV-1"])
+def test_checkout_prefix_in_existing_rules_names_the_bad_rule(tmp_path: Path, source: str) -> None:
+    spec = repo(tmp_path, "custom-clone", {"lib/file": "x\n"})
+    pattern = "custom-clone/lib/**"
+    process = {}
+    if source == "INV-1":
+        (tmp_path / "invariants.md").write_text(f"## INV-1: rule\n- Paths: {pattern}\n")
+    else:
+        process[source] = [pattern]
+    with pytest.raises(ValueError, match=rf"{source}:.*configured repository key.*llvm"):
+        build(tmp_path, {"llvm": spec}, process)
+
+
+@pytest.mark.parametrize("floor", ["standard", "strict"])
+def test_rule_paths_follow_repo_key_across_worktrees(tmp_path: Path, floor: str) -> None:
+    workspace = tmp_path / "workspace"
+    root, base = repo(workspace, "src/renamed-clone", {"src/fold.c": "a\n"})
+    worktree = tmp_path / "outside" / "feature-checkout"
+    git(root, "worktree", "add", "-q", "--detach", str(worktree))
+    (workspace / "invariants.md").write_text(REGISTRY)
+    for checkout in (root, worktree):
+        m = build(workspace, {"jcomp": (checkout, base)}, {f"{floor}_paths": ["jcomp/src/**"]})
+        assert [f.path for f in m.files] == ["jcomp/src/fold.c"]
+        assert m.floor_why == ["jcomp/src/fold.c matches jcomp/src/**"]
+        assert m.floor == floor
+        assert [(rule.id, paths) for rule, paths in m.touched] == [("INV-1", ["jcomp/src/fold.c"])]
+
+
+def test_amend_invalidates_verdicts_even_with_the_same_tree(tmp_path: Path) -> None:
+    checkout, base = repo(tmp_path, "llvm", {"lib/file": "x\n"})
+    sub = tmp_path / "tasks" / "T" / "002_Fix"
+    sub.mkdir(parents=True)
+    (sub.parent / "plan.md").write_text("Route: quick\nExact change: x\nAcceptance: x\nTests: x\n")
+    (sub.parent / "worklog.md").write_text(
+        'Route: quick\nMini-brief status: USER-APPROVED — user: "go"\n'
+    )
+    (sub / "subtask.md").write_text("x\n")
+
+    def refresh() -> str:
+        m = build(tmp_path, {"llvm": (checkout, base)})
+        text = m.render("T/002_Fix", TODAY)
+        (sub / "change_map.md").write_text(text)
+        return next(line.split()[1] for line in text.splitlines() if line.startswith("Revision: "))
+
+    def gate(step: str) -> bool:
+        return records.check(tmp_path, "T", step, sub.name, TODAY).ok
+
+    first = refresh()
+    log = sub / "subtask_worklog.md"
+    log.write_text(
+        "".join(
+            f"{role} verdict: PASS — revision {first}\n"
+            for role in ("Reviewer", "Censor", "Tester")
+        )
+    )
+    assert gate("done")
+    git(checkout, "commit", "--amend", "-qm", "amended message")
+    second = refresh()
+    assert first != second
+    assert not gate("test")
+    with log.open("a") as f:
+        f.write(
+            f"Reviewer verdict: PASS — revision {second}\n"
+            f"Censor verdict: PASS — revision {second}\n"
+        )
+    assert gate("test")
+    assert not gate("done")
+    with log.open("a") as f:
+        f.write(f"Tester verdict: PASS — revision {second}\n")
+    assert gate("done")
+
+
 def test_records_check_reads_the_map(tmp_path: Path) -> None:
     (tmp_path / "invariants.md").write_text(REGISTRY)
     spec = repo(tmp_path, "jcomp", {"src/fold.c": "a\n"})
-    m, ranges = build(tmp_path, {"jcomp": spec})
+    m = build(tmp_path, {"jcomp": spec})
     d = tmp_path / "tasks" / "T"
     s = d / "002_Fix"
     s.mkdir(parents=True)
@@ -114,6 +186,6 @@ def test_records_check_reads_the_map(tmp_path: Path) -> None:
     (s / "subtask_worklog.md").write_text("")
     out = "\n".join(records.check(tmp_path, "T", "review", "002_Fix", TODAY).errors)
     assert "no change_map.md" in out
-    (s / "change_map.md").write_text(m.render("T/002_Fix", ranges, TODAY))
+    (s / "change_map.md").write_text(m.render("T/002_Fix", TODAY))
     out = "\n".join(records.check(tmp_path, "T", "review", "002_Fix", TODAY).errors)
     assert "floor standard" in out and "above route quick" in out

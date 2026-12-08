@@ -59,7 +59,7 @@ test/integration/cross/run.sh      # maintainer: cross-LTS Docker podman smoke t
 
 ## Bootstrap
 
-`$AIJ_HOME` is aij's own clone; `$PROJ_HOME` is the user's workspace, any
+`$AIJ_HOME` is the aij catalog directory in a Git checkout (including a subtree); `$PROJ_HOME` is the user's workspace, any
 directory of repositories, with aij's per-workspace state in `$PROJ_HOME/.aij/`
 (`rendered/`, `secrets/`, `opencode-data/` with the sessions, `opencode-state/`).
 See `docs/adr/ADR-008.md`. `aij opencode` with only flags adds `--server`.

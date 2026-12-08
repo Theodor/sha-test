@@ -93,6 +93,10 @@ Any change must pass all gates below before committing. No exceptions.
   schema is user-configurable.
 - **No comments** in source unless asked (project convention).
 
+Change maps match route and invariant globs against `<repo key>/<Git path>`.
+They resolve both ends of each range to commits. Subtask verdicts carry the
+revision from the dispatched map so that an amend requires fresh verdicts.
+
 ## Worktree (branch) selector
 
 A repo can be built/tested in a **git worktree** checkout rather than the

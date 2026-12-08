@@ -102,7 +102,9 @@ every `aij up` ([customize.md](customize.md)).
   - `tools.boot_jdk` / `tools.jtreg` for the team's own (e.g. NFS) builds;
   - `defaults.build_concurrency` for the machine's cores;
   - `process.standard_paths` / `strict_paths`: the risky paths, when the
-    team has named them (globs relative to the workspace; empty until then).
+    team has named them (e.g. `llvm/lib/Target/**`, using the configured repository key
+    and path from the Git root). Replace checkout-directory prefixes in older
+    rules with their repository keys when upgrading.
 - `~/work/access.local.yaml`, or `aij access <path> read`: paths outside the
   workspace the agents must see, e.g. NFS tools ([access.md](access.md)).
 
