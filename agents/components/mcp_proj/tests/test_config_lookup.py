@@ -18,9 +18,7 @@ def test_proj_env_file_wins(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert config._find_config() == explicit
 
 
-def test_missing_proj_env_file_is_an_error(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_missing_proj_env_file_is_an_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PROJ_ENV_FILE", str(tmp_path / "nope.yaml"))
     with pytest.raises(FileNotFoundError, match="PROJ_ENV_FILE"):
         config._find_config()

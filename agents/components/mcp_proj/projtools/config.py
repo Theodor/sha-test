@@ -110,8 +110,7 @@ def repo_home(repo: str, branch: str | None = None) -> str:
         wt = worktrees.resolve_worktree(main_home, branch)
         if wt is None:
             raise ValueError(
-                f"No git worktree for {repo!r} on branch {branch!r} "
-                f"(checked out in {main_home})"
+                f"No git worktree for {repo!r} on branch {branch!r} (checked out in {main_home})"
             )
         main_home = wt
     return main_home
@@ -178,10 +177,7 @@ def section(name: str) -> dict[str, Any] | None:
         return None
     if not all(_is_flat_value(val) for val in raw.values()):
         return None
-    return {
-        key: expand_path(val) if isinstance(val, str) else val
-        for key, val in raw.items()
-    }
+    return {key: expand_path(val) if isinstance(val, str) else val for key, val in raw.items()}
 
 
 def defaults_with_proj_home(cfg: dict[str, Any]) -> dict[str, Any]:
@@ -197,8 +193,7 @@ def defaults_with_proj_home(cfg: dict[str, Any]) -> dict[str, Any]:
     d = dict(cfg.get("defaults", {}))
     d.setdefault(
         "proj_home",
-        os.environ.get("PROJ_HOME", "")
-        or os.path.join(os.environ.get("HOME", ""), "work"),
+        os.environ.get("PROJ_HOME", "") or os.path.join(os.environ.get("HOME", ""), "work"),
     )
     return d
 

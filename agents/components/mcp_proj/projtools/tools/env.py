@@ -74,12 +74,7 @@ def proj_env(
 
     if kind == "worktrees":
         detected = worktrees.list_worktrees(config.repo_home(repo))
-        return json.dumps(
-            [
-                {"path": w.path, "head": w.head, "branch": w.branch}
-                for w in detected
-            ]
-        )
+        return json.dumps([{"path": w.path, "head": w.head, "branch": w.branch} for w in detected])
 
     if kind == "dependencies":
         return str(repo_cfg.get("dependencies", []))
