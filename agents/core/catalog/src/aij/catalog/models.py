@@ -74,7 +74,7 @@ class _BaseObject(BaseModel):
     """Base for aij-custom objects: the k8s-style envelope."""
 
     model_config = ConfigDict(extra="allow", populate_by_name=True)
-    api_version: str = Field(alias="apiVersion")
+    api_version: Literal["aij/v1"] = Field(alias="apiVersion")
     metadata: ObjectMeta
 
 

@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from aij.catalog.catalog import Catalog
 from aij.catalog.kinds import Dispatch, lookup_kind, split_identity
+from aij.catalog.selection import resolve_profile
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -99,6 +100,8 @@ def test_load_filters_deps_to_existing_components(
     profile = catalog.get("profile_proj")
     assert profile is not None
     assert profile.dependencies == ("pod_opencode",)
+    assert "pod_nonexistent" in catalog.errors[0].message
+    assert resolve_profile(catalog, "proj").errors
 
 
 def test_image_without_image_yaml_is_valid(tmp_path: Path) -> None:
@@ -216,3 +219,29 @@ def test_repo_dependencies_are_extracted(
     repo = catalog.get("repo_jcomp")
     assert repo is not None
     assert repo.dependencies == ("repo_llvm",)
+
+
+def test_invalid_manifests_report_each_document(
+    write_component: Callable[..., Path], tmp_path: Path
+) -> None:
+    write_component(
+        tmp_path,
+        "profile_old",
+        "apiVersion: aij/v9\nkind: Profile\nmetadata: {name: old}",
+    )
+    write_component(
+        tmp_path,
+        "pod_bad",
+        "---\n".join(
+            [
+                "kind: Pod\nspec: {hostNetwork: true}\n",
+                "kind: Deployment\nspec: {template: {spec: {hostNetwork: true}}}\n",
+                "kind: Service\n",
+                "kind: NetworkPolicy\n",
+            ]
+        ),
+    )
+    issues = Catalog.load(tmp_path / "components").errors
+    assert len(issues) == 5
+    assert sum("hostNetwork" in e.message for e in issues) == 2
+    assert any("apiVersion" in e.message for e in issues)

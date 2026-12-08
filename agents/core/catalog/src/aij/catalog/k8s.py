@@ -110,6 +110,28 @@ def _refs_from_volume(volume: object, refs: list[str]) -> None:
         refs.append(f"pvc_{pvc['claimName']}")
 
 
+def manifest_error(doc: Mapping[str, object]) -> str | None:
+    """Check the workload types and network isolation supported by aij."""
+    kind = doc.get("kind")
+    if kind not in (
+        "Pod",
+        "Deployment",
+        "DaemonSet",
+        "Job",
+        "Secret",
+        "ConfigMap",
+        "PersistentVolumeClaim",
+    ):
+        return f"unsupported Kubernetes kind {kind!r}"
+    spec = _as_dict(doc.get("spec")) or {}
+    if kind in ("Deployment", "DaemonSet", "Job"):
+        template = _as_dict(spec.get("template")) or {}
+        spec = _as_dict(template.get("spec")) or {}
+    if spec.get("hostNetwork", False) is not False:
+        return "hostNetwork must be false or absent"
+    return None
+
+
 def extract_k8s_refs(doc: Mapping[str, object]) -> list[str]:
     """Extract candidate dependency identities from a native k8s manifest.
 

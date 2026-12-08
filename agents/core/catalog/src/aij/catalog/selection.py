@@ -104,7 +104,9 @@ def resolve_profile(catalog: Catalog, profile: str) -> Selection:
         bucket = _KIND_BUCKETS.get(comp.kind)
         if bucket is not None:
             buckets[bucket].append(comp)
-    errors: list[str] = []
+    errors = [
+        f"{e.identity}: {e.message}" for e in catalog.errors if e.identity in components
+    ]
     opencode_configs = buckets["opencode_configs"]
     if len(opencode_configs) > 1:
         names = ", ".join(c.identity for c in opencode_configs)

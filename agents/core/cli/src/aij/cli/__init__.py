@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     from collections.abc import Generator
 
     from aij.catalog.access import Plan
+    from aij.catalog.catalog import Catalog
     from aij.catalog.selection import Selection
     from aij.podman.env import CheckResult, Podman
 
@@ -256,6 +257,23 @@ def _log_check(r: CheckResult) -> None:
         logger.warning("%s: %s", r.label, r.detail)
 
 
+def _catalog_checks(catalog: Catalog) -> list[CheckResult]:
+    from aij.catalog.resolver import CycleError, ResolutionError
+    from aij.catalog.selection import resolve_profile
+    from aij.cli import setup_check as sc
+
+    issues = {f"{e.identity}: {e.message}" for e in catalog.errors}
+    for component in catalog.components.values():
+        if component.kind == "profile":
+            try:
+                issues.update(resolve_profile(catalog, component.identity).errors)
+            except (CycleError, ResolutionError) as exc:
+                issues.add(str(exc))
+    return [
+        sc.bad("catalog", issue, "fix the named component") for issue in sorted(issues)
+    ]
+
+
 def _workspace_checks(
     profile: str, podman: Podman, *, offline: bool
 ) -> list[CheckResult]:
@@ -265,6 +283,7 @@ def _workspace_checks(
 
     from aij.catalog.catalog import Catalog
     from aij.catalog.projenv import load_yaml_mapping, render_proj_env
+    from aij.catalog.resolver import CycleError, ResolutionError
     from aij.catalog.selection import resolve_profile
     from aij.cli import setup_check as sc
     from aij.opencode.render import render_opencode
@@ -287,12 +306,14 @@ def _workspace_checks(
             + ("" if stored in (None, profile) else f" (the workspace runs {stored})"),
         )
     ]
+    catalog = Catalog.load(podman.aij_home / "components")
+    results.extend(_catalog_checks(catalog))
     try:
-        selection = resolve_profile(
-            Catalog.load(podman.aij_home / "components"), profile
-        )
-    except (ValueError, KeyError, OSError) as exc:
+        selection = resolve_profile(catalog, profile)
+    except (CycleError, ResolutionError) as exc:
         return [*results, sc.bad("profile", str(exc), "aij ls lists the components")]
+    if selection.errors:
+        return results
     env = {"AIJ_HOME": str(podman.aij_home), **_known_env(selection, proj_home)}
     local_oc, local_env = proj_home / LOCAL_OPENCODE, proj_home / LOCAL_PROJ_ENV
     with tempfile.TemporaryDirectory(prefix="aij-check-") as tmp_name:

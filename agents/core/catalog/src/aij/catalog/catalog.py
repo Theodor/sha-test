@@ -30,7 +30,7 @@ import yaml
 from pydantic import ValidationError
 
 from aij.catalog.component import CatalogError, Component
-from aij.catalog.k8s import extract_k8s_refs
+from aij.catalog.k8s import extract_k8s_refs, manifest_error
 from aij.catalog.kinds import Dispatch, KindDef, lookup_kind, split_identity
 from aij.catalog.models import (
     object_dependencies,
@@ -123,6 +123,12 @@ class Catalog:
         components: dict[str, Component] = {}
         for identity, rc in raw.items():
             filtered = tuple(d for d in rc.raw_deps if d in raw)
+            if rc.dispatch is Dispatch.AIJ_CUSTOM:
+                errors.extend(
+                    CatalogError(identity, f"unknown dependency: {dep}")
+                    for dep in rc.raw_deps
+                    if dep not in raw
+                )
             components[identity] = Component(
                 identity=identity,
                 kind=rc.kind,
@@ -226,10 +232,21 @@ def _parse_native_k8s(
     except yaml.YAMLError as exc:
         return [], [CatalogError(identity, f"parse error in {file_name}: {exc}")]
     refs: list[str] = []
-    for doc in docs:
-        if isinstance(doc, dict):
-            refs.extend(extract_k8s_refs(cast("dict[str, object]", doc)))
-    return refs, []
+    errors: list[CatalogError] = []
+    for index, doc in enumerate(docs, 1):
+        if doc is None:
+            continue
+        manifest = cast("dict[str, object]", doc) if isinstance(doc, dict) else {}
+        problem = manifest_error(manifest)
+        if problem:
+            errors.append(
+                CatalogError(identity, f"{file_name} document {index}: {problem}")
+            )
+        else:
+            refs.extend(extract_k8s_refs(manifest))
+    if not any(doc is not None for doc in docs):
+        errors.append(CatalogError(identity, f"{file_name}: empty manifest"))
+    return refs, errors
 
 
 def _default_components_dir() -> Path:

@@ -41,6 +41,9 @@ the `aij.*` PEP 420 namespace:
   rendered `opencode.json`; opencode launches each server directly. See
   `docs/adr/ADR-004.md`.
 
+Catalog errors identify unresolved explicit dependencies, unsupported API versions,
+unsupported workload kinds and host networking. Selected errors block startup.
+
 ## Commands
 
 ```sh
