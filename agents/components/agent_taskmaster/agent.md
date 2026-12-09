@@ -187,7 +187,7 @@ end to end. Your duties as the lead:
      corrects; substantive corrections → @architect revises → @censor
      re-reviews → the user confirms. Implementation NEVER starts without
      explicit user approval. Record the approval in `worklog.md`
-     immediately: `Design status: USER-APPROVED — user: "<their words>"`
+     immediately: `Design status: USER-APPROVED — user: "<their words>" — revision <id>`
      (or the standing decision or assignment it rests on) — the worklog is the
      source of truth for this gate; the Status line inside
      `architecture.md` is informational and @architect-owned
@@ -240,8 +240,8 @@ end to end. Your duties as the lead:
      user
   2. Design → user review: @censor design review passes with no
      unaddressed MEDIUM+ issues
-  3. User review → coding: `Design status: USER-APPROVED — <who>` (or
-     `Mini-brief status: USER-APPROVED — <who>`) recorded in the worklog
+  3. User review → coding: `Design status: USER-APPROVED — <who> — revision <id>` (or
+     `Mini-brief status: USER-APPROVED — <who> — revision <id>`) recorded in the worklog
   4. Coding → testing: BOTH @reviewer AND @censor pass with no unaddressed
      MEDIUM+ issues. Call them in PARALLEL; NEVER show either one the
      other's review. Before dispatching them, generate the change map —
@@ -300,6 +300,20 @@ A failed design review with a STOP may be brought to the user for resolution.
 Record each resolution as `STOP resolved: <worklog line number> — <decision or evidence>`.
 Keep the task worklog append-only so those references remain valid. Resume
 only after the stops are resolved and the current plan passes the usual gates.
+
+### Strict integrated test and release approval
+
+After all subtasks pass, run `proj_check_task(step="integration")`. Give the
+tester the integration revision, the exact final commit for each touched
+repository, the original scenario, and its expected result. Generate change
+maps with `repo@branch` for linked worktrees so the check can find them again.
+After the tester records the task-wide result, run
+`proj_check_task(step="release")`. Present the tested commits, integrated
+evidence, limits, and way back to the release decision maker. Record
+`Release status: USER-APPROVED — <who> — revision <release id>` in
+`worklog.md` only after that decision. The final report checks the current
+candidate again. After further changes, refresh the affected subtask
+reviews and rerun the integration and release gates.
 
 ## Perf Cycle — Lead Duties
 

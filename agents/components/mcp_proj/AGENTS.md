@@ -108,6 +108,12 @@ design or mini-brief approval records identify that revision. Resolve stops
 in the task worklog before continuing. Active legacy tasks need fresh review
 and approval records where a revision is now required.
 
+The strict `integration` check returns the current final candidate from
+the reviewed change maps and checks each selected worktree. The `release`
+check requires a passing integrated test for that candidate and identifies
+the test evidence by revision. The report requires a release approval for
+that revision after the test.
+
 ## Worktree (branch) selector
 
 A repo can be built/tested in a **git worktree** checkout rather than the

@@ -37,10 +37,17 @@ Use the team's configured `workflow_skills` for performance campaigns.
 | User approval before code | `Mini-brief status: USER-APPROVED — <who>` | `Design status: USER-APPROVED — <who>` | `Design status: USER-APPROVED — <who>` |
 | Code review | @reviewer and @censor (the brief is the design @censor checks against) | @reviewer and @censor | @reviewer and @censor |
 | Tests | @tester | @tester | @tester per subtask, then one final run on the final tip of every touched repo after the last fix |
-| Before the final report | every criterion has a status; `waiting` is listed as open | same as quick | every criterion has evidence (no `waiting`), then the user's go: `Release status: USER-APPROVED — <who>` |
+| Before the final report | every criterion has a status; `waiting` is listed as open | same as quick | every criterion has evidence (no `waiting`), then the release decision on the tested candidate |
 
 `<who>` is the authority: the user's words, a standing decision that
 covers this gate and route, or an assignment (`proj-workflow` → Records).
+On strict, `proj_check_task(step="integration")` identifies the final tested
+worktrees and commits before dispatch. The tester records the integrated
+result for that revision. `step="release"` checks the evidence before the
+taskmaster asks for a release decision. Record the decision with the
+returned Release revision. The report requires that approval to follow
+the integrated PASS for the current candidate.
+
 A standing decision can approve quick mini-briefs, for example, so the
 user is not asked for each one-line fix; the final report still names it.
 

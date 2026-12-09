@@ -150,7 +150,7 @@ def test_failed_design_review_with_a_stop_may_go_to_the_user(tmp_path: Path) -> 
     assert r.ok and r.warnings
 
 
-def test_strict_needs_worst_case_and_release_go(tmp_path: Path) -> None:
+def test_strict_needs_worst_case_and_a_release_candidate(tmp_path: Path) -> None:
     d = task(
         tmp_path,
         worklog=(
@@ -165,10 +165,10 @@ def test_strict_needs_worst_case_and_release_go(tmp_path: Path) -> None:
     bind_plan(d, "strict")
     assert run(tmp_path, "approval").ok
     subtask(d, log=DONE, files=REVIEWED)
-    assert any("Release status" in e for e in run(tmp_path, "report").errors)
+    assert "cannot identify strict release candidate" in errors(tmp_path, "report")
     with (d / "worklog.md").open("a") as f:
         f.write('Release status: USER-APPROVED — user: "ship it"\n')
-    assert run(tmp_path, "report").ok
+    assert not run(tmp_path, "report").ok
 
 
 def test_raising_the_route_needs_a_new_approval(tmp_path: Path) -> None:

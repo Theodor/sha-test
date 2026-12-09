@@ -7,6 +7,7 @@ permission:
     "*": "deny"
     "**/subtask_worklog.md": "allow"
     "**/testing_*.md": "allow"
+    "**/integrated_*.md": "allow"
     "*tmp/opencode/*": "allow"
   bash:
     "*": "allow"
@@ -97,8 +98,9 @@ idle with work still running is reported as finished and that work is lost.
   complete. **No patch that breaks any test gets a passing grade.** List ALL
   failing tests and demand fixes.
 - Write ALL testing artifacts ONLY in the subtask directory from @taskmaster
-  (see `proj-workflow`). If it is missing, STOP and report.
-- End every test run with ONE verdict line appended to the subtask's
+  (see `proj-workflow`). Use the task directory for the strict final integrated run.
+  If the assigned directory is missing, STOP and report.
+- End every subtask test run with ONE verdict line appended to the subtask's
   `subtask_worklog.md`, at the start of a line, not in quotes:
   `Tester verdict: PASS — revision <id>` or `Tester verdict: FAIL — <n> failing, see
   testing_NNN.md — revision <id>`. Use the change map revision you were dispatched to test. The records check (`proj-workflow` → Records) reads it.
@@ -110,3 +112,16 @@ idle with work still running is reported as finished and that work is lost.
 - For each rule `change_map.md` lists as touched whose `Check` you can
   run (`PROJ_HOME/invariants.md`), run it and append `Rule INV-n: kept —
   <check, result>` or `Rule INV-n: broken — <what failed>`.
+
+
+## Strict final integrated run
+
+Use the taskmaster's Integration revision and exact final commits for every
+touched repository. Verify the clean worktree tips before and after the run.
+Run the original scenario with the parts together on those commits. Write a
+new `integrated_NNN.md` in the task directory with the commits and these
+one-line fields: `Environment:`, `Run at:` (timestamp with time zone),
+`Scenario:`, `Expected:`, and `Actual:`. Link or include the raw results.
+Append `Integrated test: PASS — integrated_NNN.md — revision <id>` to the
+task worklog via `proj_append_worklog`. Record FAIL in the same format if
+the scenario fails or the candidate changes.

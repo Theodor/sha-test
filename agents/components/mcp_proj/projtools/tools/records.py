@@ -30,8 +30,13 @@ def proj_check_task(task: str, step: str = "status", subtask: str | None = None)
     - review: before dispatching @reviewer and @censor on `subtask`
     - test: before dispatching @tester on `subtask` (both reviews PASS)
     - done: before marking `subtask` complete (tester PASS)
+    - integration: strict only, before the final combined run. Returns the
+      Integration revision and final commits of all reviewed worktrees.
+    - release: strict only, before asking for the release decision. Requires
+      integrated test evidence and returns its Release revision.
     - report: before the final report (every implementation subtask done,
-      every criterion has a status; strict: the user's release go). When it
+      every criterion has a status; strict: release approval for the tested
+      candidate, recorded after the integrated PASS). When it
       passes, the receipt (route, approvals, criteria, rules, findings,
       follow-ups, gaps) is appended to the task's worklog.md under a
       `Receipt: <date>` line, and the answer shows it for the final report

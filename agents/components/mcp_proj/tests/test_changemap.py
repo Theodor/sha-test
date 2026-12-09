@@ -190,3 +190,90 @@ def test_records_check_reads_the_map(tmp_path: Path) -> None:
     (s / "change_map.md").write_text(m.render("T/002_Fix", TODAY))
     out = "\n".join(records.check(tmp_path, "T", "review", "002_Fix", TODAY).errors)
     assert "floor standard" in out and "above route quick" in out
+
+
+def test_strict_release_requires_integrated_evidence_for_current_worktrees(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    llvm, llvm_base = repo(tmp_path, "llvm", {"lib/file": "llvm\n"})
+    jdk, jdk_base = repo(tmp_path, "jdk", {"lib/file": "jdk\n"})
+    feature = tmp_path / "jdk-feature"
+    git(jdk, "worktree", "add", "-q", "-b", "feature", str(feature))
+    git(feature, "commit", "-q", "--allow-empty", "-m", "feature")
+    (tmp_path / "proj_env.yaml").write_text(
+        f'repos:\n  llvm: {{home: "{llvm}"}}\n  jdk: {{home: "{jdk}"}}\n'
+    )
+    monkeypatch.setenv("PROJ_ENV_FILE", str(tmp_path / "proj_env.yaml"))
+    task = tmp_path / "tasks" / "T"
+    sub = task / "001_Change"
+    sub.mkdir(parents=True)
+    (task / "plan.md").write_text("Route: strict\n- AC1: works — check: cross-repo test\n")
+    (task / "architecture.md").write_text(
+        "## Worst case and way back\nRevert\n## Contract between repositories\nSame ABI\n"
+    )
+    (sub / "subtask.md").write_text("Change both repos\n")
+    plan = records.plan_revision(task, "strict")
+    worklog = task / "worklog.md"
+    worklog.write_text(
+        f"Route: strict\nCensor verdict: PASS — revision {plan}\n"
+        f'Design status: USER-APPROVED — user: "go" — revision {plan}\n'
+        'Release status: USER-APPROVED — user: "too early"\n'
+    )
+
+    def refresh() -> None:
+        ranges = [
+            changemap.parse_range(f"llvm:{llvm_base}..HEAD"),
+            changemap.parse_range(f"jdk@feature:{jdk_base}..HEAD"),
+        ]
+        built = changemap.build(
+            tmp_path, {"llvm": llvm, "jdk": feature}, ranges, {}, {"llvm", "jdk"}
+        )
+        change_map = built.render("T/001_Change", TODAY)
+        (sub / "change_map.md").write_text(change_map)
+        revision = next(
+            line.split()[1] for line in change_map.splitlines() if line.startswith("Revision: ")
+        )
+        (sub / "subtask_worklog.md").write_text(
+            "".join(
+                f"{role} verdict: PASS — revision {revision}\n"
+                for role in ("Reviewer", "Censor", "Tester")
+            )
+            + "Criterion AC1: passed — cross-repo test\n"
+        )
+
+    def check(step: str) -> records.Result:
+        return records.check(tmp_path, "T", step, today=TODAY)
+
+    def append(line: str) -> None:
+        with worklog.open("a") as log:
+            log.write(line + "\n")
+
+    refresh()
+    candidate = check("integration")
+    assert candidate.ok, candidate.render()
+    assert f"jdk@feature:{git(feature, 'rev-parse', 'HEAD')}" in candidate.render()
+    revision = next(f.split()[-1] for f in candidate.facts if f.startswith("Integration revision:"))
+    assert not check("release").ok
+    append(f"Integrated test: PASS — integrated_001.md — revision {revision}")
+    assert "needs evidence fields" in check("release").render()
+    evidence = task / "integrated_001.md"
+    evidence.write_text(
+        "Environment: local test build\nRun at: 2026-12-09T10:00:00Z\n"
+        "Scenario: old reader against new writer\nExpected: same result\nActual: same result\n"
+    )
+    release = check("release")
+    assert release.ok, release.render()
+    assert "after the integrated test PASS" in check("report").render()
+    release_revision = next(
+        f.split()[-1] for f in release.facts if f.startswith("Release revision:")
+    )
+    append(f'Release status: USER-APPROVED — user: "ship" — revision {release_revision}')
+    report = check("report")
+    assert report.ok, report.render()
+    assert "Integrated test: PASS (integrated_001.md)" in report.receipt
+    evidence.write_text(evidence.read_text() + "\nMore evidence\n")
+    assert "release approval needs release revision" in check("report").render()
+    git(feature, "commit", "-q", "--allow-empty", "-m", "new candidate")
+    assert "final reviewed commit" in check("report").render()
+    refresh()
+    assert "needs an integrated test PASS" in check("report").render()

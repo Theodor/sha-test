@@ -105,7 +105,7 @@ def matches(path: str, globs: list[str]) -> list[str]:
     return [g for g in globs if p.full_match(g) or p.full_match(g.rstrip("/") + "/**")]
 
 
-def _git(home: Path, *args: str) -> str:
+def git(home: Path, *args: str) -> str:
     done = subprocess.run(
         ["git", "-C", str(home), *args], capture_output=True, text=True, check=False
     )
@@ -117,7 +117,7 @@ def _git(home: Path, *args: str) -> str:
 def numstat(home: Path, base: str, head: str) -> tuple[list[tuple[int, int, str]], int]:
     """Read the file statistics and commit count between two resolved commits."""
     rows: list[tuple[int, int, str]] = []
-    for line in _git(home, "diff", "--numstat", "-M", f"{base}..{head}").splitlines():
+    for line in git(home, "diff", "--numstat", "-M", f"{base}..{head}").splitlines():
         added, deleted, name = line.split("\t", 2)
         if " => " in name:
             name = re.sub(r"\{[^{}]* => ([^{}]*)\}", r"\1", name)
@@ -125,7 +125,7 @@ def numstat(home: Path, base: str, head: str) -> tuple[list[tuple[int, int, str]
         rows.append(
             (int(added) if added != "-" else 0, int(deleted) if deleted != "-" else 0, name)
         )
-    commits = len(_git(home, "rev-list", f"{base}..{head}").split())
+    commits = len(git(home, "rev-list", f"{base}..{head}").split())
     return rows, commits
 
 
@@ -222,10 +222,11 @@ def build(
     for r in ranges:
         home = homes[r.repo]
         base, head = (
-            _git(home, "rev-parse", "--verify", "--end-of-options", ref + "^{commit}").strip()
+            git(home, "rev-parse", "--verify", "--end-of-options", ref + "^{commit}").strip()
             for ref in (r.base, r.head)
         )
-        resolved.append(f"{r.repo}:{base}..{head}")
+        target = f"{r.repo}@{r.branch}" if r.branch else r.repo
+        resolved.append(f"{target}:{base}..{head}")
         rows, n = numstat(home, base, head)
         commits[r.repo] = commits.get(r.repo, 0) + n
         for added, deleted, name in rows:
