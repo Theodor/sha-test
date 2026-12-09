@@ -1,5 +1,5 @@
 {
- "title": "JDK team in aij (codex/pdlc, e0429ba): the same cycle, step by step",
+ "title": "JDK team in aij (codex/pdlc, 50c9e25): the same cycle, step by step",
  "subtitle": "numbered steps: methodology 1.1, same names · + : extra steps of this set · each box: who does it here",
  "steps": [
   {
@@ -65,11 +65,9 @@
    "sub": "censor · standard and strict",
    "file": {
     "name": "worklog.md · censor_NNN.md",
-    "note": "PASS names the plan revision",
-    "fresh": true
+    "note": "PASS names the plan revision"
    },
-   "kind": "extra",
-   "fresh": true
+   "kind": "extra"
   },
   {
    "id": "d1",
@@ -77,11 +75,9 @@
    "sub": "user, standing decision, or delegate",
    "file": {
     "name": "worklog.md",
-    "note": "approval names the reviewed revision",
-    "fresh": true
+    "note": "approval names the reviewed revision"
    },
-   "kind": "person",
-   "fresh": true
+   "kind": "person"
   },
   {
    "id": "build",
@@ -118,11 +114,9 @@
    "sub": "tester · strict final run on reviewed commits",
    "file": {
     "name": "integrated_NNN.md · worklog.md",
-    "note": "scenario, environment, time, result",
-    "fresh": true
+    "note": "scenario, environment, time, result"
    },
-   "kind": "changed",
-   "fresh": true
+   "kind": "changed"
   },
   {
    "id": "rules",
@@ -140,11 +134,9 @@
    "sub": "release decision follows strict integrated PASS",
    "file": {
     "name": "worklog.md",
-    "note": "approval names the release revision",
-    "fresh": true
+    "note": "approval names the release revision"
    },
-   "kind": "person",
-   "fresh": true
+   "kind": "person"
   },
   {
    "id": "x_merge",
@@ -234,7 +226,7 @@
   "to": [
    "agree"
   ],
-  "label": "3rd rejection at a gate: back to 5"
+  "label": "3rd verified rejection at a gate: back to 5"
  },
  "legend": {
   "person": "a decision: you, or a standing decision you recorded",
@@ -248,13 +240,19 @@
   "one main record: other form: several files per task (plan.md, worklog.md, per-subtask files)",
   "several streams: other form: one task at a time, subtasks in order; the cross-repository test is the scenario",
   "contract changed mid-work: missing: no rule; the contract is a section of architecture.md",
-  "method stuck: covered: stop rules (same failure twice, 3rd rejection, design-review rounds)",
-  "waiting for a machine: covered: worklog checkpoints; the next session resumes from them",
+  {
+   "text": "method stuck: count verified gate failures once; model interruptions resume from the last checkpoint",
+   "fresh": true
+  },
+  {
+   "text": "waiting for a machine: resume from the worklog; report missing evidence if recovery is exhausted",
+   "fresh": true
+  },
   "hard limits: partly: an investigation time budget and build_concurrency only",
   "data sent outside: partly: Jira comments only after your OK; no rule for the model gateway",
   "process friction: covered: FRICTION-NOTE lines, /process-review when due, effect checked",
   "portable kit: covered: aij catalog, profile_workflow base + team profile, local overrides, aij check",
   "adoption: missing: no plan; process review counts stops and returns, no baseline"
  ],
- "fresh_label": "New checks for plan approval, integration, and strict release (e0429ba)"
+ "fresh_label": "Clarified stop rules and checkpoint recovery (50c9e25)"
 }

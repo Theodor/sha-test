@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1320" height="2324" font-family="DejaVu Sans, Arial, sans-serif">
 <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#b8b8b2"/></marker><marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2f6fd6"/></marker><marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d9822b"/></marker></defs>
 <rect width="1320" height="2324" fill="#fff"/>
-<text x="40" y="48" font-size="25" font-weight="bold">JDK team in aij (codex/pdlc, e0429ba): the same cycle, step by step</text>
+<text x="40" y="48" font-size="25" font-weight="bold">JDK team in aij (codex/pdlc, 50c9e25): the same cycle, step by step</text>
 <text x="40" y="80" font-size="16" fill="#555">numbered steps: methodology 1.1, same names · + : extra steps of this set · each box: who does it here</text>
 <rect x="300" y="120" width="470" height="62" rx="10" fill="#e6efff" stroke="#2f6fd6" stroke-width="3"/>
 <text x="535.0" y="147" font-size="19" font-weight="bold" text-anchor="middle" fill="#1d1d1f">1 · Request: an observable result</text>
@@ -53,22 +53,18 @@
 <rect x="300" y="636" width="470" height="62" rx="10" fill="#f3edfc" stroke="#7b4fc9" stroke-width="2.5"/>
 <text x="535.0" y="663" font-size="19" font-weight="bold" text-anchor="middle" fill="#1d1d1f">+ Design review</text>
 <text x="535.0" y="686" font-size="15" fill="#444" text-anchor="middle">censor · standard and strict</text>
-<rect x="296" y="632" width="478" height="70" rx="13" fill="none" stroke="#1f9d3a" stroke-width="3"/><circle cx="301" cy="637" r="11" fill="#1f9d3a" stroke="#fff" stroke-width="2"/><text x="301" y="642.5" font-size="17" font-weight="bold" fill="#fff" text-anchor="middle">+</text>
 <line x1="770" y1="667.0" x2="840" y2="667.0" stroke="#e2e2dd" stroke-width="2"/>
 <rect x="840" y="640.0" width="300" height="54" rx="8" fill="#eeeeec" stroke="#c9c9c4"/>
 <text x="990.0" y="663.0" font-size="16" text-anchor="middle">worklog.md · censor_NNN.md</text>
 <text x="990.0" y="683.0" font-size="13.5" fill="#555" text-anchor="middle">PASS names the plan revision</text>
-<rect x="836" y="636.0" width="308" height="62" rx="11" fill="none" stroke="#1f9d3a" stroke-width="3"/><circle cx="841" cy="641.0" r="11" fill="#1f9d3a" stroke="#fff" stroke-width="2"/><text x="841" y="646.5" font-size="17" font-weight="bold" fill="#fff" text-anchor="middle">+</text>
 <line x1="535.0" y1="612" x2="535.0" y2="634" stroke="#b8b8b2" stroke-width="2" marker-end="url(#ar)"/>
 <rect x="300" y="722" width="470" height="62" rx="10" fill="#e6efff" stroke="#2f6fd6" stroke-width="3"/>
 <text x="535.0" y="749" font-size="19" font-weight="bold" text-anchor="middle" fill="#1d1d1f">7 · Decision 1: what we do</text>
 <text x="535.0" y="772" font-size="15" fill="#444" text-anchor="middle">user, standing decision, or delegate</text>
-<rect x="296" y="718" width="478" height="70" rx="13" fill="none" stroke="#1f9d3a" stroke-width="3"/><circle cx="301" cy="723" r="11" fill="#1f9d3a" stroke="#fff" stroke-width="2"/><text x="301" y="728.5" font-size="17" font-weight="bold" fill="#fff" text-anchor="middle">+</text>
 <line x1="770" y1="753.0" x2="840" y2="753.0" stroke="#e2e2dd" stroke-width="2"/>
 <rect x="840" y="726.0" width="300" height="54" rx="8" fill="#eeeeec" stroke="#c9c9c4"/>
 <text x="990.0" y="749.0" font-size="16" text-anchor="middle">worklog.md</text>
 <text x="990.0" y="769.0" font-size="13.5" fill="#555" text-anchor="middle">approval names the reviewed revision</text>
-<rect x="836" y="722.0" width="308" height="62" rx="11" fill="none" stroke="#1f9d3a" stroke-width="3"/><circle cx="841" cy="727.0" r="11" fill="#1f9d3a" stroke="#fff" stroke-width="2"/><text x="841" y="732.5" font-size="17" font-weight="bold" fill="#fff" text-anchor="middle">+</text>
 <line x1="535.0" y1="698" x2="535.0" y2="720" stroke="#b8b8b2" stroke-width="2" marker-end="url(#ar)"/>
 <rect x="300" y="808" width="470" height="62" rx="10" fill="#fff" stroke="#c9c9c4" stroke-width="2"/>
 <text x="535.0" y="835" font-size="19" font-weight="bold" text-anchor="middle" fill="#1d1d1f">8 · Build each part</text>
@@ -97,12 +93,10 @@
 <rect x="300" y="1066" width="470" height="62" rx="10" fill="#fff8ea" stroke="#e3a33b" stroke-width="2"/>
 <text x="535.0" y="1093" font-size="19" font-weight="bold" text-anchor="middle" fill="#1d1d1f">10 · Joined scenario, original case</text>
 <text x="535.0" y="1116" font-size="15" fill="#444" text-anchor="middle">tester · strict final run on reviewed commits</text>
-<rect x="296" y="1062" width="478" height="70" rx="13" fill="none" stroke="#1f9d3a" stroke-width="3"/><circle cx="301" cy="1067" r="11" fill="#1f9d3a" stroke="#fff" stroke-width="2"/><text x="301" y="1072.5" font-size="17" font-weight="bold" fill="#fff" text-anchor="middle">+</text>
 <line x1="770" y1="1097.0" x2="840" y2="1097.0" stroke="#e2e2dd" stroke-width="2"/>
 <rect x="840" y="1070.0" width="300" height="54" rx="8" fill="#eeeeec" stroke="#c9c9c4"/>
 <text x="990.0" y="1093.0" font-size="16" text-anchor="middle">integrated_NNN.md · worklog.md</text>
 <text x="990.0" y="1113.0" font-size="13.5" fill="#555" text-anchor="middle">scenario, environment, time, result</text>
-<rect x="836" y="1066.0" width="308" height="62" rx="11" fill="none" stroke="#1f9d3a" stroke-width="3"/><circle cx="841" cy="1071.0" r="11" fill="#1f9d3a" stroke="#fff" stroke-width="2"/><text x="841" y="1076.5" font-size="17" font-weight="bold" fill="#fff" text-anchor="middle">+</text>
 <line x1="535.0" y1="1042" x2="535.0" y2="1064" stroke="#b8b8b2" stroke-width="2" marker-end="url(#ar)"/>
 <rect x="300" y="1152" width="470" height="62" rx="10" fill="#fff8ea" stroke="#e3a33b" stroke-width="2"/>
 <text x="535.0" y="1179" font-size="19" font-weight="bold" text-anchor="middle" fill="#1d1d1f">11 · Costly rules and provenance</text>
@@ -115,12 +109,10 @@
 <rect x="300" y="1238" width="470" height="62" rx="10" fill="#e6efff" stroke="#2f6fd6" stroke-width="3"/>
 <text x="535.0" y="1265" font-size="19" font-weight="bold" text-anchor="middle" fill="#1d1d1f">12 · Decision 2: ready to release</text>
 <text x="535.0" y="1288" font-size="15" fill="#444" text-anchor="middle">release decision follows strict integrated PASS</text>
-<rect x="296" y="1234" width="478" height="70" rx="13" fill="none" stroke="#1f9d3a" stroke-width="3"/><circle cx="301" cy="1239" r="11" fill="#1f9d3a" stroke="#fff" stroke-width="2"/><text x="301" y="1244.5" font-size="17" font-weight="bold" fill="#fff" text-anchor="middle">+</text>
 <line x1="770" y1="1269.0" x2="840" y2="1269.0" stroke="#e2e2dd" stroke-width="2"/>
 <rect x="840" y="1242.0" width="300" height="54" rx="8" fill="#eeeeec" stroke="#c9c9c4"/>
 <text x="990.0" y="1265.0" font-size="16" text-anchor="middle">worklog.md</text>
 <text x="990.0" y="1285.0" font-size="13.5" fill="#555" text-anchor="middle">approval names the release revision</text>
-<rect x="836" y="1238.0" width="308" height="62" rx="11" fill="none" stroke="#1f9d3a" stroke-width="3"/><circle cx="841" cy="1243.0" r="11" fill="#1f9d3a" stroke="#fff" stroke-width="2"/><text x="841" y="1248.5" font-size="17" font-weight="bold" fill="#fff" text-anchor="middle">+</text>
 <line x1="535.0" y1="1214" x2="535.0" y2="1236" stroke="#b8b8b2" stroke-width="2" marker-end="url(#ar)"/>
 <rect x="300" y="1324" width="470" height="62" rx="10" fill="#f3edfc" stroke="#7b4fc9" stroke-width="2.5"/>
 <text x="535.0" y="1351" font-size="19" font-weight="bold" text-anchor="middle" fill="#1d1d1f">+ Report and handoff</text>
@@ -179,19 +171,19 @@
 <line x1="1140" y1="1269.0" x2="1180" y2="1269.0" stroke="#c9c9c4" stroke-width="2" stroke-dasharray="6 5"/>
 <line x1="1180" y1="495.0" x2="1180" y2="1269.0" stroke="#c9c9c4" stroke-width="2" stroke-dasharray="6 5"/>
 <line x1="1180" y1="495.0" x2="1143" y2="495.0" stroke="#c9c9c4" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ar)"/>
-<text x="1186" y="456.0" font-size="14" text-anchor="end">3rd rejection at a gate: back to 5</text>
+<text x="1186" y="456.0" font-size="14" text-anchor="end">3rd verified rejection at a gate: back to 5</text>
 <rect x="40" y="1782" width="50" height="26" rx="6" fill="#e6efff" stroke="#2f6fd6" stroke-width="3"/><text x="105" y="1801" font-size="15">a decision: you, or a standing decision you recorded</text>
 <rect x="40" y="1822" width="50" height="26" rx="6" fill="#f3edfc" stroke="#7b4fc9" stroke-width="2.5"/><text x="105" y="1841" font-size="15">an extra step this set adds; not a methodology step (marked +)</text>
 <rect x="40" y="1862" width="50" height="26" rx="6" fill="#fff8ea" stroke="#e3a33b" stroke-width="2"/><text x="105" y="1881" font-size="15">there, but partly or in another form (the box says what is missing)</text>
 <rect x="40" y="1902" width="50" height="26" rx="6" fill="#fff" stroke="#dc3c3d" stroke-width="2" stroke-dasharray="7 5"/><text x="105" y="1921" font-size="15">a methodology step not here yet</text>
-<rect x="44" y="1945" width="42" height="20" rx="5" fill="#fff" stroke="#c9c9c4"/><rect x="40" y="1941" width="50" height="28" rx="8" fill="none" stroke="#1f9d3a" stroke-width="3"/><circle cx="45" cy="1946" r="11" fill="#1f9d3a" stroke="#fff" stroke-width="2"/><text x="45" y="1951.5" font-size="17" font-weight="bold" fill="#fff" text-anchor="middle">+</text><text x="105" y="1961" font-size="15">New checks for plan approval, integration, and strict release (e0429ba)</text>
+<rect x="44" y="1945" width="42" height="20" rx="5" fill="#fff" stroke="#c9c9c4"/><rect x="40" y="1941" width="50" height="28" rx="8" fill="none" stroke="#1f9d3a" stroke-width="3"/><circle cx="45" cy="1946" r="11" fill="#1f9d3a" stroke="#fff" stroke-width="2"/><text x="45" y="1951.5" font-size="17" font-weight="bold" fill="#fff" text-anchor="middle">+</text><text x="105" y="1961" font-size="15">Clarified stop rules and checkpoint recovery (50c9e25)</text>
 <text x="40" y="2001" font-size="15" fill="#333">plain numbered boxes: covered in the team&#x27;s own form</text>
 <text x="40" y="2027" font-size="15" fill="#333">roles: other form: eight agents, the taskmaster leads; no integrator, target-environment checker or releaser</text>
 <text x="40" y="2053" font-size="15" fill="#333">one main record: other form: several files per task (plan.md, worklog.md, per-subtask files)</text>
 <text x="40" y="2079" font-size="15" fill="#333">several streams: other form: one task at a time, subtasks in order; the cross-repository test is the scenario</text>
 <text x="40" y="2105" font-size="15" fill="#333">contract changed mid-work: missing: no rule; the contract is a section of architecture.md</text>
-<text x="40" y="2131" font-size="15" fill="#333">method stuck: covered: stop rules (same failure twice, 3rd rejection, design-review rounds)</text>
-<text x="40" y="2157" font-size="15" fill="#333">waiting for a machine: covered: worklog checkpoints; the next session resumes from them</text>
+<circle cx="51" cy="2126" r="10" fill="#1f9d3a"/><text x="51" y="2131.5" font-size="16" font-weight="bold" fill="#fff" text-anchor="middle">+</text><text x="68" y="2131" font-size="15" fill="#333">method stuck: count verified gate failures once; model interruptions resume from the last checkpoint</text>
+<circle cx="51" cy="2152" r="10" fill="#1f9d3a"/><text x="51" y="2157.5" font-size="16" font-weight="bold" fill="#fff" text-anchor="middle">+</text><text x="68" y="2157" font-size="15" fill="#333">waiting for a machine: resume from the worklog; report missing evidence if recovery is exhausted</text>
 <text x="40" y="2183" font-size="15" fill="#333">hard limits: partly: an investigation time budget and build_concurrency only</text>
 <text x="40" y="2209" font-size="15" fill="#333">data sent outside: partly: Jira comments only after your OK; no rule for the model gateway</text>
 <text x="40" y="2235" font-size="15" fill="#333">process friction: covered: FRICTION-NOTE lines, /process-review when due, effect checked</text>

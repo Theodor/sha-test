@@ -1,6 +1,6 @@
 {
  "title": "Where the JDK team in aij stands against methodology 1.1, step by step",
- "subtitle": "Rows: the 16 steps of the flow <code>2026-12-09-aij-flow</code>, same numbers and names, one row per aspect the methodology asks for; then what runs across the cycle, under the flow's note labels. Compared: JDK team in aij, branch <code>codex/pdlc</code> at <code>e0429ba</code>.",
+ "subtitle": "Rows: the 16 steps of the flow <code>2026-12-09-aij-flow</code>, same numbers and names, one row per aspect the methodology asks for; then what runs across the cycle, under the flow's note labels. Compared: JDK team in aij, branch <code>codex/pdlc</code> at <code>50c9e25</code>.",
  "columns": [
   "Step",
   "What the methodology asks",
@@ -124,8 +124,7 @@
      "html": "Design review and approval name the same plan revision. A changed plan requires a fresh decision and, for standard or strict, a fresh review. An unresolved stop blocks coding. The decision records the user, a standing decision, or an assignment."
     }
    ],
-   "gate": true,
-   "fresh": true
+   "gate": true
   },
   {
    "step": "8 · Build each part",
@@ -159,8 +158,7 @@
      "tag": "PARTLY",
      "html": "Strict requires an integrated PASS for the final reviewed commits in every touched repository. The taskmaster checks the worktree tips and dispatches the tester with the original scenario. Quick and standard use subtask testing."
     }
-   ],
-   "fresh": true
+   ]
   },
   {
    "step": "10 · Joined scenario, original case",
@@ -172,8 +170,7 @@
      "tag": "PARTLY",
      "html": "The strict integrated run uses the original scenario. Bug-fix tests preserve the failure and optimization tests include positive and negative cases. A second path or control case is still task-dependent."
     }
-   ],
-   "fresh": true
+   ]
   },
   {
    "step": "10 · Joined scenario, original case",
@@ -209,8 +206,7 @@
      "tag": "PARTLY",
      "html": "Subtask verdicts identify their reviewed revision. On strict, the task-level report identifies the final candidate and records environment, run time, scenario, expected and actual results. Individual criterion lines still use free-text evidence."
     }
-   ],
-   "fresh": true
+   ]
   },
   {
    "step": "11 · Costly rules and provenance",
@@ -246,8 +242,7 @@
      "html": "On strict, release approval follows the integrated PASS and binds to the evidence and exact commits. A changed candidate needs fresh evidence and a new decision. The harness verifies a reviewed change ready for handoff. Quick and standard lack a separate release decision."
     }
    ],
-   "gate": true,
-   "fresh": true
+   "gate": true
   },
   {
    "step": "13 · Release where it is used",
@@ -360,9 +355,10 @@
     "signs of a stuck method; the next try changes the cause; a new executor gets the rejected explanations",
     {
      "kind": "ok",
-     "html": "stop rules: same failure twice, a third rejection back to the plan, design-review rounds; investigation time budget"
+     "html": "Only verified failures count toward design-review limits, a recurring failure after a fix, or the third rejection at one gate. Count each verified verdict once, including after recovery."
     }
-   ]
+   ],
+   "fresh": true
   },
   {
    "step": "across · waiting for a machine",
@@ -371,9 +367,10 @@
     "save the state and the exact next step; on return, first learn the result",
     {
      "kind": "ok",
-     "html": "worklog checkpoints; resume reads them first; subagent resume by task id; sessions kept per workspace"
+     "html": "After a model hiccup, timeout, or interrupted session, resume from the last worklog checkpoint. If recovery is exhausted, report the dispatch blocker and missing evidence separately."
     }
-   ]
+   ],
+   "fresh": true
   },
   {
    "step": "across · hard limits",
@@ -451,6 +448,6 @@
   "missing": "not there yet",
   "tag_PARTLY": "part of it is missing"
  },
- "footnote": "My reading of the methodology text and of the team's cards, skills and records check at e0429ba; not measured on the team's model.",
- "fresh_label": "New checks for plan approval, integration, and strict release (e0429ba)"
+ "footnote": "My reading of the methodology text and of the team's cards, skills and records check at 50c9e25; not measured on the team's model.",
+ "fresh_label": "Clarified stop rules and checkpoint recovery (50c9e25)"
 }

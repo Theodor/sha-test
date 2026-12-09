@@ -6,7 +6,7 @@
   "name": "JDK team in aij",
   "file_tag": "aij",
   "where": "branch <code>codex/pdlc</code>",
-  "commit": "e0429ba",
+  "commit": "50c9e25",
   "where_plain": "codex/pdlc"
  },
  "decisions": [
@@ -290,17 +290,13 @@
     "kind": "extra",
     "sub": "censor · standard and strict",
     "record": "worklog.md · censor_NNN.md",
-    "note": "PASS names the plan revision",
-    "fresh": true,
-    "record_fresh": true
+    "note": "PASS names the plan revision"
    },
    "d1": {
     "kind": "person",
     "sub": "user, standing decision, or delegate",
     "record": "worklog.md",
-    "note": "approval names the reviewed revision",
-    "fresh": true,
-    "record_fresh": true
+    "note": "approval names the reviewed revision"
    },
    "build": {
     "sub": "developer builds and commits a subtask",
@@ -323,9 +319,7 @@
     "kind": "changed",
     "sub": "tester · strict final run on reviewed commits",
     "record": "integrated_NNN.md · worklog.md",
-    "note": "scenario, environment, time, result",
-    "fresh": true,
-    "record_fresh": true
+    "note": "scenario, environment, time, result"
    },
    "rules": {
     "kind": "changed",
@@ -337,9 +331,7 @@
     "kind": "person",
     "sub": "release decision follows strict integrated PASS",
     "record": "worklog.md",
-    "note": "approval names the release revision",
-    "fresh": true,
-    "record_fresh": true
+    "note": "approval names the release revision"
    },
    "x_merge": {
     "kind": "extra",
@@ -409,7 +401,7 @@
    "to": [
     "agree"
    ],
-   "label": "3rd rejection at a gate: back to 5"
+   "label": "3rd verified rejection at a gate: back to 5"
   },
   "legend": {
    "person": "a decision: you, or a standing decision you recorded",
@@ -442,12 +434,14 @@
   {
    "label": "method stuck",
    "generic": "same failure again, no progress: change the cause, not the wording (ch. 6)",
-   "set": "covered: stop rules (same failure twice, 3rd rejection, design-review rounds)"
+   "set": "count verified gate failures once; model interruptions resume from the last checkpoint",
+   "fresh": true
   },
   {
    "label": "waiting for a machine",
    "generic": "save the state and the next step; on return, first learn the result (ch. 4)",
-   "set": "covered: worklog checkpoints; the next session resumes from them"
+   "set": "resume from the worklog; report missing evidence if recovery is exhausted",
+   "fresh": true
   },
   {
    "label": "hard limits",
@@ -547,8 +541,7 @@
     "aspect": "the first decision · ch. 4, 9",
     "asks": "what we do and on what terms; the owner, or whoever it is entrusted to",
     "mark": "ok",
-    "html": "Design review and approval name the same plan revision. A changed plan requires a fresh decision and, for standard or strict, a fresh review. An unresolved stop blocks coding. The decision records the user, a standing decision, or an assignment.",
-    "fresh": true
+    "html": "Design review and approval name the same plan revision. A changed plan requires a fresh decision and, for standard or strict, a fresh review. An unresolved stop blocks coding. The decision records the user, a standing decision, or an assignment."
    },
    {
     "key": "build",
@@ -569,16 +562,14 @@
     "aspect": "the whole change after joining · ch. 4",
     "asks": "after the parts are joined, the original case and both branches of the promise",
     "mark": "partly",
-    "html": "Strict requires an integrated PASS for the final reviewed commits in every touched repository. The taskmaster checks the worktree tips and dispatches the tester with the original scenario. Quick and standard use subtask testing.",
-    "fresh": true
+    "html": "Strict requires an integrated PASS for the final reviewed commits in every touched repository. The taskmaster checks the worktree tips and dispatches the tester with the original scenario. Quick and standard use subtask testing."
    },
    {
     "key": "joined",
     "aspect": "keep the original case · ch. 7",
     "asks": "a regression check of the original failure, a different path for a claimed class, an allowed control case",
     "mark": "partly",
-    "html": "The strict integrated run uses the original scenario. Bug-fix tests preserve the failure and optimization tests include positive and negative cases. A second path or control case is still task-dependent.",
-    "fresh": true
+    "html": "The strict integrated run uses the original scenario. Bug-fix tests preserve the failure and optimization tests include positive and negative cases. A second path or control case is still task-dependent."
    },
    {
     "key": "joined",
@@ -599,8 +590,7 @@
     "aspect": "evidence record · ch. 8",
     "asks": "per criterion: the claim, the exact revision, environment and time, raw results, status, what it does not prove",
     "mark": "partly",
-    "html": "Subtask verdicts identify their reviewed revision. On strict, the task-level report identifies the final candidate and records environment, run time, scenario, expected and actual results. Individual criterion lines still use free-text evidence.",
-    "fresh": true
+    "html": "Subtask verdicts identify their reviewed revision. On strict, the task-level report identifies the final candidate and records environment, run time, scenario, expected and actual results. Individual criterion lines still use free-text evidence."
    },
    {
     "key": "rules",
@@ -621,8 +611,7 @@
     "aspect": "the second decision · ch. 4, 9",
     "asks": "the exact package, its checks, limits and way back; ready for this environment",
     "mark": "partly",
-    "html": "On strict, release approval follows the integrated PASS and binds to the evidence and exact commits. A changed candidate needs fresh evidence and a new decision. The harness verifies a reviewed change ready for handoff. Quick and standard lack a separate release decision.",
-    "fresh": true
+    "html": "On strict, release approval follows the integrated PASS and binds to the evidence and exact commits. A changed candidate needs fresh evidence and a new decision. The harness verifies a reviewed change ready for handoff. Quick and standard lack a separate release decision."
    },
    {
     "key": "release",
@@ -692,14 +681,16 @@
     "aspect": "ch. 6",
     "asks": "signs of a stuck method; the next try changes the cause; a new executor gets the rejected explanations",
     "mark": "ok",
-    "html": "stop rules: same failure twice, a third rejection back to the plan, design-review rounds; investigation time budget"
+    "html": "Only verified failures count toward design-review limits, a recurring failure after a fix, or the third rejection at one gate. Count each verified verdict once, including after recovery.",
+    "fresh": true
    },
    {
     "key": "waiting for a machine",
     "aspect": "ch. 4",
     "asks": "save the state and the exact next step; on return, first learn the result",
     "mark": "ok",
-    "html": "worklog checkpoints; resume reads them first; subagent resume by task id; sessions kept per workspace"
+    "html": "After a model hiccup, timeout, or interrupted session, resume from the last worklog checkpoint. If recovery is exhausted, report the dispatch blocker and missing evidence separately.",
+    "fresh": true
    },
    {
     "key": "hard limits",
@@ -749,5 +740,5 @@
   ],
   "footnote": "My reading of the methodology text and of the team's cards, skills and records check at {commit}; not measured on the team's model."
  },
- "fresh_label": "New checks for plan approval, integration, and strict release (e0429ba)"
+ "fresh_label": "Clarified stop rules and checkpoint recovery (50c9e25)"
 }
