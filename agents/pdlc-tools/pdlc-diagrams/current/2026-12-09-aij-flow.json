@@ -159,7 +159,7 @@
   {
    "id": "release",
    "title": "13 · Release where it is used",
-   "sub": "awaits confirmation from the release owner",
+   "sub": "Proposal · record release owner’s confirmation",
    "file": {
     "name": "release record",
     "note": "version, target, rollout, way back",
@@ -170,7 +170,7 @@
   {
    "id": "observe",
    "title": "14 · See it working",
-   "sub": "awaits evidence from the target environment",
+   "sub": "Proposal · check the scenario in actual use",
    "file": {
     "name": "evidence record",
     "note": "original scenario in actual use",
@@ -181,7 +181,7 @@
   {
    "id": "d3",
    "title": "15 · Decision 3: result accepted",
-   "sub": "no separate decision on the observed outcome",
+   "sub": "Proposal · ask owner after observed result",
    "file": {
     "name": "receipt",
     "note": "owner’s decision or open step",

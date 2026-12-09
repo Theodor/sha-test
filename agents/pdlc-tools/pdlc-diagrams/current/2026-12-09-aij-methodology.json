@@ -257,7 +257,7 @@
     {
      "kind": "missing",
      "tag": "MISSING",
-     "html": "The taskmaster issues a handoff receipt. The user owns merge and release. A deployment record needs the release owner to confirm the version and target."
+     "html": "The taskmaster issues a handoff receipt. The user owns merge and release. A deployment record needs the release owner to confirm the version and target. <strong>Proposal.</strong> Capture confirmed version and target at handoff. Keep delivery pending until the release owner confirms."
     }
    ]
   },
@@ -269,7 +269,7 @@
     {
      "kind": "missing",
      "tag": "MISSING",
-     "html": "The original scenario still needs an observation in the target environment. A downstream observer can report the result against the existing acceptance criterion."
+     "html": "The original scenario still needs an observation in the target environment. A downstream observer can report the result against the existing acceptance criterion. <strong>Proposal.</strong> Name who can check the original scenario in the target environment, when they can check it, and where to record the evidence."
     }
    ]
   },
@@ -281,7 +281,7 @@
     {
      "kind": "missing",
      "tag": "MISSING",
-     "html": "Outcome acceptance needs evidence from actual use. Until evidence arrives, the open step and its owner can be recorded at handoff. The current receipt records engineering evidence."
+     "html": "Outcome acceptance needs evidence from actual use. Until evidence arrives, the open step and its owner can be recorded at handoff. The current receipt records engineering evidence. <strong>Proposal.</strong> Ask the owner to accept the result once there is evidence from actual use. While waiting, record the open step and who owns it."
     }
    ],
    "gate": true
@@ -441,7 +441,7 @@
   },
   {
    "kind": "missing",
-   "html": "<b>Missing or thin:</b> steps 13–15 need release or target-environment evidence. Step 12 and the final run in step 10 are strict-only. Independent expected values, joint ownership, shared limits, external data rules, and adoption remain gaps."
+   "html": "<b>Missing or thin:</b> steps 13–15 have proposals for recording release, observing actual use, and accepting the result. Those steps still need implementation. Step 12 and the final run in step 10 are strict-only. Independent expected values, joint ownership, shared limits, external data rules, and adoption remain gaps."
   }
  ],
  "legend": {

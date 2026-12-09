@@ -132,7 +132,7 @@
 <line x1="535.0" y1="1300" x2="535.0" y2="1322" stroke="#b8b8b2" stroke-width="2" marker-end="url(#ar)"/>
 <rect x="300" y="1410" width="470" height="62" rx="10" fill="#fff" stroke="#dc3c3d" stroke-width="2" stroke-dasharray="7 5"/>
 <text x="535.0" y="1437" font-size="19" font-weight="bold" text-anchor="middle" fill="#a11f20">13 · Release where it is used</text>
-<text x="535.0" y="1460" font-size="15" fill="#444" text-anchor="middle">awaits confirmation from the release owner</text>
+<text x="535.0" y="1460" font-size="15" fill="#444" text-anchor="middle">Proposal · record release owner’s confirmation</text>
 <line x1="770" y1="1441.0" x2="840" y2="1441.0" stroke="#e2e2dd" stroke-width="2"/>
 <rect x="840" y="1414.0" width="300" height="54" rx="8" fill="#fff" stroke="#dc3c3d" stroke-dasharray="6 4"/>
 <text x="990.0" y="1437.0" font-size="16" text-anchor="middle">release record</text>
@@ -140,7 +140,7 @@
 <line x1="535.0" y1="1386" x2="535.0" y2="1408" stroke="#b8b8b2" stroke-width="2" marker-end="url(#ar)"/>
 <rect x="300" y="1496" width="470" height="62" rx="10" fill="#fff" stroke="#dc3c3d" stroke-width="2" stroke-dasharray="7 5"/>
 <text x="535.0" y="1523" font-size="19" font-weight="bold" text-anchor="middle" fill="#a11f20">14 · See it working</text>
-<text x="535.0" y="1546" font-size="15" fill="#444" text-anchor="middle">awaits evidence from the target environment</text>
+<text x="535.0" y="1546" font-size="15" fill="#444" text-anchor="middle">Proposal · check the scenario in actual use</text>
 <line x1="770" y1="1527.0" x2="840" y2="1527.0" stroke="#e2e2dd" stroke-width="2"/>
 <rect x="840" y="1500.0" width="300" height="54" rx="8" fill="#fff" stroke="#dc3c3d" stroke-dasharray="6 4"/>
 <text x="990.0" y="1523.0" font-size="16" text-anchor="middle">evidence record</text>
@@ -148,7 +148,7 @@
 <line x1="535.0" y1="1472" x2="535.0" y2="1494" stroke="#b8b8b2" stroke-width="2" marker-end="url(#ar)"/>
 <rect x="300" y="1582" width="470" height="62" rx="10" fill="#fff" stroke="#dc3c3d" stroke-width="2" stroke-dasharray="7 5"/>
 <text x="535.0" y="1609" font-size="19" font-weight="bold" text-anchor="middle" fill="#a11f20">15 · Decision 3: result accepted</text>
-<text x="535.0" y="1632" font-size="15" fill="#444" text-anchor="middle">no separate decision on the observed outcome</text>
+<text x="535.0" y="1632" font-size="15" fill="#444" text-anchor="middle">Proposal · ask owner after observed result</text>
 <line x1="770" y1="1613.0" x2="840" y2="1613.0" stroke="#e2e2dd" stroke-width="2"/>
 <rect x="840" y="1586.0" width="300" height="54" rx="8" fill="#fff" stroke="#dc3c3d" stroke-dasharray="6 4"/>
 <text x="990.0" y="1609.0" font-size="16" text-anchor="middle">receipt</text>
