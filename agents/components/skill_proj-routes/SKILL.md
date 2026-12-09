@@ -173,18 +173,25 @@ user, not into the quick change.
 
 ## Stop rules (every route)
 
-A loop that does not converge costs more than asking. Stop and bring the
-decision to the user, with the open issues and your recommendation:
+Count a failure or rejection toward these rules only when you can verify
+the verdict and its evidence for the design or revision under review.
+Count a verified result once, including when you recover it after an
+interruption. For a model hiccup, interrupted session, timeout, or missing
+result, resume from the last checkpoint. If recovery is exhausted, report
+the dispatch blocker and the missing evidence. It does not count toward
+a stop or redesign.
 
-- **Design review** — after `design_review_rounds` @censor FAILs on the
-  same design. Show which issues are open, which the architect disputes,
-  and what you recommend (accept with the issues listed, revise once more,
-  narrow the scope). The user decides; record the decision.
-- **Same failure twice** — a review finding, a test failure or a build
-  error that comes back unchanged after a fix attempt. A third attempt
+When the work itself fails to converge, bring the decision to the user
+with the open issues and your recommendation:
+
+- **Design review** — after `design_review_rounds` verified @censor FAILs
+  on the same design. Show the open issues and proposed next step.
+  The user decides and @taskmaster records the decision.
+- **Same failure twice** — a confirmed review finding, test failure or
+  build error returns unchanged after a fix attempt. A third attempt
   under the same conditions needs new evidence or the user's word.
-- **Returning work** — a third rejection at the same gate means the plan is
-  wrong, not the code: go back to the plan (the mini-brief or
-  `architecture.md`), on a route at least as strict as before.
+- **Returning work** — after the third verified rejection at the same
+  gate, return to the mini-brief or design on a route at least as strict
+  as before.
 
-Record each stop in `worklog.md`: `STOP: <rule> — <what is open>`.
+Record each stop in `worklog.md` as `STOP: <rule> — <what is open>`.

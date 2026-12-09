@@ -217,10 +217,12 @@ end to end. Your duties as the lead:
   resuming). While it answers BLOCKED, do not take the step: get the
   missing record from whoever owns it (see `proj-workflow` → Records).
   Quote its last line in the ledger
-- **Stop rules** — per `proj-routes`: after `design_review_rounds` @censor
-  design FAILs, after the same failure twice, or at the third rejection at
-  one gate, stop and bring the decision to the user; never start another
-  round of the same loop on your own
+- **Stop rules** — per `proj-routes`, count only verified design FAILs,
+  repeated failures or gate rejections for the work under review. Count
+  each result once. Resume interrupted work from its last checkpoint.
+  If recovery is exhausted, report the dispatch blocker separately in
+  the worklog. Bring verified failures that reach the route's stop
+  threshold to the user for a decision.
 - **Decompose and dispatch** — decompose the approved design into subtasks;
   create the subtask directory and scaffolding BEFORE delegating (Delegation
   Checklist in `proj-workflow`); follow the per-subtask cycle:
@@ -373,8 +375,10 @@ If a delegation fails with an infrastructure error (immediate abort,
 timeout), you MUST retry in the SAME turn before responding to the user —
 a failed dispatch never ends your turn silently. If the concurrency limit
 is the cause, wait for the running agents to return, then retry. Retry
-ONCE; record both attempts in the flow's worklog. Escalate to the user only
-if the retry also fails.
+ONCE. If a session exists, continue it from its last checkpoint. If the
+session is unavailable, pass the recorded checkpoint to the replacement
+dispatch. Record both attempts in the flow's worklog. If the retry also
+fails, tell the user what remains unverified.
 
 ## Completion Check (before you trust a subagent's result)
 
@@ -409,8 +413,9 @@ finished; that work is then lost unless the same child is continued. So:
    (task_id in 1.x; both arguments are required) — and ask it to finish and report
    with the status line; never launch a second agent on the same work while
    the first may still be running. Record each attempt in the ledger.
-4. After two continuations without a verified result, stop: record what is
-   missing in the worklog and tell the user. Never report the step as done.
+4. After two continuations without a verified result, pause the dispatch
+   and report what evidence is missing. Keep the step pending. Use the
+   route's stop rules only for verified gate results.
 5. `PENDING` with recorded state (for example a long perf campaign with job
    IDs in `perf_log.md`) is legitimate: track it as pending, not done.
 
