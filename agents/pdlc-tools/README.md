@@ -12,17 +12,16 @@ agents' configuration, and aij's checks and tests do not cover it.
 
 ## The current diagrams
 
-In [`pdlc-diagrams/current/`](pdlc-diagrams/current/), committed with each
-change so they can always be looked at:
+In [`pdlc-diagrams/current/`](pdlc-diagrams/current/), the latest set sits alongside the previous snapshot:
 
-- [review page](pdlc-diagrams/current/2026-12-08c-aij-review.html): both
+- [review page](pdlc-diagrams/current/2026-12-09-aij-review.html): both
   flows side by side, the map below (open in a browser);
-- [generic flow](pdlc-diagrams/current/2026-12-08c-pdlc-generic-flow.png),
-  [JDK team's flow](pdlc-diagrams/current/2026-12-08c-aij-flow.png),
-  [map](pdlc-diagrams/current/2026-12-08c-aij-methodology.png) (PNG;
+- [generic flow](pdlc-diagrams/current/2026-12-09-pdlc-generic-flow.png),
+  [JDK team's flow](pdlc-diagrams/current/2026-12-09-aij-flow.png),
+  [map](pdlc-diagrams/current/2026-12-09-aij-methodology.png) (PNG;
   SVG/HTML next to them);
 - the source they are built from:
-  [`2026-12-08c-aij-cycle.json`](pdlc-diagrams/current/2026-12-08c-aij-cycle.json).
+  [`2026-12-09-aij-cycle.json`](pdlc-diagrams/current/2026-12-09-aij-cycle.json).
 
 To use `pdlc-diagrams` as a skill, copy or link the folder into the agent's
 skills directory (e.g. `~/.claude/skills/` for Claude Code, or an OpenCode

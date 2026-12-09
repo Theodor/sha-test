@@ -1,0 +1,456 @@
+{
+ "title": "Where the JDK team in aij stands against methodology 1.1, step by step",
+ "subtitle": "Rows: the 16 steps of the flow <code>2026-12-09-aij-flow</code>, same numbers and names, one row per aspect the methodology asks for; then what runs across the cycle, under the flow's note labels. Compared: JDK team in aij, branch <code>codex/pdlc</code> at <code>e0429ba</code>.",
+ "columns": [
+  "Step",
+  "What the methodology asks",
+  "JDK team in aij (codex/pdlc)"
+ ],
+ "widths": [
+  "250px",
+  "350px",
+  "1fr"
+ ],
+ "rows": [
+  {
+   "step": "1 · Request: an observable result",
+   "sub": "an observable result · ch. 1, 4",
+   "cells": [
+    "a result someone can observe, not an activity; sometimes the result is knowledge",
+    {
+     "kind": "ok",
+     "html": "the task in your words or a Jira ticket; <code>plan.md</code> states the result as criteria"
+    }
+   ]
+  },
+  {
+   "step": "2 · Start from what is known",
+   "sub": "earlier findings · ch. 6, 10",
+   "cells": [
+    "earlier findings first, checked for whether their conditions hold",
+    {
+     "kind": "ok",
+     "html": "<code>proj_findings</code> before research or design; a finding is a starting point, measured again where the setup differs"
+    }
+   ]
+  },
+  {
+   "step": "3 · Choose the depth",
+   "sub": "routes · ch. 5",
+   "cells": [
+    "normal, research, strict, urgent; chosen by harm and unknowns; can change midway",
+    {
+     "kind": "ok",
+     "html": "research, hotfix, quick, standard, strict; path floors from <code>proj_env.yaml</code>; raising the route needs the new plan approved"
+    }
+   ]
+  },
+  {
+   "step": "4 · Research, early check",
+   "sub": "the cause, from a kept failing case · ch. 4",
+   "cells": [
+    "keep the original failing result; separate the explanations by experiment",
+    {
+     "kind": "ok",
+     "html": "<code>investigator</code> with a reproducer; <code>investigation.md</code> with its <code>Result:</code>"
+    }
+   ]
+  },
+  {
+   "step": "4 · Research, early check",
+   "sub": "early check of the main difficulty · ch. 6",
+   "cells": [
+    "before costly work: a small piece that shows the main difficulty; name where the expectation comes from",
+    {
+     "kind": "changed",
+     "tag": "PARTLY",
+     "html": "the research route and the bug investigation; nothing asks for an early check on a hard design, or for the source of the expected value"
+    }
+   ]
+  },
+  {
+   "step": "4 · Research, early check",
+   "sub": "measuring an effect · ch. 6",
+   "cells": [
+    "a baseline, the noise first, interleaved runs; confirmed / not confirmed / open; keep negative results",
+    {
+     "kind": "ok",
+     "html": "<code>perf-analyst</code>: baseline, noise and the gap that would decide; <code>Result:</code> confirmed, refuted, inconclusive; every result to <code>findings.md</code>"
+    }
+   ]
+  },
+  {
+   "step": "5 · Agree the result and limits",
+   "sub": "criteria and limits · ch. 4",
+   "cells": [
+    "an observable result (both halves), limits, worst case and way back, whose permission",
+    {
+     "kind": "ok",
+     "html": "<code>plan.md</code> with <code>AC&lt;n&gt;</code>, each with its check; worst case and way back on strict and hotfix"
+    }
+   ]
+  },
+  {
+   "step": "6 · Parts and their joints",
+   "sub": "map of the parts · ch. 3",
+   "cells": [
+    "one page: the significant parts, links between them, who answers for each; shared limits",
+    {
+     "kind": "changed",
+     "tag": "PARTLY",
+     "html": "<code>project-map</code> skill and <code>proj_env.yaml</code> <code>repos:</code> with dependencies; no owners, no shared limits"
+    }
+   ]
+  },
+  {
+   "step": "6 · Parts and their joints",
+   "sub": "contract at a joint · ch. 3",
+   "cells": [
+    "a contract between parts, an owner of the joint, its consumers",
+    {
+     "kind": "changed",
+     "tag": "PARTLY",
+     "html": "section <code>Contract between repositories</code> in <code>architecture.md</code> (required by the records check): what each side provides, old meets new, merge order, a cross-repository test as a criterion; no named owner of the joint"
+    }
+   ]
+  },
+  {
+   "step": "7 · Decision 1: what we do",
+   "sub": "the first decision · ch. 4, 9",
+   "cells": [
+    "what we do and on what terms; the owner, or whoever it is entrusted to",
+    {
+     "kind": "ok",
+     "html": "Design review and approval name the same plan revision. A changed plan requires a fresh decision and, for standard or strict, a fresh review. An unresolved stop blocks coding. The decision records the user, a standing decision, or an assignment."
+    }
+   ],
+   "gate": true,
+   "fresh": true
+  },
+  {
+   "step": "8 · Build each part",
+   "sub": "one author per area · ch. 4, 11",
+   "cells": [
+    "each changed area has one author; a shared structure has an owner",
+    {
+     "kind": "ok",
+     "html": "<code>change_map.md</code> per subtask; one <code>developer</code> per subtask; reviewers never fix"
+    }
+   ]
+  },
+  {
+   "step": "9 · Independent check",
+   "sub": "independent assessment · ch. 7",
+   "cells": [
+    "by risk; the checker gets criteria, change and grounds; findings say where and when; the author fixes",
+    {
+     "kind": "changed",
+     "html": "<code>reviewer</code> and <code>censor</code> on every subtask, whatever the risk; they never read each other's findings; the <code>developer</code> fixes"
+    }
+   ]
+  },
+  {
+   "step": "10 · Joined scenario, original case",
+   "sub": "the whole change after joining · ch. 4",
+   "cells": [
+    "after the parts are joined, the original case and both branches of the promise",
+    {
+     "kind": "changed",
+     "tag": "PARTLY",
+     "html": "Strict requires an integrated PASS for the final reviewed commits in every touched repository. The taskmaster checks the worktree tips and dispatches the tester with the original scenario. Quick and standard use subtask testing."
+    }
+   ],
+   "fresh": true
+  },
+  {
+   "step": "10 · Joined scenario, original case",
+   "sub": "keep the original case · ch. 7",
+   "cells": [
+    "a regression check of the original failure, a different path for a claimed class, an allowed control case",
+    {
+     "kind": "changed",
+     "tag": "PARTLY",
+     "html": "The strict integrated run uses the original scenario. Bug-fix tests preserve the failure and optimization tests include positive and negative cases. A second path or control case is still task-dependent."
+    }
+   ],
+   "fresh": true
+  },
+  {
+   "step": "10 · Joined scenario, original case",
+   "sub": "agreeing is not being right · ch. 7",
+   "cells": [
+    "expected values from an independent source, not from the code under test",
+    {
+     "kind": "missing",
+     "tag": "MISSING",
+     "html": "not asked of the <code>tester</code> or the reviewers"
+    }
+   ]
+  },
+  {
+   "step": "10 · Joined scenario, original case",
+   "sub": "stages of readiness · ch. 8",
+   "cells": [
+    "built, installed, running, the full scenario: each a separate claim",
+    {
+     "kind": "changed",
+     "tag": "PARTLY",
+     "html": "criterion statuses (<code>passed</code>, <code>failed</code>, <code>waiting</code>, <code>not applicable</code>); the stages stop at tests on a branch"
+    }
+   ]
+  },
+  {
+   "step": "10 · Joined scenario, original case",
+   "sub": "evidence record · ch. 8",
+   "cells": [
+    "per criterion: the claim, the exact revision, environment and time, raw results, status, what it does not prove",
+    {
+     "kind": "changed",
+     "tag": "PARTLY",
+     "html": "Subtask verdicts identify their reviewed revision. On strict, the task-level report identifies the final candidate and records environment, run time, scenario, expected and actual results. Individual criterion lines still use free-text evidence."
+    }
+   ],
+   "fresh": true
+  },
+  {
+   "step": "11 · Costly rules and provenance",
+   "sub": "costly rules · ch. 7",
+   "cells": [
+    "a precise rule; a small registry where harm is serious; where protection is on and what bypasses it",
+    {
+     "kind": "ok",
+     "html": "<code>PROJ_HOME/invariants.md</code> via <code>proj_add_rule</code> on your decision; <code>Rule INV-&lt;n&gt;: kept — &lt;evidence&gt;</code> for every rule a change touches"
+    }
+   ]
+  },
+  {
+   "step": "11 · Costly rules and provenance",
+   "sub": "provenance · ch. 13",
+   "cells": [
+    "origin, licence, rights, what ships; upstream rules on AI material",
+    {
+     "kind": "changed",
+     "tag": "PARTLY",
+     "html": "<code>## Provenance</code> in <code>plan.md</code> when work goes upstream, upstream policy checked at intake; nothing for the team's own builds that ship"
+    }
+   ]
+  },
+  {
+   "step": "12 · Decision 2: ready to release",
+   "sub": "the second decision · ch. 4, 9",
+   "cells": [
+    "the exact package, its checks, limits and way back; ready for this environment",
+    {
+     "kind": "changed",
+     "tag": "PARTLY",
+     "html": "On strict, release approval follows the integrated PASS and binds to the evidence and exact commits. A changed candidate needs fresh evidence and a new decision. The harness verifies a reviewed change ready for handoff. Quick and standard lack a separate release decision."
+    }
+   ],
+   "gate": true,
+   "fresh": true
+  },
+  {
+   "step": "13 · Release where it is used",
+   "sub": "release where it is used · ch. 4",
+   "cells": [
+    "install, check that this version runs, staged rollout, the way back prepared",
+    {
+     "kind": "missing",
+     "tag": "MISSING",
+     "html": "The taskmaster issues a handoff receipt. The user owns merge and release. A deployment record needs the release owner to confirm the version and target."
+    }
+   ]
+  },
+  {
+   "step": "14 · See it working",
+   "sub": "see it working · ch. 4, 8",
+   "cells": [
+    "the user's scenario in the accepted environment, with the evidence",
+    {
+     "kind": "missing",
+     "tag": "MISSING",
+     "html": "The original scenario still needs an observation in the target environment. A downstream observer can report the result against the existing acceptance criterion."
+    }
+   ]
+  },
+  {
+   "step": "15 · Decision 3: result accepted",
+   "sub": "the third decision · ch. 4, 9",
+   "cells": [
+    "accepted only after it is seen working, or the open step named with its owner",
+    {
+     "kind": "missing",
+     "tag": "MISSING",
+     "html": "Outcome acceptance needs evidence from actual use. Until evidence arrives, the open step and its owner can be recorded at handoff. The current receipt records engineering evidence."
+    }
+   ],
+   "gate": true
+  },
+  {
+   "step": "16 · Learn from the work",
+   "sub": "shared findings · ch. 10",
+   "cells": [
+    "claim, evidence and origin, conditions, where it applies, state",
+    {
+     "kind": "ok",
+     "html": "<code>findings.md</code>: result, key number with its noise, setup, state, record file"
+    }
+   ]
+  },
+  {
+   "step": "16 · Learn from the work",
+   "sub": "withdraw and revise · ch. 10",
+   "cells": [
+    "a wrong result is withdrawn, not erased; search shows the warning",
+    {
+     "kind": "ok",
+     "html": "<code>proj_set_finding_state</code>: withdrawn, replaced by, in question, obsolete"
+    }
+   ]
+  },
+  {
+   "step": "across · roles",
+   "sub": "ch. 11",
+   "cells": [
+    "lead, author, independent checker; integrator, target-environment checker, releaser when needed",
+    {
+     "kind": "changed",
+     "html": "<code>taskmaster</code>, <code>architect</code>, <code>developer</code>, <code>reviewer</code>, <code>censor</code>, <code>tester</code>, <code>investigator</code>, <code>perf-analyst</code>; no integrator, target-environment checker or releaser"
+    }
+   ]
+  },
+  {
+   "step": "across · one main record",
+   "sub": "ch. 4",
+   "cells": [
+    "one record per work (result, limits, permission, owners, evidence, next step); a small change: one paragraph",
+    {
+     "kind": "changed",
+     "html": "several files per task (<code>plan.md</code>, <code>worklog.md</code>, per-subtask files, review and test files); quick route: a mini-brief"
+    }
+   ]
+  },
+  {
+   "step": "across · several streams",
+   "sub": "ch. 3",
+   "cells": [
+    "each stream keeps its own state; one end-to-end scenario across the parts",
+    {
+     "kind": "changed",
+     "html": "one task at a time: subtasks in order under the <code>taskmaster</code>; the cross-repository test is the scenario"
+    }
+   ]
+  },
+  {
+   "step": "across · contract changed mid-work",
+   "sub": "ch. 3",
+   "cells": [
+    "the integrator issues one new version that both sides use; a product question goes to the owner",
+    {
+     "kind": "missing",
+     "tag": "MISSING",
+     "html": "no rule; the contract is a section of <code>architecture.md</code>"
+    }
+   ]
+  },
+  {
+   "step": "across · method stuck",
+   "sub": "ch. 6",
+   "cells": [
+    "signs of a stuck method; the next try changes the cause; a new executor gets the rejected explanations",
+    {
+     "kind": "ok",
+     "html": "stop rules: same failure twice, a third rejection back to the plan, design-review rounds; investigation time budget"
+    }
+   ]
+  },
+  {
+   "step": "across · waiting for a machine",
+   "sub": "ch. 4",
+   "cells": [
+    "save the state and the exact next step; on return, first learn the result",
+    {
+     "kind": "ok",
+     "html": "worklog checkpoints; resume reads them first; subagent resume by task id; sessions kept per workspace"
+    }
+   ]
+  },
+  {
+   "step": "across · hard limits",
+   "sub": "ch. 9",
+   "cells": [
+    "the owner's hard limit (cost, machine window, load) is never exceeded, across all agents",
+    {
+     "kind": "changed",
+     "tag": "PARTLY",
+     "html": "a time budget for investigations, <code>build_concurrency</code>; no owner's hard limits shared by all agents"
+    }
+   ]
+  },
+  {
+   "step": "across · data sent outside",
+   "sub": "ch. 9, 13",
+   "cells": [
+    "check authority, the service's terms and the minimal content before sending dumps, logs, customer material",
+    {
+     "kind": "changed",
+     "tag": "PARTLY",
+     "html": "Jira comments only with your OK; access rules limit what agents see; no rule on what goes to the model gateway"
+    }
+   ]
+  },
+  {
+   "step": "across · process friction",
+   "sub": "ch. 10",
+   "cells": [
+    "record friction when it happens; review on signals; check each change's effect",
+    {
+     "kind": "ok",
+     "html": "<code>[FRICTION-NOTE]</code> lines; <code>/process-review</code> when due; effect checked, kept or rolled back"
+    }
+   ]
+  },
+  {
+   "step": "across · portable kit",
+   "sub": "ch. 11",
+   "cells": [
+    "common core + project profile + tool adapter; installer keeps user changes; check that the client finds them",
+    {
+     "kind": "ok",
+     "html": "aij catalog, <code>profile_workflow</code> base + team profile, <code>*.local.*</code> overrides, <code>aij check</code>"
+    }
+   ]
+  },
+  {
+   "step": "across · adoption",
+   "sub": "ch. 12",
+   "cells": [
+    "a real work first, then one across a joint, then a risky one; a baseline before claiming gains",
+    {
+     "kind": "missing",
+     "tag": "MISSING",
+     "html": "no plan; process review counts stops, raises and verdicts, no baseline before adoption"
+    }
+   ]
+  }
+ ],
+ "bands": [
+  {
+   "kind": "k",
+   "html": "<b>Covered well:</b> steps 1–3, 5, 7–8, 16 and most of 4 and 11: the result first, routes, findings with withdrawal, reviews, the rules registry, process review, standing decisions, the portable kit."
+  },
+  {
+   "kind": "missing",
+   "html": "<b>Missing or thin:</b> steps 13–15 need release or target-environment evidence. Step 12 and the final run in step 10 are strict-only. Independent expected values, joint ownership, shared limits, external data rules, and adoption remain gaps."
+  }
+ ],
+ "legend": {
+  "base": "methodology",
+  "ok": "covered, in the team's own form",
+  "changed": "other form, or only partly",
+  "missing": "not there yet",
+  "tag_PARTLY": "part of it is missing"
+ },
+ "footnote": "My reading of the methodology text and of the team's cards, skills and records check at e0429ba; not measured on the team's model.",
+ "fresh_label": "New checks for plan approval, integration, and strict release (e0429ba)"
+}

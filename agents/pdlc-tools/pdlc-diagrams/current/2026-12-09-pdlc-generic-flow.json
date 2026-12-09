@@ -1,0 +1,220 @@
+{
+ "title": "PDLC methodology 1.1: one work through the whole cycle",
+ "subtitle": "generic · each box: who does the step and its chapter · right: the record it leaves",
+ "steps": [
+  {
+   "id": "req",
+   "title": "1 · Request: an observable result",
+   "sub": "the owner or user · ch. 1, 4",
+   "file": {
+    "name": "task record",
+    "note": "the result, in the owner's words"
+   },
+   "kind": "person"
+  },
+  {
+   "id": "known",
+   "title": "2 · Start from what is known",
+   "sub": "lead or researcher · ch. 6, 10",
+   "file": {
+    "name": "shared findings",
+    "note": "used only where their conditions hold"
+   }
+  },
+  {
+   "id": "depth",
+   "title": "3 · Choose the depth",
+   "sub": "lead: normal, research, strict, urgent · ch. 5",
+   "file": {
+    "name": "task record",
+    "note": "path and why; it may change later"
+   }
+  },
+  {
+   "id": "research",
+   "title": "4 · Research, early check",
+   "sub": "researcher · when the way is unknown · ch. 6",
+   "file": {
+    "name": "experiment record",
+    "note": "hypothesis, baseline, noise, result"
+   },
+   "kind": "skipped"
+  },
+  {
+   "id": "agree",
+   "title": "5 · Agree the result and limits",
+   "sub": "lead: criteria, each with a check · ch. 4",
+   "file": {
+    "name": "task record",
+    "note": "criteria, limits, worst case, way back"
+   }
+  },
+  {
+   "id": "joint",
+   "title": "6 · Parts and their joints",
+   "sub": "integrator · when parts change together · ch. 3",
+   "file": {
+    "name": "component contract",
+    "note": "version, owner, consumers, scenario"
+   },
+   "kind": "skipped"
+  },
+  {
+   "id": "x_dreview",
+   "title": "",
+   "kind": "gap"
+  },
+  {
+   "id": "d1",
+   "title": "7 · Decision 1: what we do",
+   "sub": "the owner, or whoever it is entrusted to · ch. 4, 9",
+   "file": {
+    "name": "task record",
+    "note": "who decided, on what authority"
+   },
+   "kind": "person"
+  },
+  {
+   "id": "build",
+   "title": "8 · Build each part",
+   "sub": "author: one per area, checks own work · ch. 4",
+   "file": {
+    "name": "the change",
+    "note": "author's checks, local evidence"
+   }
+  },
+  {
+   "id": "check",
+   "title": "9 · Independent check",
+   "sub": "checker, by risk; small changes: self-check · ch. 7",
+   "file": {
+    "name": "findings for the author",
+    "note": "where, when, how sure; author fixes"
+   },
+   "kind": "skipped"
+  },
+  {
+   "id": "x_test",
+   "title": "",
+   "kind": "gap"
+  },
+  {
+   "id": "joined",
+   "title": "10 · Joined scenario, original case",
+   "sub": "lead or integrator · ch. 4, 7",
+   "file": {
+    "name": "evidence record",
+    "note": "claim, artifact, environment, time, result"
+   }
+  },
+  {
+   "id": "rules",
+   "title": "11 · Costly rules and provenance",
+   "sub": "author, provenance owner · ch. 7, 13",
+   "file": {
+    "name": "rules registry · provenance",
+    "note": "rule kept · origin, licence, rights"
+   }
+  },
+  {
+   "id": "d2",
+   "title": "12 · Decision 2: ready to release",
+   "sub": "the owner, or whoever it is entrusted to · ch. 4, 9",
+   "file": {
+    "name": "release package",
+    "note": "exact package, checks, limits, way back"
+   },
+   "kind": "person"
+  },
+  {
+   "id": "x_merge",
+   "title": "",
+   "kind": "gap"
+  },
+  {
+   "id": "release",
+   "title": "13 · Release where it is used",
+   "sub": "releaser: install, check version, staged · ch. 4",
+   "file": {
+    "name": "release record",
+    "note": "version, checksum, group, way back"
+   }
+  },
+  {
+   "id": "observe",
+   "title": "14 · See it working",
+   "sub": "target-environment checker · ch. 4, 8",
+   "file": {
+    "name": "evidence record",
+    "note": "the user's scenario, in place"
+   }
+  },
+  {
+   "id": "d3",
+   "title": "15 · Decision 3: result accepted",
+   "sub": "the owner, or whoever it is entrusted to · ch. 4, 9",
+   "file": {
+    "name": "receipt",
+    "note": "what changed for the user; open steps"
+   },
+   "kind": "person"
+  },
+  {
+   "id": "learn",
+   "title": "16 · Learn from the work",
+   "sub": "lead, process keeper · ch. 10",
+   "file": {
+    "name": "shared findings · friction log",
+    "note": "withdrawn, not erased; effect checked"
+   }
+  }
+ ],
+ "loops": [
+  {
+   "from": "d1",
+   "to": "agree",
+   "label": "changes:\nfix the\nresult",
+   "color": "blue"
+  },
+  {
+   "from": "check",
+   "to": "build",
+   "label": "finding:\nback to\nthe author"
+  },
+  {
+   "from": "joined",
+   "to": "build",
+   "side": "inner",
+   "dashed": true,
+   "label": "next part"
+  }
+ ],
+ "returns": {
+  "from": [
+   "d2",
+   "d3"
+  ],
+  "to": [
+   "agree"
+  ],
+  "label": "not ready, or not right in use: back to 5"
+ },
+ "legend": {
+  "person": "a decision: the owner, or whoever it is entrusted to (a standing order counts)",
+  "skipped": "only on some paths or for some work (named in the box); plain: every work"
+ },
+ "notes": [
+  "empty rows: where the JDK team in aij adds a step (to line up with its flow)",
+  "roles: not people: one person or agent may hold several; the lead answers for the whole work",
+  "one main record: per work: result, limits, permission, owners, evidence, next step",
+  "several streams: each stream keeps its own state; one end-to-end scenario across the parts (ch. 3)",
+  "contract changed mid-work: the integrator issues one new version that both sides use (ch. 3)",
+  "method stuck: same failure again, no progress: change the cause, not the wording (ch. 6)",
+  "waiting for a machine: save the state and the next step; on return, first learn the result (ch. 4)",
+  "hard limits: the owner's limits (cost, machine window, load) hold for all agents together (ch. 9)",
+  "data sent outside: check authority, the service's terms and the minimal content first (ch. 9, 13)",
+  "process friction: recorded when it happens, reviewed on signals; each change's effect checked (ch. 10)",
+  "portable kit: common core + project profile + tool adapter; check the client finds them (ch. 11)",
+  "adoption: a real work first, then one across a joint, then a risky one; baseline first (ch. 12)"
+ ]
+}

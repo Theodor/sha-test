@@ -1,0 +1,260 @@
+{
+ "title": "JDK team in aij (codex/pdlc, e0429ba): the same cycle, step by step",
+ "subtitle": "numbered steps: methodology 1.1, same names · + : extra steps of this set · each box: who does it here",
+ "steps": [
+  {
+   "id": "req",
+   "title": "1 · Request: an observable result",
+   "sub": "you, or a Jira ticket",
+   "file": {
+    "name": "plan.md",
+    "note": "Ticket: <KEY>; the result in your words"
+   },
+   "kind": "person"
+  },
+  {
+   "id": "known",
+   "title": "2 · Start from what is known",
+   "sub": "taskmaster: proj_findings first",
+   "file": {
+    "name": "findings.md",
+    "note": "a starting point; measured again if it differs"
+   }
+  },
+  {
+   "id": "depth",
+   "title": "3 · Choose the depth",
+   "sub": "taskmaster: research, hotfix, quick, standard, strict",
+   "file": {
+    "name": "plan.md · worklog.md",
+    "note": "Route: … — reason (floor: …)"
+   }
+  },
+  {
+   "id": "research",
+   "title": "4 · Research, early check",
+   "sub": "investigator, perf-analyst · no early check on design",
+   "file": {
+    "name": "investigation.md",
+    "note": "Result: confirmed / refuted / open"
+   },
+   "kind": "changed"
+  },
+  {
+   "id": "agree",
+   "title": "5 · Agree the result and limits",
+   "sub": "taskmaster: criteria, each with a check",
+   "file": {
+    "name": "plan.md",
+    "note": "AC1, AC2 … · way back (strict, hotfix)"
+   }
+  },
+  {
+   "id": "joint",
+   "title": "6 · Parts and their joints",
+   "sub": "architect · no owner per joint",
+   "file": {
+    "name": "architecture.md",
+    "note": "Contract between repositories"
+   },
+   "kind": "changed"
+  },
+  {
+   "id": "x_dreview",
+   "title": "+ Design review",
+   "sub": "censor · standard and strict",
+   "file": {
+    "name": "worklog.md · censor_NNN.md",
+    "note": "PASS names the plan revision",
+    "fresh": true
+   },
+   "kind": "extra",
+   "fresh": true
+  },
+  {
+   "id": "d1",
+   "title": "7 · Decision 1: what we do",
+   "sub": "user, standing decision, or delegate",
+   "file": {
+    "name": "worklog.md",
+    "note": "approval names the reviewed revision",
+    "fresh": true
+   },
+   "kind": "person",
+   "fresh": true
+  },
+  {
+   "id": "build",
+   "title": "8 · Build each part",
+   "sub": "developer builds and commits a subtask",
+   "file": {
+    "name": "commits · change_map.md",
+    "note": "one author per area; rules touched"
+   }
+  },
+  {
+   "id": "check",
+   "title": "9 · Independent check",
+   "sub": "reviewer and censor on every subtask, any risk",
+   "file": {
+    "name": "review_NNN.md · censor_NNN.md",
+    "note": "problems found; the developer fixes"
+   },
+   "kind": "changed"
+  },
+  {
+   "id": "x_test",
+   "title": "+ Test each subtask",
+   "sub": "tester runs the tests of the subtask",
+   "file": {
+    "name": "testing_NNN.md",
+    "note": "Criterion ACn · Rule INV-n: kept"
+   },
+   "kind": "extra"
+  },
+  {
+   "id": "joined",
+   "title": "10 · Joined scenario, original case",
+   "sub": "tester · strict final run on reviewed commits",
+   "file": {
+    "name": "integrated_NNN.md · worklog.md",
+    "note": "scenario, environment, time, result",
+    "fresh": true
+   },
+   "kind": "changed",
+   "fresh": true
+  },
+  {
+   "id": "rules",
+   "title": "11 · Costly rules and provenance",
+   "sub": "tester, taskmaster · provenance for upstream only",
+   "file": {
+    "name": "invariants.md · plan.md § Provenance",
+    "note": "Rule INV-n: kept · origin, licence, AI part"
+   },
+   "kind": "changed"
+  },
+  {
+   "id": "d2",
+   "title": "12 · Decision 2: ready to release",
+   "sub": "release decision follows strict integrated PASS",
+   "file": {
+    "name": "worklog.md",
+    "note": "approval names the release revision",
+    "fresh": true
+   },
+   "kind": "person",
+   "fresh": true
+  },
+  {
+   "id": "x_merge",
+   "title": "+ Report and handoff",
+   "sub": "taskmaster hands off · user owns integration",
+   "file": {
+    "name": "worklog.md",
+    "note": "Receipt: … — records check passed"
+   },
+   "kind": "extra"
+  },
+  {
+   "id": "release",
+   "title": "13 · Release where it is used",
+   "sub": "awaits confirmation from the release owner",
+   "file": {
+    "name": "release record",
+    "note": "version, target, rollout, way back",
+    "kind": "missing"
+   },
+   "kind": "missing"
+  },
+  {
+   "id": "observe",
+   "title": "14 · See it working",
+   "sub": "awaits evidence from the target environment",
+   "file": {
+    "name": "evidence record",
+    "note": "original scenario in actual use",
+    "kind": "missing"
+   },
+   "kind": "missing"
+  },
+  {
+   "id": "d3",
+   "title": "15 · Decision 3: result accepted",
+   "sub": "no separate decision on the observed outcome",
+   "file": {
+    "name": "receipt",
+    "note": "owner’s decision or open step",
+    "kind": "missing"
+   },
+   "kind": "missing"
+  },
+  {
+   "id": "learn",
+   "title": "16 · Learn from the work",
+   "sub": "taskmaster: findings, friction notes, review",
+   "file": {
+    "name": "findings.md · lessons_learned.md",
+    "note": "withdrawn, not erased · effect checked"
+   }
+  }
+ ],
+ "loops": [
+  {
+   "from": "x_dreview",
+   "to": "joint",
+   "label": "FAIL: revise",
+   "color": "orange",
+   "side": "inner"
+  },
+  {
+   "from": "d1",
+   "to": "agree",
+   "label": "changes:\nfix the\nresult",
+   "color": "blue"
+  },
+  {
+   "from": "x_test",
+   "to": "build",
+   "label": "review or\ntest finding:\nback to\nthe author"
+  },
+  {
+   "from": "x_test",
+   "to": "build",
+   "side": "inner",
+   "dashed": true,
+   "label": "next subtask"
+  }
+ ],
+ "returns": {
+  "from": [
+   "d1",
+   "d2"
+  ],
+  "to": [
+   "agree"
+  ],
+  "label": "3rd rejection at a gate: back to 5"
+ },
+ "legend": {
+  "person": "a decision: you, or a standing decision you recorded",
+  "extra": "an extra step this set adds; not a methodology step (marked +)",
+  "changed": "there, but partly or in another form (the box says what is missing)",
+  "missing": "a methodology step not here yet"
+ },
+ "notes": [
+  "plain numbered boxes: covered in the team's own form",
+  "roles: other form: eight agents, the taskmaster leads; no integrator, target-environment checker or releaser",
+  "one main record: other form: several files per task (plan.md, worklog.md, per-subtask files)",
+  "several streams: other form: one task at a time, subtasks in order; the cross-repository test is the scenario",
+  "contract changed mid-work: missing: no rule; the contract is a section of architecture.md",
+  "method stuck: covered: stop rules (same failure twice, 3rd rejection, design-review rounds)",
+  "waiting for a machine: covered: worklog checkpoints; the next session resumes from them",
+  "hard limits: partly: an investigation time budget and build_concurrency only",
+  "data sent outside: partly: Jira comments only after your OK; no rule for the model gateway",
+  "process friction: covered: FRICTION-NOTE lines, /process-review when due, effect checked",
+  "portable kit: covered: aij catalog, profile_workflow base + team profile, local overrides, aij check",
+  "adoption: missing: no plan; process review counts stops and returns, no baseline"
+ ],
+ "fresh_label": "New checks for plan approval, integration, and strict release (e0429ba)"
+}
