@@ -117,7 +117,7 @@ spec:
     - skill_llvm-build     # opencode skill (file)
     - mcp_build            # MCP tool group (Python package)
     - mcp_context7         # MCP server (external)
-    - opencode-config_compiler  # base OpenCode config
+    - opencode-config_jdk  # base OpenCode config
     - repo_llvm            # git submodule
 ```
 

@@ -209,6 +209,6 @@ On every change:
 ## Status
 
 The CLI implements setup, inspection, profile lifecycle and OpenCode attach.
-Repository checkout remains deferred. The compiler profile includes its project
+Repository checkout remains deferred. The JDK profile includes its project
 MCP server, agent cards and workflow skills. The current restart policy and
 deferred selective redeploy are documented in [ADR-009](docs/adr/ADR-009.md).

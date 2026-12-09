@@ -158,7 +158,7 @@ def test_opencode_adds_the_server_to_flags_only(
 ) -> None:
     result = runner.invoke(app, ["opencode", *args])
     assert result.exit_code == 0
-    assert fake_podman.calls()[-1].endswith(f"opencode-opencode {tail}")
+    assert fake_podman.calls()[-1].endswith(f"container-id {tail}")
 
 
 def test_opencode_starts_pods_when_not_running(
@@ -312,7 +312,7 @@ def test_unknown_command_errors() -> None:
 
 
 def test_telemetry_wires_stdout_handler() -> None:
-    result = runner.invoke(app, ["down"])
+    result = runner.invoke(app, ["checkout"])
     assert result.exit_code == 1
     logger = logging.getLogger("aij")
     assert any(isinstance(h, StdoutHandler) for h in logger.handlers)
@@ -322,7 +322,7 @@ def test_log_level_env_var(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("AIJ_LOG_LEVEL", "ERROR")
-    result = runner.invoke(app, ["down"])
+    result = runner.invoke(app, ["checkout"])
     assert result.exit_code == 1
     assert logging.getLogger("aij").level == logging.ERROR
 
@@ -713,7 +713,7 @@ def _with_opencode_pod(components: Path) -> None:
 
 
 @pytest.mark.parametrize("endpoint", ["", "https://jira.example.test/mcp"])
-def test_compiler_profile_jira_settings_reach_opencode(
+def test_jdk_profile_jira_settings_reach_opencode(
     fake_podman: FakePodman, monkeypatch: pytest.MonkeyPatch, endpoint: str
 ) -> None:
     (fake_podman.aij_home / "components").symlink_to(_REPO / "components")
