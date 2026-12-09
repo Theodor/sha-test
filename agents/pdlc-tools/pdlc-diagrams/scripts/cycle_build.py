@@ -1,6 +1,6 @@
 """Build the PDLC diagrams of one agent set from one source file.
 
-usage: python3 cycle_build.py <date>-<tag>-cycle.json [--png]
+usage: python3 cycle_build.py <date>-<tag>-cycle.json [--png] [--svg-map]
 
 Writes, next to the source:
   <date>-pdlc-generic-flow.json/.svg   the methodology's cycle, generic roles and records
@@ -8,7 +8,8 @@ Writes, next to the source:
                                         extra steps marked "+", gaps on the generic side
   <date>-<tag>-methodology.json/.html   the map: one row per aspect, by step, then across
   <date>-<tag>-review.html              the two flows side by side, the map below
-and with --png the PNGs (render_png.sh, needs Chrome or Chromium).
+With --png, also writes PNGs (Chrome or Chromium). With --svg-map, also
+writes a vector map (Chrome or Chromium and Poppler).
 
 It refuses a source in which the set's flow, the generic flow and the map do not match:
 every step in both flows and in the map, in order; the map's "across" rows are the notes.
@@ -205,6 +206,11 @@ def main():
             subprocess.run(["bash", str(HERE / "render_png.sh"), str(out / src_file), str(out / png)], check=True,
                            stdout=subprocess.DEVNULL)
             made.append(png)
+    if "--svg-map" in sys.argv[2:]:
+        svg = f"{names['map']}.svg"
+        subprocess.run(["bash", str(HERE / "render_map_svg.sh"), str(out / f"{names['map']}.html"),
+                        str(out / svg), str(specs["map"].get("width", 1240) + 70)], check=True)
+        made.append(svg)
     print("\n".join(str(out / m) for m in made))
 
 

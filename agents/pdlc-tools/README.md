@@ -16,10 +16,12 @@ In [`pdlc-diagrams/current/`](pdlc-diagrams/current/), the latest set sits along
 
 - [review page](pdlc-diagrams/current/2026-12-09-aij-review.html): both
   flows side by side, the map below (open in a browser);
-- [generic flow](pdlc-diagrams/current/2026-12-09-pdlc-generic-flow.png),
-  [JDK team's flow](pdlc-diagrams/current/2026-12-09-aij-flow.png),
-  [map](pdlc-diagrams/current/2026-12-09-aij-methodology.png) (PNG;
-  SVG/HTML next to them);
+- SVG exports for the [generic flow](pdlc-diagrams/current/2026-12-09-pdlc-generic-flow.svg),
+  [JDK flow](pdlc-diagrams/current/2026-12-09-aij-flow.svg), and
+  [methodology map](pdlc-diagrams/current/2026-12-09-aij-methodology.svg).
+  PNG versions sit alongside them. The map SVG uses vector outlines for
+  text. The [HTML map](pdlc-diagrams/current/2026-12-09-aij-methodology.html)
+  supports text selection and search.
 - the source they are built from:
   [`2026-12-09-aij-cycle.json`](pdlc-diagrams/current/2026-12-09-aij-cycle.json).
 

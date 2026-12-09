@@ -91,6 +91,10 @@ files in an output directory of your own, e.g.
    ```sh
    python3 "$SKILL/scripts/cycle_build.py" <date>-aij-cycle.json --png
    ```
+   Add `--svg-map` for a standalone vector map. This export needs Chrome
+   or Chromium and Poppler (`pdftocairo` and `pdfinfo`). The HTML map
+   remains the searchable version.
+
    It prints the files it wrote. If it refuses, fix the source as it says.
    `--png` needs Chrome or Chromium (`$CHROME`, `google-chrome`,
    `chromium`, `chromium-browser`); without one, leave it off: the SVG and
