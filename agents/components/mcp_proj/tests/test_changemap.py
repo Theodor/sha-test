@@ -129,8 +129,9 @@ def test_amend_invalidates_verdicts_even_with_the_same_tree(tmp_path: Path) -> N
     sub = tmp_path / "tasks" / "T" / "002_Fix"
     sub.mkdir(parents=True)
     (sub.parent / "plan.md").write_text("Route: quick\nExact change: x\nAcceptance: x\nTests: x\n")
+    plan_revision = records.plan_revision(sub.parent, "quick")
     (sub.parent / "worklog.md").write_text(
-        'Route: quick\nMini-brief status: USER-APPROVED — user: "go"\n'
+        f'Route: quick\nMini-brief status: USER-APPROVED — user: "go" — revision {plan_revision}\n'
     )
     (sub / "subtask.md").write_text("x\n")
 

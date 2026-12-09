@@ -103,6 +103,11 @@ Change maps match route and invariant globs against `<repo key>/<Git path>`.
 They resolve both ends of each range to commits. Subtask verdicts carry the
 revision from the dispatched map so that an amend requires fresh verdicts.
 
+The status check prints the current plan revision. Task-level design PASS and
+design or mini-brief approval records identify that revision. Resolve stops
+in the task worklog before continuing. Active legacy tasks need fresh review
+and approval records where a revision is now required.
+
 ## Worktree (branch) selector
 
 A repo can be built/tested in a **git worktree** checkout rather than the

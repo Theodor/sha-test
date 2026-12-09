@@ -34,7 +34,21 @@ def task(home: Path, name: str = "T", worklog: str = "", plan: str = BRIEF) -> P
     d.mkdir(parents=True)
     (d / "plan.md").write_text(plan)
     (d / "worklog.md").write_text(HEADER + worklog)
+    if plan.startswith("## Route") or "Route: quick" in worklog:
+        bind_plan(d, "quick")
     return d
+
+
+def bind_plan(d: Path, route: str) -> None:
+    log = d / "worklog.md"
+    revision = records.plan_revision(d, route)
+    lines = log.read_text().splitlines()
+    for i, line in enumerate(lines):
+        if line.startswith("Censor verdict: PASS") or (
+            "USER-APPROVED" in line and ("Mini-brief status" in line or "Design status" in line)
+        ):
+            lines[i] = line.split(" — revision ")[0] + f" — revision {revision}"
+    log.write_text("\n".join(lines) + "\n")
 
 
 def subtask(d: Path, name: str = "002_Fix", log: str = "", files: tuple[str, ...] = ()) -> Path:
@@ -116,6 +130,7 @@ def test_standard_route_needs_design_and_passed_review(tmp_path: Path) -> None:
     (d / "worklog.md").write_text(
         HEADER + "Route: standard — x\nCensor verdict: FAIL\nCensor verdict: PASS\n"
     )
+    bind_plan(d, "standard")
     assert run(tmp_path, "approval").ok
 
 
@@ -147,6 +162,7 @@ def test_strict_needs_worst_case_and_release_go(tmp_path: Path) -> None:
     (d / "architecture.md").write_text("# design\n")
     assert any("worst case" in e for e in run(tmp_path, "approval").errors)
     (d / "architecture.md").write_text("## Worst case and way back\nrevert the two commits\n")
+    bind_plan(d, "strict")
     assert run(tmp_path, "approval").ok
     subtask(d, log=DONE, files=REVIEWED)
     assert any("Release status" in e for e in run(tmp_path, "report").errors)
@@ -257,6 +273,7 @@ def test_an_approval_names_its_authority(tmp_path: Path) -> None:
     (d / "worklog.md").write_text(
         HEADER + "Route: quick — x\n**Mini-brief status: USER-APPROVED** — user: “ok, go”\n"
     )
+    bind_plan(d, "quick")
     r = run(tmp_path, "code", "002_Fix")
     assert r.ok and any('user: "ok, go"' in f for f in r.facts), r.render()
 
@@ -301,6 +318,7 @@ def test_an_assignment_needs_its_record_with_the_users_words(tmp_path: Path) -> 
         + 'Route: quick — x\nAssignment: Anna approves the mini-brief — user: "Anna decides"\n'
         "Mini-brief status: USER-APPROVED — assignment\n"
     )
+    bind_plan(d, "quick")
     assert run(tmp_path, "code", "002_Fix").ok
 
 
@@ -356,6 +374,7 @@ def test_strict_route_does_not_release_with_a_waiting_criterion(tmp_path: Path) 
         plan=PLAN.replace("standard", "strict"),
     )
     (d / "architecture.md").write_text("## Worst case and way back\nrevert\n")
+    bind_plan(d, "strict")
     subtask(
         d,
         log=DONE.replace("passed — make test, 0 UBSan lines", "waiting — customer run"),
@@ -564,6 +583,7 @@ def test_crossing_repositories_needs_the_contract(tmp_path: Path) -> None:
     (d / "architecture.md").write_text(
         "## Contract between repositories\nReaders accept both versions.\n"
     )
+    bind_plan(d, "standard")
     assert run(tmp_path, "review", "002_Fix").ok
 
 
@@ -584,6 +604,7 @@ def test_upstream_work_needs_provenance(tmp_path: Path) -> None:
         plan + "\n## Provenance\n\n- Origin: written here\n- License: GPLv2\n"
         "\n### AI involvement\n\nnone\n\n- Upstream policy: checked 2026-12-07\n\n## Next\n"
     )
+    bind_plan(d, "quick")
     out = run(tmp_path, "report").render()
     assert ": OK" in out and "Provenance: upstream OpenJDK \u2014 PR to openjdk/jdk" in out
 
@@ -667,3 +688,39 @@ def test_receipt_requires_pass_evidence(tmp_path: Path) -> None:
     result = run(tmp_path, "report")
     assert not result.receipt
     assert "AC1 passed without evidence" in result.render()
+
+
+def test_design_revision_and_stop_require_a_new_go(tmp_path: Path) -> None:
+    d = task(tmp_path, worklog="Route: standard — x\n", plan=PLAN)
+    arch = d / "architecture.md"
+    arch.write_text("Old design\n")
+    sub = subtask(d)
+    log = d / "worklog.md"
+    old = records.plan_revision(d, "standard")
+    with log.open("a") as f:
+        f.write(f"Censor verdict: PASS — revision {old}\n")
+        f.write(f'Design status: USER-APPROVED — user: "yes" — revision {old}\n')
+    assert run(tmp_path, "code", sub.name).ok
+    arch.write_text("New design\n")
+    assert "approval needs plan revision" in errors(tmp_path, "code", sub.name)
+    with log.open("a") as f:
+        f.write("Censor verdict: FAIL\nSTOP: design review — incompatible\n")
+    assert run(tmp_path, "approval").ok
+    assert "unresolved STOP" in errors(tmp_path, "code", sub.name)
+    stop_line = len(log.read_text().splitlines())
+    new = records.plan_revision(d, "standard")
+    with log.open("a") as f:
+        f.write(f"STOP resolved: {stop_line} — compatibility addressed\n")
+        f.write(f"Censor verdict: PASS — revision {new}\n")
+    assert not run(tmp_path, "code", sub.name).ok
+    with log.open("a") as f:
+        f.write(f'Design status: USER-APPROVED — user: "new design approved" — revision {new}\n')
+    assert run(tmp_path, "code", sub.name).ok
+
+
+def test_mini_brief_edit_invalidates_approval(tmp_path: Path) -> None:
+    d = task(tmp_path, worklog='Route: quick — x\nMini-brief status: USER-APPROVED — user: "go"\n')
+    sub = subtask(d)
+    assert run(tmp_path, "code", sub.name).ok
+    (d / "plan.md").write_text(BRIEF.replace("Exact change: x", "Exact change: y"))
+    assert "approval needs plan revision" in errors(tmp_path, "code", sub.name)

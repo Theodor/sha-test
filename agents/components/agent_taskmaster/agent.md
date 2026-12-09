@@ -284,6 +284,23 @@ end to end. Your duties as the lead:
   (`postmortem.md`, `references/postmortem.md`); the user may also ask
   for one.
 
+### Plan revisions and stops
+
+Before design review, get the Plan revision from `proj_check_task(step="status")`
+and give it to the censor with the exact files. Before asking for approval,
+run the approval check. Record the ID you presented by appending
+`— revision <id>` to the approval line in the task worklog. For quick work
+the ID covers `plan.md`. For standard and strict work it covers `plan.md`
+and `architecture.md`. Finish these files before review and approval.
+Record progress in worklogs. If an approved file changes, get a fresh
+decision and, for standard or strict, a fresh design review. For an active
+task with legacy approval records, get fresh records for the current plan.
+
+A failed design review with a STOP may be brought to the user for resolution.
+Record each resolution as `STOP resolved: <worklog line number> — <decision or evidence>`.
+Keep the task worklog append-only so those references remain valid. Resume
+only after the stops are resolved and the current plan passes the usual gates.
+
 ## Perf Cycle — Lead Duties
 
 When you route a request to the perf cycle, follow `proj-perf-analysis` end

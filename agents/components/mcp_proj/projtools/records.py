@@ -5,6 +5,7 @@ approvals, verdicts, stops) and the files each step leaves. Everything else in
 the worklogs is free text and is ignored.
 """
 
+import hashlib
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -94,6 +95,7 @@ _VERDICT_REVISION = re.compile(r"\brevision ([0-9a-f]{64})\s*$")
 _VERDICT = re.compile(
     _PREFIX + r"(Reviewer|Censor|Tester)\s+verdict:\s*(?:\*\*)?\s*(PASS|FAIL)\b", re.IGNORECASE
 )
+_STOP_RESOLVED = re.compile(_PREFIX + r"STOP resolved:\s*(\d+)\s*—\s*(\S.*)$")
 _STOP = re.compile(_PREFIX + r"STOP:\s*(?:\*\*)?\s*(.+)$")
 _ARCHITECT_PLANNED = re.compile(r"^>\s*\*\*architect-planned\*\*", re.MULTILINE)
 _MINI_BRIEF_FIELDS = ("Exact change", "Acceptance", "Tests")
@@ -235,6 +237,8 @@ def scan(path: Path, name: str | None = None) -> list[Record]:
         elif m := _JIRA.match(text):
             state = (m.group(3) or "").lower()
             found.append(Record("jira", m.group(2).lower(), file, n, m.group(1).upper(), state))
+        elif m := _STOP_RESOLVED.match(text):
+            found.append(Record("stop resolved", m[1], file, n, m[2]))
         elif m := _STOP.match(text):
             found.append(Record("stop", m.group(1).strip(), file, n))
         elif m := _FLOOR.match(text):
@@ -362,6 +366,20 @@ def is_investigation(sub: Path) -> bool:
     return (sub / "investigation.md").is_file() or (sub / "investigation_log.md").is_file()
 
 
+def plan_revision(task_dir: Path, route: str) -> str:
+    """Identify the exact plan and, where required, the architecture it approves."""
+    files = ("plan.md",) if route == "quick" else ("plan.md", "architecture.md")
+    digest = hashlib.sha256()
+    for name in files:
+        path = task_dir / name
+        if not path.is_file():
+            return ""
+        content = path.read_bytes()
+        digest.update(len(content).to_bytes(8, "big"))
+        digest.update(content)
+    return digest.hexdigest()
+
+
 class _Check:
     def __init__(self, proj_home: Path, task_dir: Path, result: Result, today: date) -> None:
         self.home = proj_home
@@ -468,6 +486,14 @@ class _Check:
                 f" {self.route.value}; the worklog's latest record counts"
             )
 
+    def unresolved_stops(self) -> None:
+        for stop in (entry for entry in self.worklog if entry.kind == "stop"):
+            if not any(
+                entry.kind == "stop resolved" and entry.value == str(stop.line)
+                for entry in after(self.worklog, stop)
+            ):
+                self.r.errors.append(f"unresolved STOP at {stop.where()}: {stop.value}")
+
     def design(self) -> None:
         if self.route is None:
             return
@@ -516,10 +542,14 @@ class _Check:
             return
         v = verdicts[-1]
         if v.value == "PASS":
+            revision = plan_revision(self.dir, self.route.value)
+            if not revision or v.rest != revision:
+                self.r.errors.append(f"design review needs a PASS for plan revision {revision}")
+                return
             self.r.facts.append(f"design review: PASS ({v.where()})")
             return
         stops = [s for s in after(self.worklog, v) if s.kind == "stop"]
-        if stops:
+        if stops and self.r.step == "approval":
             self.r.facts.append(
                 f"design review: FAIL ({v.where()}),"
                 f" stopped: {stops[-1].value} ({stops[-1].where()})"
@@ -533,21 +563,28 @@ class _Check:
                 " revise, or record a STOP per proj-routes"
             )
 
-    def approved(self, sub: Path | None) -> None:
+    def approved(self) -> None:
         if self.route is None:
             return
         want = {"quick": "mini-brief", "hotfix": "hotfix"}.get(self.route.value, "design")
         hits = [
             a for a in after(self.worklog, self.route) if a.kind == "approval" and a.value == want
         ]
-        if not hits and sub is not None and want == "mini-brief":
-            hits = [
-                a
-                for a in scan(sub / "subtask_worklog.md")
-                if a.kind == "approval" and a.value == want
-            ]
         label = GATES[want]
         if hits:
+            approval = hits[-1]
+            if want != "hotfix":
+                revision = plan_revision(self.dir, self.route.value)
+                recorded = _VERDICT_REVISION.search(approval.rest)
+                if not revision or not recorded or recorded[1] != revision:
+                    self.r.errors.append(f"{label} approval needs plan revision {revision}")
+                current = after(self.worklog, self.route)
+                prior_gate = last(current, "censor") if want == "design" else None
+                stop = last(current, "stop")
+                if any(x is not None and x.line > approval.line for x in (prior_gate, stop)):
+                    self.r.errors.append(
+                        f"{label} approval must follow the latest design review or STOP"
+                    )
             if who := self.authority(hits[-1]):
                 self.r.facts.append(f"{label} approved by {who} ({hits[-1].where()})")
                 self.approvals.append(f"{label}: {who} ({hits[-1].where()})")
@@ -1009,6 +1046,10 @@ def check(
         r.errors.append(f"step {step} is about one subtask: give its folder name")
         return r
 
+    if c.route is not None and c.route.value in RANK:
+        revision = plan_revision(task_dir, c.route.value)
+        if revision:
+            r.facts.append(f"Plan revision: {revision}")
     if step == "status":
         _status(c, task_dir)
         return r
@@ -1034,7 +1075,8 @@ def check(
         return r
     if step != "code":
         c.task_scope()
-    c.approved(sub)
+    c.unresolved_stops()
+    c.approved()
     if step in ("code", "review", "test", "done") and sub is not None:
         c.scaffold(sub)
         if step != "code":
